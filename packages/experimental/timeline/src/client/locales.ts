@@ -137,7 +137,7 @@ export const en = {
   settingsReadOnly: 'This profile’s configuration is read only.',
   language: 'Task and report language',
   languageHint:
-    'Applies to new task text and reports. Follow app uses the Harness display language. Follow chat lets the agent choose the language from the conversation.',
+    'Applies to new task text and reports. Follow app uses the QG Code display language. Follow chat lets the agent choose the language from the conversation.',
   progressDecimalsHint: 'Sets the number of decimal places shown for progress.',
   segmentedProgressHint: 'Shows completed, active, pending and blocked work as separate parts of the progress bar.',
   replaceTodoHint: 'Uses Timeline task trees in place of Todo tools in this profile.',
@@ -361,7 +361,7 @@ export const zh: Record<TimelineKey, string> = {
   settingsUnavailable: '时间线设置不可用，请启用插件后重新连接',
   settingsReadOnly: '当前配置为只读',
   language: '任务与报告语言',
-  languageHint: '用于新任务文本和报告。跟随应用时使用 Harness 的界面语言，跟随对话时由智能体根据对话选择语言',
+  languageHint: '用于新任务文本和报告。跟随应用时使用 QG Code 的界面语言，跟随对话时由智能体根据对话选择语言',
   progressDecimalsHint: '设置进度显示的小数位数',
   segmentedProgressHint: '在进度条中分别显示已完成、进行中、待开始和已阻塞的工作',
   replaceTodoHint: '在当前配置的会话中，用时间线任务树替代待办工具',
@@ -580,7 +580,7 @@ export const ja: Record<TimelineKey, string> = {
   settingsReadOnly: 'このプロファイルの設定は読み取り専用です。',
   language: 'タスクとレポートの言語',
   languageHint:
-    '新しいタスクのテキストとレポートに適用します。アプリに従う場合は Harness の表示言語を使います。会話に従う場合は、エージェントが会話に合わせて言語を選びます。',
+    '新しいタスクのテキストとレポートに適用します。アプリに従う場合は QG Code の表示言語を使います。会話に従う場合は、エージェントが会話に合わせて言語を選びます。',
   progressDecimalsHint: '進捗の表示に使う小数点以下の桁数を設定します。',
   segmentedProgressHint: '完了、進行中、未着手、ブロック中の作業を進捗バーの別々の区画で表示します。',
   replaceTodoHint: 'このプロファイルで Todo ツールの代わりにタイムラインのタスクツリーを使います。',
@@ -808,7 +808,7 @@ export const es: Record<TimelineKey, string> = {
   settingsReadOnly: 'La configuración de este perfil es de solo lectura.',
   language: 'Idioma de tareas e informes',
   languageHint:
-    'Se aplica al texto nuevo de las tareas y a los informes. Seguir la app usa el idioma de Harness. Seguir la conversación deja que el agente elija el idioma según la conversación.',
+    'Se aplica al texto nuevo de las tareas y a los informes. Seguir la app usa el idioma de QG Code. Seguir la conversación deja que el agente elija el idioma según la conversación.',
   progressDecimalsHint: 'Define el número de decimales que se muestran en el progreso.',
   segmentedProgressHint: 'Separa el trabajo completado, activo, pendiente y bloqueado en la barra de progreso.',
   replaceTodoHint: 'Usa los árboles de tareas de Timeline en lugar de las herramientas Todo en este perfil.',
@@ -1041,7 +1041,7 @@ export const fr: Record<TimelineKey, string> = {
   settingsReadOnly: 'La configuration de ce profil est en lecture seule.',
   language: 'Langue des tâches et des rapports',
   languageHint:
-    'S’applique aux nouveaux textes de tâches et rapports. Suivre l’app utilise la langue de Harness. Suivre la conversation laisse l’agent choisir la langue selon la conversation.',
+    'S’applique aux nouveaux textes de tâches et rapports. Suivre l’app utilise la langue de QG Code. Suivre la conversation laisse l’agent choisir la langue selon la conversation.',
   progressDecimalsHint: 'Définit le nombre de décimales affichées pour la progression.',
   segmentedProgressHint: 'Sépare le travail terminé, en cours, en attente et bloqué dans la barre de progression.',
   replaceTodoHint: 'Utilise les arbres de tâches de Timeline à la place des outils Todo dans ce profil.',
@@ -1273,7 +1273,7 @@ export const de: Record<TimelineKey, string> = {
   settingsReadOnly: 'Die Konfiguration dieses Profils ist schreibgeschützt.',
   language: 'Sprache für Aufgaben und Berichte',
   languageHint:
-    'Gilt für neue Aufgabentexte und Berichte. Wie App übernimmt die Anzeigesprache von Harness. Wie Chat überlässt dem Agenten die Sprachwahl passend zum Chat.',
+    'Gilt für neue Aufgabentexte und Berichte. Wie App übernimmt die Anzeigesprache von QG Code. Wie Chat überlässt dem Agenten die Sprachwahl passend zum Chat.',
   progressDecimalsHint: 'Legt die Anzahl der Dezimalstellen für die Fortschrittsanzeige fest.',
   segmentedProgressHint: 'Zeigt abgeschlossene, laufende, ausstehende und blockierte Arbeit getrennt im Fortschrittsbalken.',
   replaceTodoHint: 'Verwendet die Aufgabenbäume der Zeitleiste anstelle der Todo-Werkzeuge in diesem Profil.',
@@ -1505,7 +1505,7 @@ export const ru: Record<TimelineKey, string> = {
   settingsReadOnly: 'Настройки этого профиля доступны только для чтения.',
   language: 'Язык задач и отчётов',
   languageHint:
-    'Применяется к новому тексту задач и отчётам. При выборе языка приложения используется язык интерфейса Harness. При выборе языка чата агент сам выбирает язык по содержанию чата.',
+    'Применяется к новому тексту задач и отчётам. При выборе языка приложения используется язык интерфейса QG Code. При выборе языка чата агент сам выбирает язык по содержанию чата.',
   progressDecimalsHint: 'Задаёт число знаков после запятой для отображения прогресса.',
   segmentedProgressHint: 'Разделяет завершённую, активную, ожидающую и заблокированную работу на шкале прогресса.',
   replaceTodoHint: 'Использует деревья задач Timeline вместо инструментов Todo в этом профиле.',
@@ -1731,7 +1731,7 @@ export const pt: Record<TimelineKey, string> = {
   settingsReadOnly: 'A configuração deste perfil é somente leitura.',
   language: 'Idioma das tarefas e dos relatórios',
   languageHint:
-    'Vale para novos textos de tarefas e relatórios. Seguir o app usa o idioma de exibição do Harness. Seguir a conversa deixa o agente escolher o idioma de acordo com a conversa.',
+    'Vale para novos textos de tarefas e relatórios. Seguir o app usa o idioma de exibição do QG Code. Seguir a conversa deixa o agente escolher o idioma de acordo com a conversa.',
   progressDecimalsHint: 'Define o número de casas decimais exibidas no progresso.',
   segmentedProgressHint: 'Mostra separadamente o trabalho concluído, ativo, pendente e bloqueado na barra de progresso.',
   replaceTodoHint: 'Usa as árvores de tarefas da linha do tempo no lugar das ferramentas Todo neste perfil.',

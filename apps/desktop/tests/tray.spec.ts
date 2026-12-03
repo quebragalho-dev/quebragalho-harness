@@ -43,8 +43,8 @@ it('shows the application icon with its name as the tooltip and an Open / Quit m
   const f = setup()
   expect(native.createFromPath).toHaveBeenCalledWith('C:/app/resources/tray.ico')
   expect(f.native.image).toEqual({ path: 'C:/app/resources/tray.ico' })
-  expect(f.native.setToolTip).toHaveBeenCalledWith('DeepSeek Harness')
-  expect(labels(native.menus[0]!)).toEqual(['Open DeepSeek Harness', 'separator', 'Quit DeepSeek Harness'])
+  expect(f.native.setToolTip).toHaveBeenCalledWith('QG Code')
+  expect(labels(native.menus[0]!)).toEqual(['Open QG Code', 'separator', 'Quit QG Code'])
   expect(f.native.setContextMenu).toHaveBeenCalledWith({ template: native.menus[0] })
 })
 
@@ -59,11 +59,14 @@ it('opens the window on a single click and routes menu entries to the open and q
   expect(f.quit).toHaveBeenCalledOnce()
 })
 
-it('relabels the menu in the current locale and ignores relabel after disposal', () => {
+it.each([
+  ['zh', '打开 QG Code', '退出 QG Code'],
+  ['pt', 'Abrir o QG Code', 'Sair do QG Code'],
+])('relabels the menu in %s and ignores relabel after disposal', (locale, open, quit) => {
   const f = setup()
-  f.setLocale('zh')
+  f.setLocale(locale)
   f.tray.relabel()
-  expect(labels(native.menus[1]!)).toEqual(['打开 DeepSeek Harness', 'separator', '退出 DeepSeek Harness'])
+  expect(labels(native.menus[1]!)).toEqual([open, 'separator', quit])
   f.tray.dispose()
   f.tray.dispose()
   expect(f.native.destroy).toHaveBeenCalledOnce()

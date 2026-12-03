@@ -1,5 +1,6 @@
 {
   "meta": {
-    "title": "llm-pi-ai"
+    "title": "llm-pi-ai",
+    "description": "Connect DeepSeek models to QG Code through pi-ai as a design-verification alternative to dsh-llm-deepseek."
   }
 }

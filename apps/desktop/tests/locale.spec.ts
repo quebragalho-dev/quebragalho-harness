@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { en, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale, ja, zh, es, fr, de, ru, pt } from '../src/locale.ts'
 
 describe('desktop locale dictionaries', () => {
+  it.each([
+    ['en', 'Based on DeepSeek Harness · MIT License · Copyright (c) 2026 DeepSeek'],
+    ['pt', 'Baseado no DeepSeek Harness · Licença MIT · Copyright (c) 2026 DeepSeek'],
+  ])('shows the original product name only in the About credit in %s', (id, credit) => {
+    const { messages } = resolveDesktopLocale(id)
+    expect(Object.entries(messages).filter(([, text]) => text.includes('DeepSeek Harness')))
+      .toEqual([['aboutCredits', credit]])
+  })
+
   it('uses the same concise Chinese configuration error in the toast and details', () => {
     for (const message of [zh.updateConfigurationRead, zh.updateConfigurationFormat, zh.updateConfigurationChannel]) {
       expect(message).toBe('配置文件异常，更新已暂停')
