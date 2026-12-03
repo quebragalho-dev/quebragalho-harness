@@ -4,7 +4,7 @@ import { mkdir, readFile, symlink, unlink, writeFile } from 'node:fs/promises'
 import { availableParallelism, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execa } from 'execa'
 import type { SessionFormatJsonObject } from '@deepseek-ai/dsh-session-format'
 import { encodeSegment, generationLogFilename, type JsonlCompression } from '../packages/session/session-persistence-jsonl/src/format.ts'
@@ -43,6 +43,7 @@ function run(...args: string[]) {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(stopProcesses.splice(0).map(stop => stop()))
   for (const directory of directories) removeFixtureSafely(directory)
   directories.clear()
@@ -397,9 +398,23 @@ describe('one-time V4 migration command', () => {
     expect(existsSync(join(original.directory, 'session.v4.jsonl'))).toBe(false)
   })
 
+  it.each([undefined, 'custom-home'])('uses the resolved home when --sessions-dir is omitted (DSH_HOME=%s)', async (override) => {
+    const home = temporaryRoot()
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    vi.stubEnv('DSH_HOME', override === undefined ? undefined : join(home, override))
+    const sessions = join(home, override ?? '.qg-desktop', 'sessions')
+    const original = await fixture(sessions, 'current', 4, 'none')
+
+    const result = await run()
+    expect(result.status, result.stdout + result.stderr).toBe(0)
+    expect(result.stdout).toContain('already V4 (opened successfully)')
+    expect(await readFile(original.path)).toEqual(original.bytes)
+  })
+
   it('shows help, rejects unknown arguments, and logs a missing root failure', async () => {
     const help = await run('--help')
-    expect(help.stdout).toContain('Defaults to ~/.dsh/sessions')
+    expect(help.stdout).toContain('~/.qg-desktop/sessions')
     expect(help.stdout).toContain('CPU count capped at 16')
     expect((await run('--unknown')).status).toBe(1)
     const missing = join(temporaryRoot(), 'missing')

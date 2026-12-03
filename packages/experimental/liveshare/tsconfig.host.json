@@ -21,6 +21,7 @@
     { "path": "../../llm/llm" },
     { "path": "../../sandbox/sandbox" },
     { "path": "../../sandbox/sandbox-policy" },
+    { "path": "../../util/home-paths" },
     { "path": "../../util/http-proxy" },
     { "path": "../../util/atomic-write" },
     { "path": "../../api/gateway/tsconfig.host.json" },
