@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/qg-code-identity/guide.md
 /:
-  en: b4140cc91472fca1
-  zh: 280e9ece8cd71eb6
+  en: 628f360b7bd55221
+  zh: eb41739f623145cc
 /qg-code-activation-links-and-package-identity:
   en: 63280de24b44be42
   zh: bd658c98fb8ee229
 /qg-code-activation-links-and-package-identity/change:
-  en: 2c1e6ea30d32a7be
-  zh: 162b757aa9bc9c04
+  en: 56c3671d44563747
+  zh: c60e83e377ea495c
 /qg-code-activation-links-and-package-identity/migration:
-  en: 24eba3129a62f80a
-  zh: 2ca0673f23ec6ea9
+  en: 3fa1544873ea5432
+  zh: 807000669d167dea

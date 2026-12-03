@@ -15,10 +15,10 @@ $local = [Environment]::GetFolderPath('LocalApplicationData')
 $installPath = Join-Path $OutputDirectory 'Uninstall App'
 $homePath = Join-Path $OutputDirectory 'Harness Home'
 $externalPath = Join-Path $OutputDirectory 'External Project'
-$productDataPath = Join-Path $roaming $ProductName
-# Electron nests user data under the package scope; electron-builder strips the separator from the updater cache name.
+$userDataPath = Join-Path $roaming $ProductName
+# Use a private scoped package folder to represent another app's data.
 $scopePath = Join-Path $roaming $PackageName.Split('/')[0]
-$userDataPath = Join-Path $roaming ($PackageName -replace '/', '\')
+$otherAppDataPath = Join-Path $roaming ($PackageName -replace '/', '\')
 $cachePath = Join-Path $local (($PackageName -replace '[/\\?<>:*|"]', '').ToLowerInvariant() + '-updater')
 $uninstaller = Join-Path $OutputDirectory 'uninstall-copy.exe'
 $environmentKey = "Software\DSHUninstallTests\$RegistryKey\CommandEnvironment"
@@ -62,13 +62,13 @@ try {
         if ($deepAsset.Length -le 260) { throw 'Uninstall fixture must exceed MAX_PATH' }
         [IO.Directory]::CreateDirectory('\\?\' + [IO.Path]::GetDirectoryName($deepAsset)) | Out-Null
         [IO.File]::WriteAllText(('\\?\' + $deepAsset), 'long path payload')
-        foreach ($path in @($homePath, $productDataPath, $userDataPath, $cachePath, $externalPath)) { New-Item -ItemType Directory -Force -Path $path | Out-Null }
+        foreach ($path in @($homePath, $userDataPath, $otherAppDataPath, $cachePath, $externalPath)) { New-Item -ItemType Directory -Force -Path $path | Out-Null }
+        [IO.File]::WriteAllText((Join-Path $otherAppDataPath 'Local State'), 'other app profile')
         [IO.File]::WriteAllText((Join-Path $externalPath 'keep.txt'), 'outside data root')
         if (-not (Test-Path -LiteralPath (Join-Path $userDataPath 'linked-project'))) {
             New-Item -ItemType Junction -Path (Join-Path $userDataPath 'linked-project') -Target $externalPath | Out-Null
         }
         [IO.File]::WriteAllText((Join-Path $homePath 'session.txt'), 'keep session')
-        [IO.File]::WriteAllText((Join-Path $productDataPath 'state.txt'), 'product data')
         [IO.File]::WriteAllText((Join-Path $userDataPath 'Local State'), 'chromium profile')
         [IO.File]::WriteAllText((Join-Path $cachePath 'download.txt'), 'update')
         Copy-Item -LiteralPath (Join-Path $installPath ('Uninstall ' + $ProductName + '.exe')) -Destination $uninstaller -Force
@@ -223,13 +223,12 @@ try {
         }
         Wait-Exit
         $retained = $missingLocation -or $mode -in @('upgrade', 'replaced', 'self-copy')
-        # A DSH_HOME inside the Electron directory protects that directory (and its scope) but not the other roots.
         $userDataRetained = $retained -or $mode -in @('home-inside', 'home-slash-inside')
         if ([IO.File]::ReadAllText((Join-Path $externalPath 'keep.txt')) -ne 'outside data root') { throw 'Cleanup followed a junction into a project' }
         if (-not (Test-Path (Join-Path $homePath 'session.txt'))) { throw "Harness home retention failed: $mode" }
-        if ((Test-Path (Join-Path $productDataPath 'state.txt')) -ne $retained) { throw "Product data retention failed: $mode" }
-        if ((Test-Path (Join-Path $userDataPath 'Local State')) -ne $userDataRetained) { throw "Electron user data retention failed: $mode" }
-        if ((Test-Path -LiteralPath $scopePath) -ne $userDataRetained) { throw "Package scope directory retention failed: $mode" }
+        if ((Test-Path -LiteralPath $userDataPath) -ne $userDataRetained -or (Test-Path -LiteralPath (Join-Path $userDataPath 'Local State')) -ne $userDataRetained) { throw "Electron user data retention failed: $mode" }
+        $otherAppState = Join-Path $otherAppDataPath 'Local State'
+        if (-not (Test-Path -LiteralPath $otherAppState) -or [IO.File]::ReadAllText($otherAppState) -ne 'other app profile') { throw "Cleanup changed the other app's profile: $mode" }
         if ((Test-Path (Join-Path $cachePath 'download.txt')) -ne $retained) { throw "Update cache retention failed: $mode" }
         $integrationsRetained = $foreign -or $mode -in @('upgrade', 'registration-error', 'save-report')
         $owner = Get-ItemProperty -LiteralPath ('HKCU:\' + $ownerKey)
@@ -367,7 +366,7 @@ try {
     }
     [Environment]::SetEnvironmentVariable('DSH_HOME', $originalHome, 'Process')
     # Only unique test identities below known application-data parents are removed.
-    foreach ($pair in @(@($productDataPath, $roaming), @($scopePath, $roaming), @($cachePath, $local))) {
+    foreach ($pair in @(@($userDataPath, $roaming), @($scopePath, $roaming), @($cachePath, $local))) {
         $target = [IO.Path]::GetFullPath($pair[0])
         if ([IO.Path]::GetDirectoryName($target) -ne $pair[1] -or -not ([IO.Path]::GetFileName($target).StartsWith('Harness Installer Test ') -or [IO.Path]::GetFileName($target).StartsWith('@harness-installer-test'))) { throw 'Unexpected fixture cleanup path' }
         if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }

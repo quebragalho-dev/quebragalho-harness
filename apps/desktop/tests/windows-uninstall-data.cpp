@@ -87,19 +87,6 @@ int wmain(int argc, wchar_t** argv) {
     assert(Exists(data + L"\\Local State"));
     assert(uninstall_data::Remove(cache.c_str(), installation.c_str(), nullptr) == ERROR_SUCCESS);
 
-    // Empty ordinary parents below the stop directory are removed; the stop directory and populated parents stay.
-    const std::wstring scope = root + L"\\@scope";
-    const std::wstring package = scope + L"\\package";
-    assert(CreateDirectoryW(scope.c_str(), nullptr));
-    assert(CreateDirectoryW(package.c_str(), nullptr));
-    assert(uninstall_data::RemoveEmptyParents(package.c_str(), root.c_str()) == ERROR_DIR_NOT_EMPTY);
-    assert(Exists(scope));
-    assert(RemoveDirectoryW(package.c_str()));
-    assert(uninstall_data::RemoveEmptyParents(root.c_str(), root.c_str()) == ERROR_ACCESS_DENIED);
-    assert(uninstall_data::RemoveEmptyParents(package.c_str(), root.c_str()) == ERROR_SUCCESS);
-    assert(!Exists(scope));
-    assert(Exists(root));
-
     // A protected root elsewhere does not block removal.
     assert(uninstall_data::Remove(data.c_str(), installation.c_str(), (root + L"\\elsewhere").c_str()) == ERROR_SUCCESS);
     assert(!Exists(data));
