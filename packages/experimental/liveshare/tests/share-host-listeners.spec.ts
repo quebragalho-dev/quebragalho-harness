@@ -1,9 +1,10 @@
 /** Share-host assembly: configuration guards, catalog titles, agent listeners, and owner state projection. */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
+import { defaultDshHome } from '@deepseek-ai/dsh-home-paths'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -174,16 +175,25 @@ describe('configuration guards', () => {
     await mounted.ctx.fiber.dispose()
   })
 
-  it('falls back to the user home when neither DSH_HOME nor a state file is named', async () => {
+  it('loads owner state from the QG Desktop home when DSH_HOME is unset', async () => {
     const root = mkdtempSync(join(tmpdir(), 'liveshare-home-'))
     roots.push(root)
     vi.stubEnv('HOME', root)
-    vi.stubEnv('DSH_HOME', '')
+    vi.stubEnv('USERPROFILE', root)
+    vi.stubEnv('DSH_HOME', undefined)
     vi.stubEnv('LIVESHARE_OWNER_STATE_FILE', '')
     vi.stubEnv('LIVESHARE_OWNER_CREDENTIAL_FILE', '')
+    const stateDirectory = join(defaultDshHome(), 'liveshare')
+    mkdirSync(stateDirectory, { recursive: true })
+    writeFileSync(join(stateDirectory, 'owner-shares.json'), JSON.stringify({ relayUrl: RELAY, shares: [] }))
+
     const mounted = await mount({ useDshHome: true })
-    expect(mounted.routes.size).toBeGreaterThan(0)
-    await mounted.ctx.fiber.dispose()
+    try {
+      expect(mounted.ctx.liveshareShares.relay().override).toBe(RELAY)
+      expect(existsSync(join(root, '.dsh'))).toBe(false)
+    } finally {
+      await mounted.ctx.fiber.dispose()
+    }
   })
 
   it('names an owner identity without a display name by its subject', async () => {

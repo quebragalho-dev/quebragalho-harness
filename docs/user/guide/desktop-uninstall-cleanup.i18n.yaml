@@ -2,15 +2,15 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/desktop-uninstall-cleanup.md
-/uninstall-dsh-desktop:
-  en: bbd616011b211905
-  zh: 93b6146e97d9bb88
-/uninstall-dsh-desktop/1-uninstall-the-app:
-  en: 6ba6b5bc4153c3cd
-  zh: 36712b216d118155
-/uninstall-dsh-desktop/2-clean-up-local-data:
-  en: 459985c888cb631c
-  zh: 30771182f880e27b
-/uninstall-dsh-desktop/3-verify-cleanup:
+/uninstall-qg-desktop:
+  en: adeb0b015599cf2c
+  zh: 50f0178dd0ecf6f1
+/uninstall-qg-desktop/1-uninstall-the-app:
+  en: 0eeed7b1da3761e2
+  zh: c145bc9106212c06
+/uninstall-qg-desktop/2-clean-up-local-data:
+  en: 7a9b8c232ef6265d
+  zh: 860841e4a5aab132
+/uninstall-qg-desktop/3-verify-cleanup:
   en: 396bdba7cd24b278
   zh: 2488dc9721081aee

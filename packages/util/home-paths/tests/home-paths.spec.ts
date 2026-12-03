@@ -6,7 +6,6 @@ import {
   AGENTS_HOME_DIR_NAME,
   DEFAULT_AGENTS_HOME_DISPLAY,
   DEFAULT_DSH_HOME_DISPLAY,
-  DSH_HOME_DIR_NAME,
   agentsHomeDisplay,
   canonicalizeWatchPath,
   defaultAgentsHome,
@@ -25,10 +24,16 @@ afterEach(() => {
 })
 
 describe('dsh path helpers', () => {
-  it('owns the shared default DSH home directory name', () => {
-    expect(DSH_HOME_DIR_NAME).toBe('.dsh')
-    expect(DEFAULT_DSH_HOME_DISPLAY).toBe('~/.dsh')
-    expect(defaultDshHome()).toBe(join(homedir(), '.dsh'))
+  it('uses the QG Desktop home as the default', () => {
+    expect(defaultDshHome()).toBe(join(homedir(), '.qg-desktop'))
+  })
+
+  it('publishes the QG Desktop home display label', () => {
+    expect(DEFAULT_DSH_HOME_DISPLAY).toBe('~/.qg-desktop')
+  })
+
+  it('does not resolve to the legacy .dsh directory without DSH_HOME', () => {
+    expect(resolveDshHome(undefined, {})).toBe(join(homedir(), '.qg-desktop'))
   })
 
   it('expands tilde paths without changing non-tilde paths', () => {
@@ -44,7 +49,7 @@ describe('dsh path helpers', () => {
 
     expect(resolveDshHome('/tmp/explicit-dsh', { DSH_HOME: '~/env-dsh' })).toBe(resolve('/tmp/explicit-dsh'))
     expect(resolveDshHome(undefined, { DSH_HOME: '~/env-dsh' })).toBe(envHome)
-    expect(resolveDshHome(undefined, {})).toBe(defaultDshHome())
+    expect(resolveDshHome(undefined, { DSH_HOME: '~/.dsh' })).toBe(join(homedir(), '.dsh'))
   })
 
   it('treats an empty or whitespace-only DSH_HOME as unset', () => {
@@ -59,7 +64,7 @@ describe('dsh path helpers', () => {
   })
 
   it('labels a resolved home by whether it is the default root', () => {
-    expect(dshHomeDisplay(resolve(defaultDshHome()))).toBe('~/.dsh')
+    expect(dshHomeDisplay(join(homedir(), '.qg-desktop'))).toBe('~/.qg-desktop')
     expect(dshHomeDisplay('/some/other/root')).toBe('$DSH_HOME')
   })
 
@@ -88,9 +93,9 @@ describe('dsh path helpers', () => {
   })
 
   it.each([
-    [undefined, join(homedir(), '.dsh')],
-    ['', join(homedir(), '.dsh')],
-    ['   ', join(homedir(), '.dsh')],
+    [undefined, join(homedir(), '.qg-desktop')],
+    ['', join(homedir(), '.qg-desktop')],
+    ['   ', join(homedir(), '.qg-desktop')],
     ['~/env-dsh', join(homedir(), 'env-dsh')],
     ['./relative-dsh', resolve('./relative-dsh')],
   ] as const)('resolves cache paths with DSH_HOME=%j', (home, expectedHome) => {
@@ -116,8 +121,8 @@ describe('dsh path helpers', () => {
   })
 
   it.each([
-    [undefined, join(homedir(), '.dsh')],
-    ['', join(homedir(), '.dsh')],
+    [undefined, join(homedir(), '.qg-desktop')],
+    ['', join(homedir(), '.qg-desktop')],
     ['~/env-dsh', join(homedir(), 'env-dsh')],
     ['./relative-dsh', resolve('./relative-dsh')],
   ] as const)('resolves category paths with DSH_HOME=%j', (home, expectedHome) => {
