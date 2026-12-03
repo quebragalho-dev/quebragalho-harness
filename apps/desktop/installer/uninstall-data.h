@@ -177,20 +177,4 @@ inline DWORD Remove(LPCWSTR input, LPCWSTR installation, LPCWSTR protectedRoot, 
     }
     return RemoveTree(path, failures);
 }
-
-// Remove the ordinary, empty directories between a removed path and its stop ancestor.
-// A linked or populated parent ends the walk; the stop directory itself is never removed.
-inline DWORD RemoveEmptyParents(LPCWSTR input, LPCWSTR stopInput) {
-    std::wstring path, stop;
-    if (!Normalize(input, path) || !Normalize(stopInput, stop)) return ERROR_INVALID_NAME;
-    if (!Contains(stop, path) || _wcsicmp(stop.c_str(), path.c_str()) == 0) return ERROR_ACCESS_DENIED;
-    for (size_t end = path.rfind(L'\\'); end != std::wstring::npos && end > stop.size(); end = path.rfind(L'\\', end - 1)) {
-        const std::wstring parent = L"\\\\?\\" + path.substr(0, end);
-        const DWORD attributes = GetFileAttributesW(parent.c_str());
-        if (attributes == INVALID_FILE_ATTRIBUTES) return GetLastError();
-        if (!(attributes & FILE_ATTRIBUTE_DIRECTORY) || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return ERROR_ACCESS_DENIED;
-        if (!RemoveDirectoryW(parent.c_str())) return GetLastError();
-    }
-    return ERROR_SUCCESS;
-}
 }

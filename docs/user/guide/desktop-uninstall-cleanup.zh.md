@@ -8,7 +8,7 @@
 
 先结束使用桌面端内置 CLI（命令行界面）的命令。如果曾通过 Desktop 安装 `dsh` 命令，请先在应用菜单中选择 **管理 dsh 命令… → 移除**。此操作移除桌面端的命令注册，不卸载独立安装的 CLI 程序。
 
-如果你也在 Windows 上使用 DeepSeek Harness 桌面端，请先备份下文列出的按包名命名的目录，再卸载 QG Code。Windows 卸载程序可能会删除这些共用目录。
+Windows 卸载程序会删除 `%APPDATA%\QG Code` 和下文列出的共用更新缓存，不会触碰 DeepSeek Harness 桌面端的用户数据目录。如果你也使用 DeepSeek Harness 桌面端，且需要保留共用缓存的内容，请在卸载 QG Code 前备份缓存。
 
 退出 QG Code，然后按所在平台的方式卸载：
 
@@ -21,12 +21,12 @@
 
 脚本会永久删除 QG Code 的默认主目录 `~/.qg-code` 和脚本中列出的 QG Code 路径。默认主目录包含会话、凭据、设置、插件、缓存和与 CLI 共用的状态。脚本不读取 `DSH_HOME`，也不会删除隔离的开发和测试数据。`~/.dsh` 属于 DeepSeek Harness，本指南不会触碰它。
 
-QG Code 与 DeepSeek Harness 桌面端仍使用相同的 npm 包名和更新缓存名称。脚本会保留下列目录，因为它们可能包含任一应用的数据。只有确认其中没有需要保留的数据时，才可单独删除这些目录。
+脚本会保留共用更新缓存。只有确认其中没有需要保留的数据时，才可单独删除缓存。
 
-| 平台 | 按包名命名的目录 |
+| 平台 | 共用更新缓存 |
 | --- | --- |
-| macOS | `~/Library/Application Support/@deepseek-ai/dsh-desktop` 和 `~/Library/Caches/@deepseek-aidsh-desktop-updater` |
-| Windows | `%APPDATA%\@deepseek-ai\dsh-desktop` 和 `%LOCALAPPDATA%\@deepseek-aidsh-desktop-updater` |
+| macOS | `~/Library/Caches/@deepseek-aidsh-desktop-updater` |
+| Windows | `%LOCALAPPDATA%\@deepseek-aidsh-desktop-updater` |
 
 ::: code-group
 
@@ -34,6 +34,7 @@ QG Code 与 DeepSeek Harness 桌面端仍使用相同的 npm 包名和更新缓�
 sh -c '
 rm -rf -- \
   "$HOME/.qg-code" \
+  "$HOME/Library/Application Support/QG Code" \
   "$HOME/Library/Logs/QG Code" \
   "$HOME/Library/Preferences/dev.quebragalho.code.plist" \
   "$HOME/Library/Preferences/ByHost"/dev.quebragalho.code.ShipIt.*.plist \

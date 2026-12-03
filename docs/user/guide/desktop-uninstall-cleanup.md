@@ -8,7 +8,7 @@ Use this guide to uninstall QG Code on macOS or Windows. Local data cleanup is o
 
 Finish any commands using Desktop's bundled CLI. If you installed the `dsh` command through Desktop, first select **Manage dsh Command… → Remove** in the application menu. This removes Desktop's command registration without uninstalling independent CLI programs.
 
-If you also use DeepSeek Harness Desktop on Windows, back up the package-named directories listed below before uninstalling QG Code. The Windows uninstaller can remove those shared directories.
+The Windows uninstaller removes `%APPDATA%\QG Code` and the shared updater cache listed below. It leaves the DeepSeek Harness Desktop user-data directory untouched. If you also use DeepSeek Harness Desktop, back up the shared cache before uninstalling QG Code if you need to keep its contents.
 
 Quit QG Code, then uninstall it using your platform's procedure:
 
@@ -21,12 +21,12 @@ This step is optional. If you want to clean up local data, select the script for
 
 The scripts permanently delete `~/.qg-code`, the default QG Code home, and the QG Code paths listed in them. The default home contains sessions, credentials, settings, plugins, caches, and shared CLI state. The scripts do not follow `DSH_HOME` or remove isolated development and test data. The `~/.dsh` directory belongs to DeepSeek Harness; this guide leaves it untouched.
 
-QG Code still uses the same npm package name and updater cache name as DeepSeek Harness Desktop. The scripts leave the following directories alone because they may contain data from either app. Remove them separately only if you have confirmed they contain no data you want to keep.
+The scripts leave the shared updater cache alone. Remove it separately only if you have confirmed it contains no data you want to keep.
 
-| Platform | Package-named directories |
+| Platform | Shared updater cache |
 | --- | --- |
-| macOS | `~/Library/Application Support/@deepseek-ai/dsh-desktop` and `~/Library/Caches/@deepseek-aidsh-desktop-updater` |
-| Windows | `%APPDATA%\@deepseek-ai\dsh-desktop` and `%LOCALAPPDATA%\@deepseek-aidsh-desktop-updater` |
+| macOS | `~/Library/Caches/@deepseek-aidsh-desktop-updater` |
+| Windows | `%LOCALAPPDATA%\@deepseek-aidsh-desktop-updater` |
 
 ::: code-group
 
@@ -34,6 +34,7 @@ QG Code still uses the same npm package name and updater cache name as DeepSeek 
 sh -c '
 rm -rf -- \
   "$HOME/.qg-code" \
+  "$HOME/Library/Application Support/QG Code" \
   "$HOME/Library/Logs/QG Code" \
   "$HOME/Library/Preferences/dev.quebragalho.code.plist" \
   "$HOME/Library/Preferences/ByHost"/dev.quebragalho.code.ShipIt.*.plist \
