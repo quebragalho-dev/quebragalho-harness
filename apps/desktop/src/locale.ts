@@ -1,7 +1,6 @@
 /** Typed shell copy for every shipped language owned by the Electron shell. */
 
 export const en = {
-  cliCommandMenu: 'Manage dsh Command…',
   cliCommandTitle: 'Manage dsh Command',
   cliCommandLocation: 'Desktop command: {path}',
   cliCommandSelected: 'Current dsh command: {path}',
@@ -198,7 +197,6 @@ export const en = {
 export type DesktopMessages = { readonly [Key in keyof typeof en]: string }
 
 export const zh = {
-  cliCommandMenu: '管理 dsh 命令…',
   cliCommandTitle: '管理 dsh 命令',
   cliCommandLocation: 'Desktop 命令：{path}',
   cliCommandSelected: '当前 dsh 命令：{path}',
@@ -393,7 +391,6 @@ export const zh = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
-  cliCommandMenu: 'dsh コマンドを管理…',
   cliCommandTitle: 'dsh コマンドを管理',
   cliCommandLocation: 'デスクトップコマンド: {path}',
   cliCommandSelected: '現在の dsh コマンド: {path}',
@@ -588,7 +585,6 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  cliCommandMenu: 'Administrar el comando dsh…',
   cliCommandTitle: 'Administrar el comando dsh',
   cliCommandLocation: 'Comando de escritorio: {path}',
   cliCommandSelected: 'Comando dsh actual: {path}',
@@ -783,7 +779,6 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  cliCommandMenu: 'Gérer la commande dsh…',
   cliCommandTitle: 'Gérer la commande dsh',
   cliCommandLocation: 'Commande de bureau : {path}',
   cliCommandSelected: 'Commande dsh actuelle : {path}',
@@ -978,7 +973,6 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
-  cliCommandMenu: 'dsh-Befehl verwalten…',
   cliCommandTitle: 'dsh-Befehl verwalten',
   cliCommandLocation: 'Desktop-Befehl: {path}',
   cliCommandSelected: 'Aktueller dsh-Befehl: {path}',
@@ -1173,7 +1167,6 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  cliCommandMenu: 'Управление командой dsh…',
   cliCommandTitle: 'Управление командой dsh',
   cliCommandLocation: 'Команда Desktop: {path}',
   cliCommandSelected: 'Текущая команда dsh: {path}.',
@@ -1368,7 +1361,6 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
-  cliCommandMenu: 'Gerenciar comando dsh…',
   cliCommandTitle: 'Gerenciar comando dsh',
   cliCommandLocation: 'Comando da área de trabalho: {path}',
   cliCommandSelected: 'Comando dsh atual: {path}',

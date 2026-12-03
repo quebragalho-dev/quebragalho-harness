@@ -6,8 +6,6 @@ Use this guide to uninstall QG Code on macOS or Windows. Local data cleanup is o
 
 ## 1. Uninstall the app
 
-Finish any commands using Desktop's bundled CLI. If you installed the `dsh` command through Desktop, first select **Manage dsh Command… → Remove** in the application menu. This removes Desktop's command registration without uninstalling independent CLI programs.
-
 The Windows uninstaller removes `%APPDATA%\QG Code` and the shared updater cache listed below. It leaves the DeepSeek Harness Desktop user-data directory untouched. If you also use DeepSeek Harness Desktop, back up the shared cache before uninstalling QG Code if you need to keep its contents.
 
 Quit QG Code, then uninstall it using your platform's procedure:
