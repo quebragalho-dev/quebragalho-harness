@@ -81,12 +81,15 @@ describe('desktop build version discovery', () => {
       .resolves.toBe(`${PRERELEASE}.${DATE}.5`)
   })
 
-  it('counts unsigned Windows artifacts written under their own suffix', async () => {
+  it.each([
+    ['win-x64', 'exe'],
+    ['mac-arm64', 'dmg'],
+  ] as const)('counts existing unsigned QG Desktop artifacts for %s', async (target, ext) => {
     const artifactsRoot = await artifactsWith([
-      `deepseek-harness-${PRERELEASE}.${DATE}.2-win-x64-unsigned.exe`,
-      `deepseek-harness-${PRERELEASE}.${DATE}.5-win-x64-unsigned.exe.blockmap`,
+      `qg-desktop-${PRERELEASE}.${DATE}.2-${target}-unsigned.${ext}`,
+      `qg-desktop-${PRERELEASE}.${DATE}.5-${target}-unsigned.${ext}.blockmap`,
     ])
-    await expect(suggestDesktopBuildVersion({ productVersion: PRERELEASE, target: 'win-x64', environment: {}, date: DATE, artifactsRoot }))
+    await expect(suggestDesktopBuildVersion({ productVersion: PRERELEASE, target, environment: {}, date: DATE, artifactsRoot }))
       .resolves.toBe(`${PRERELEASE}.${DATE}.3`)
   })
 })

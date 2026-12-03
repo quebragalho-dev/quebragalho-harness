@@ -32,6 +32,7 @@ const LISTING_PAGE_SIZE = 1000
 
 /** Artifact name electron-builder writes for one build, on either platform; unsigned and unnotarized builds add a suffix. */
 const ARTIFACT = /(?:^|\/)deepseek-harness-(?<version>.+)-(?:mac|win)-(?:arm64|x64)(?:-unsigned|-unnotarized)?\.(?:exe|dmg|zip)$/u
+const QG_UNSIGNED_ARTIFACT = /^qg-desktop-(?<version>.+)-(?:mac|win)-(?:arm64|x64)-unsigned\.(?:exe|dmg)$/u
 
 /** Inputs that decide which versions are already taken. */
 export interface DesktopBuildVersionSuggestionOptions {
@@ -77,7 +78,7 @@ function sequenceNumbers(versions: Iterable<string>, prefix: string): number[] {
  */
 async function localVersions(artifactsRoot: string): Promise<string[]> {
   const entries = await readdir(artifactsRoot).catch(() => [])
-  return entries.map(entry => ARTIFACT.exec(entry)?.groups?.version)
+  return entries.map(entry => (QG_UNSIGNED_ARTIFACT.exec(entry) ?? ARTIFACT.exec(entry))?.groups?.version)
     .filter((version): version is string => version !== undefined && parse(version) !== null)
 }
 

@@ -3,8 +3,38 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished } from 'vitest'
-import { developmentLauncher } from '../scripts/development-app.ts'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { developmentLauncher, prepareDevelopmentApp } from '../scripts/development-app.ts'
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:child_process')>()
+  return {
+    ...original,
+    execFileSync: (file: string, args: readonly string[] = [], options?: Parameters<typeof original.execFileSync>[2]) =>
+      file === '/usr/bin/codesign' || file.endsWith('/lsregister') ? Buffer.alloc(0) : original.execFileSync(file, args, options),
+  }
+})
+
+it.skipIf(process.platform !== 'darwin')('declares the QG Desktop dev bundle identity and activation scheme on macOS', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-development-app-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const contents = join(root, 'Electron.app', 'Contents')
+  const electron = join(contents, 'MacOS', 'Electron')
+  mkdirSync(join(contents, 'MacOS'), { recursive: true })
+  mkdirSync(join(contents, 'Resources'))
+  writeFileSync(electron, '', { mode: 0o755 })
+  writeFileSync(join(contents, 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict/></plist>')
+  const executable = prepareDevelopmentApp({ electron, appRoot: root, directory: root, home: root, userData: root,
+    mainPort: 9229, rendererPort: 9222, hostPort: 9230, openDevtools: '0' })
+  const plist = join(executable, '..', '..', 'Info.plist')
+  const json = execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', plist], { encoding: 'utf8' })
+  expect(JSON.parse(json)).toMatchObject({
+    CFBundleIdentifier: expect.stringMatching(/^dev\.quebragalho\.desktop\.dev\.[a-f0-9]{12}$/u),
+    CFBundleName: 'QG Desktop Dev',
+    CFBundleDisplayName: 'QG Desktop Dev',
+    CFBundleURLTypes: [{ CFBundleURLName: 'QG Desktop', CFBundleURLSchemes: ['qg-desktop'], CFBundleTypeRole: 'Viewer' }],
+  })
+})
 
 it.skipIf(process.platform === 'win32')('passes literal workspace paths and cold-start settings to Electron', () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-development-app-'))

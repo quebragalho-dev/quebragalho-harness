@@ -12,6 +12,7 @@ import { DESKTOP_IPC } from '../src/ipc.ts'
 
 const state = vi.hoisted(() => ({
   appListeners: new Map<string, (...args: unknown[]) => void>(),
+  whenReady: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   dialogLocale: undefined as (() => DesktopLocale) | undefined,
   beforeRead: vi.fn(async () => {}),
   beforeWelcome: vi.fn(async () => {}),
@@ -56,7 +57,7 @@ vi.mock('electron', () => ({
     name: 'Harness',
     requestSingleInstanceLock: () => true,
     setAsDefaultProtocolClient: vi.fn(),
-    whenReady: () => Promise.resolve(),
+    whenReady: state.whenReady,
     getLocale: () => 'en',
     getVersion: () => '1.0.0',
     setAboutPanelOptions: vi.fn(),
@@ -207,10 +208,19 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   })
   const activate = () => {
     state.appListeners.get('second-instance')!()
-    state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
+    state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'qg-desktop://open')
   }
+  const ready = Promise.withResolvers<undefined>()
+  state.whenReady.mockReturnValueOnce(ready.promise)
+  state.appListeners.clear()
   await import('../src/main.ts')
+  const preventDefault = vi.fn()
+  state.appListeners.get('open-url')?.({ preventDefault }, 'qg-desktop://open')
+  const shownBeforeReady = state.showWorkspace.mock.calls.length
+  ready.resolve(undefined)
   await vi.waitFor(() => { expect(state.beforeRead).toHaveBeenCalledOnce() })
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(shownBeforeReady).toBe(0)
   try {
     activate()
     expect(state.showWorkspace).not.toHaveBeenCalled()
@@ -305,7 +315,10 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   expect(state.focusWorkspace).not.toHaveBeenCalled()
   expect(state.moveTopWorkspace).not.toHaveBeenCalled()
   expect(state.openDevTools).not.toHaveBeenCalled()
-  state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
+  const openUrl = state.appListeners.get('open-url')!
+  openUrl({ preventDefault: vi.fn() }, 'dsh://open')
+  expect(state.showWorkspace).not.toHaveBeenCalled()
+  openUrl({ preventDefault: vi.fn() }, 'qg-desktop://open')
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
 
