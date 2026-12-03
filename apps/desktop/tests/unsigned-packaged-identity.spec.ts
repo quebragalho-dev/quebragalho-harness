@@ -1,4 +1,4 @@
-/** Run the packaged runtime check against the unsigned QG Desktop layout. */
+/** Run the packaged runtime check against the unsigned QG Code layout. */
 
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -21,8 +21,8 @@ afterEach(() => {
 })
 
 it.each([
-  ['darwin', 'arm64', ['mac-arm64', 'QG Desktop.app', 'Contents', 'MacOS', 'QG Desktop']],
-  ['win32', 'x64', ['win-unpacked', 'QG Desktop.exe']],
+  ['darwin', 'arm64', ['mac-arm64', 'QG Code.app', 'Contents', 'MacOS', 'QG Code']],
+  ['win32', 'x64', ['win-unpacked', 'QG Code.exe']],
 ])('opens the unsigned %s packaged executable from its actual application directory', async (platform, arch, executable) => {
   vi.resetModules()
   vi.stubEnv('DSH_DESKTOP_TARGET_PLATFORM', platform)

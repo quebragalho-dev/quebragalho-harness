@@ -32,11 +32,11 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
   const stamp = join(bundle, 'Contents', 'Resources', 'dsh-development.json')
   const launcher = developmentLauncher(options, bundle)
   const values = {
-    CFBundleIdentifier: `dev.quebragalho.desktop.dev.${createHash('sha256').update(options.appRoot).digest('hex').slice(0, 12)}`,
-    CFBundleName: 'QG Desktop Dev',
-    CFBundleDisplayName: 'QG Desktop Dev',
+    CFBundleIdentifier: `dev.quebragalho.code.dev.${createHash('sha256').update(options.appRoot).digest('hex').slice(0, 12)}`,
+    CFBundleName: 'QG Code Dev',
+    CFBundleDisplayName: 'QG Code Dev',
     CFBundleExecutable: 'HarnessDev',
-    CFBundleURLTypes: [{ CFBundleURLName: 'QG Desktop', CFBundleURLSchemes: [DESKTOP_LINK_SCHEME], CFBundleTypeRole: 'Viewer' }],
+    CFBundleURLTypes: [{ CFBundleURLName: 'QG Code', CFBundleURLSchemes: [DESKTOP_LINK_SCHEME], CFBundleTypeRole: 'Viewer' }],
   }
   const identity = JSON.stringify({ ...options, launcher, values, plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8') })
   if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== identity) {

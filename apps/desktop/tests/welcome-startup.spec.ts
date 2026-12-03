@@ -208,14 +208,14 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   })
   const activate = () => {
     state.appListeners.get('second-instance')!()
-    state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'qg-desktop://open')
+    state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'qg-code://open')
   }
   const ready = Promise.withResolvers<undefined>()
   state.whenReady.mockReturnValueOnce(ready.promise)
   state.appListeners.clear()
   await import('../src/main.ts')
   const preventDefault = vi.fn()
-  state.appListeners.get('open-url')?.({ preventDefault }, 'qg-desktop://open')
+  state.appListeners.get('open-url')?.({ preventDefault }, 'qg-code://open')
   const shownBeforeReady = state.showWorkspace.mock.calls.length
   ready.resolve(undefined)
   await vi.waitFor(() => { expect(state.beforeRead).toHaveBeenCalledOnce() })
@@ -318,7 +318,7 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   const openUrl = state.appListeners.get('open-url')!
   openUrl({ preventDefault: vi.fn() }, 'dsh://open')
   expect(state.showWorkspace).not.toHaveBeenCalled()
-  openUrl({ preventDefault: vi.fn() }, 'qg-desktop://open')
+  openUrl({ preventDefault: vi.fn() }, 'qg-code://open')
   expect(state.showWorkspace).toHaveBeenCalledOnce()
   expect(state.focusWorkspace).toHaveBeenCalledOnce()
 

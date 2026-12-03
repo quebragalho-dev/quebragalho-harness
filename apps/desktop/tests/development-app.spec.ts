@@ -15,7 +15,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   }
 })
 
-it.skipIf(process.platform !== 'darwin')('declares the QG Desktop dev bundle identity and activation scheme on macOS', () => {
+it.skipIf(process.platform !== 'darwin')('declares the QG Code dev bundle identity and activation scheme on macOS', () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-development-app-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const contents = join(root, 'Electron.app', 'Contents')
@@ -29,10 +29,10 @@ it.skipIf(process.platform !== 'darwin')('declares the QG Desktop dev bundle ide
   const plist = join(executable, '..', '..', 'Info.plist')
   const json = execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', plist], { encoding: 'utf8' })
   expect(JSON.parse(json)).toMatchObject({
-    CFBundleIdentifier: expect.stringMatching(/^dev\.quebragalho\.desktop\.dev\.[a-f0-9]{12}$/u),
-    CFBundleName: 'QG Desktop Dev',
-    CFBundleDisplayName: 'QG Desktop Dev',
-    CFBundleURLTypes: [{ CFBundleURLName: 'QG Desktop', CFBundleURLSchemes: ['qg-desktop'], CFBundleTypeRole: 'Viewer' }],
+    CFBundleIdentifier: expect.stringMatching(/^dev\.quebragalho\.code\.dev\.[a-f0-9]{12}$/u),
+    CFBundleName: 'QG Code Dev',
+    CFBundleDisplayName: 'QG Code Dev',
+    CFBundleURLTypes: [{ CFBundleURLName: 'QG Code', CFBundleURLSchemes: ['qg-code'], CFBundleTypeRole: 'Viewer' }],
   })
 })
 

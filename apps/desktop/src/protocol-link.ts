@@ -1,7 +1,7 @@
 /** Parse links delivered by the operating system, not the renderer scheme. */
 
 /** System protocol registered for Desktop activation. */
-export const DESKTOP_LINK_SCHEME = 'qg-desktop'
+export const DESKTOP_LINK_SCHEME = 'qg-code'
 
 /**
  * Recognize only the activation URL, with an optional trailing slash and no payload.

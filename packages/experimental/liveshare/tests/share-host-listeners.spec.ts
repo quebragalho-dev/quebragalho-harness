@@ -175,7 +175,7 @@ describe('configuration guards', () => {
     await mounted.ctx.fiber.dispose()
   })
 
-  it('loads owner state from the QG Desktop home when DSH_HOME is unset', async () => {
+  it('loads owner state from the QG Code home when DSH_HOME is unset', async () => {
     const root = mkdtempSync(join(tmpdir(), 'liveshare-home-'))
     roots.push(root)
     vi.stubEnv('HOME', root)

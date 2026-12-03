@@ -24,16 +24,16 @@ afterEach(() => {
 })
 
 describe('dsh path helpers', () => {
-  it('uses the QG Desktop home as the default', () => {
-    expect(defaultDshHome()).toBe(join(homedir(), '.qg-desktop'))
+  it('uses the QG Code home as the default', () => {
+    expect(defaultDshHome()).toBe(join(homedir(), '.qg-code'))
   })
 
-  it('publishes the QG Desktop home display label', () => {
-    expect(DEFAULT_DSH_HOME_DISPLAY).toBe('~/.qg-desktop')
+  it('publishes the QG Code home display label', () => {
+    expect(DEFAULT_DSH_HOME_DISPLAY).toBe('~/.qg-code')
   })
 
   it('does not resolve to the legacy .dsh directory without DSH_HOME', () => {
-    expect(resolveDshHome(undefined, {})).toBe(join(homedir(), '.qg-desktop'))
+    expect(resolveDshHome(undefined, {})).toBe(join(homedir(), '.qg-code'))
   })
 
   it('expands tilde paths without changing non-tilde paths', () => {
@@ -64,7 +64,7 @@ describe('dsh path helpers', () => {
   })
 
   it('labels a resolved home by whether it is the default root', () => {
-    expect(dshHomeDisplay(join(homedir(), '.qg-desktop'))).toBe('~/.qg-desktop')
+    expect(dshHomeDisplay(join(homedir(), '.qg-code'))).toBe('~/.qg-code')
     expect(dshHomeDisplay('/some/other/root')).toBe('$DSH_HOME')
   })
 
@@ -93,9 +93,9 @@ describe('dsh path helpers', () => {
   })
 
   it.each([
-    [undefined, join(homedir(), '.qg-desktop')],
-    ['', join(homedir(), '.qg-desktop')],
-    ['   ', join(homedir(), '.qg-desktop')],
+    [undefined, join(homedir(), '.qg-code')],
+    ['', join(homedir(), '.qg-code')],
+    ['   ', join(homedir(), '.qg-code')],
     ['~/env-dsh', join(homedir(), 'env-dsh')],
     ['./relative-dsh', resolve('./relative-dsh')],
   ] as const)('resolves cache paths with DSH_HOME=%j', (home, expectedHome) => {
@@ -121,8 +121,8 @@ describe('dsh path helpers', () => {
   })
 
   it.each([
-    [undefined, join(homedir(), '.qg-desktop')],
-    ['', join(homedir(), '.qg-desktop')],
+    [undefined, join(homedir(), '.qg-code')],
+    ['', join(homedir(), '.qg-code')],
     ['~/env-dsh', join(homedir(), 'env-dsh')],
     ['./relative-dsh', resolve('./relative-dsh')],
   ] as const)('resolves category paths with DSH_HOME=%j', (home, expectedHome) => {

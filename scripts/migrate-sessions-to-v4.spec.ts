@@ -403,7 +403,7 @@ describe('one-time V4 migration command', () => {
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
     vi.stubEnv('DSH_HOME', override === undefined ? undefined : join(home, override))
-    const sessions = join(home, override ?? '.qg-desktop', 'sessions')
+    const sessions = join(home, override ?? '.qg-code', 'sessions')
     const original = await fixture(sessions, 'current', 4, 'none')
 
     const result = await run()
@@ -414,7 +414,7 @@ describe('one-time V4 migration command', () => {
 
   it('shows help, rejects unknown arguments, and logs a missing root failure', async () => {
     const help = await run('--help')
-    expect(help.stdout).toContain('~/.qg-desktop/sessions')
+    expect(help.stdout).toContain('~/.qg-code/sessions')
     expect(help.stdout).toContain('CPU count capped at 16')
     expect((await run('--unknown')).status).toBe(1)
     const missing = join(temporaryRoot(), 'missing')

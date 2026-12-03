@@ -138,10 +138,10 @@ int wmain(int argc, wchar_t** argv) {
     assert(RemoveDirectoryW(installation.c_str()));
 
     std::wstring explicitHome, defaultHome;
-    assert(uninstall_data::NormalizeHome(L"~/.qg-desktop", explicitHome));
+    assert(uninstall_data::NormalizeHome(L"~/.qg-code", explicitHome));
     assert(uninstall_data::NormalizeHome(L" \t ", defaultHome));
     assert(defaultHome == explicitHome);
-    for (auto home : {L"C:/HarnessHome", L"~/.qg-desktop", L"~\\.qg-desktop", L" \t "}) {
+    for (auto home : {L"C:/HarnessHome", L"~/.qg-code", L"~\\.qg-code", L" \t "}) {
         assert(CreateDirectoryW(installation.c_str(), nullptr));
         void* alternate = UninstallBegin(report.c_str());
         assert(alternate);

@@ -32,7 +32,7 @@ const LISTING_PAGE_SIZE = 1000
 
 /** Artifact name electron-builder writes for one build, on either platform; unsigned and unnotarized builds add a suffix. */
 const ARTIFACT = /(?:^|\/)deepseek-harness-(?<version>.+)-(?:mac|win)-(?:arm64|x64)(?:-unsigned|-unnotarized)?\.(?:exe|dmg|zip)$/u
-const QG_UNSIGNED_ARTIFACT = /^qg-desktop-(?<version>.+)-(?:mac|win)-(?:arm64|x64)-unsigned\.(?:exe|dmg)$/u
+const QG_UNSIGNED_ARTIFACT = /^qg-code-(?<version>.+)-(?:mac|win)-(?:arm64|x64)-unsigned\.(?:exe|dmg)$/u
 
 /** Inputs that decide which versions are already taken. */
 export interface DesktopBuildVersionSuggestionOptions {

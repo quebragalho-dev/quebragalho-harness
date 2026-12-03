@@ -1,5 +1,5 @@
 /**
- * Shared filesystem path helpers for the QG Desktop home and agent configuration.
+ * Shared filesystem path helpers for the QG Code home and agent configuration.
  *
  * @module @deepseek-ai/dsh-home-paths
  */
@@ -8,13 +8,13 @@ import { opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
-/** Directory name for the default QG Desktop home under the OS home. */
-export const DSH_HOME_DIR_NAME = '.qg-desktop'
+/** Directory name for the default QG Code home under the OS home. */
+export const DSH_HOME_DIR_NAME = '.qg-code'
 
-/** Stable user-facing display form for the default QG Desktop home. */
+/** Stable user-facing display form for the default QG Code home. */
 export const DEFAULT_DSH_HOME_DISPLAY = `~/${DSH_HOME_DIR_NAME}`
 
-/** Environment variable that overrides the default QG Desktop home. */
+/** Environment variable that overrides the default QG Code home. */
 export const DSH_HOME_ENV = 'DSH_HOME'
 
 /** Directory name for the default shared agent configuration root under the OS home. */
@@ -64,8 +64,8 @@ export async function canonicalizeWatchPath(path: string): Promise<string> {
 }
 
 /**
- * Resolve the default QG Desktop home using Node's platform path rules.
- * @returns the absolute default QG Desktop home path.
+ * Resolve the default QG Code home using Node's platform path rules.
+ * @returns the absolute default QG Code home path.
  */
 export function defaultDshHome(): string {
   return join(homedir(), DSH_HOME_DIR_NAME)
@@ -122,15 +122,15 @@ function rootDisplay(resolvedRoot: string, defaultRoot: string, defaultLabel: st
 }
 
 /**
- * Resolve the QG Desktop home.
+ * Resolve the QG Code home.
  *
  * Precedence, highest first: an explicit configured path, `$DSH_HOME`, then
- * `~/.qg-desktop`. QG Desktop keeps all its user data under one root. An empty or
+ * `~/.qg-code`. QG Code keeps all its user data under one root. An empty or
  * whitespace-only `$DSH_HOME` is treated as unset, so a blank override never
  * resolves the home to the current working directory.
- * @param configured - explicit QG Desktop home override, which has highest precedence.
+ * @param configured - explicit QG Code home override, which has highest precedence.
  * @param env - environment mapping used to read `DSH_HOME`.
- * @returns the normalized absolute QG Desktop home path.
+ * @returns the normalized absolute QG Code home path.
  */
 export function resolveDshHome(configured?: string, env: Record<string, string | undefined> = process.env): string {
   return resolveRoot(configured, env, DSH_HOME_ENV, defaultDshHome)
@@ -141,7 +141,7 @@ export function resolveDshHome(configured?: string, env: Record<string, string |
  *
  * Precedence, highest first: an explicit configured path, `$DSH_AGENTS_HOME`,
  * then `~/.agents`. The root holds configuration shared with other agent tools,
- * so it stays independent of the QG Desktop home. An empty or
+ * so it stays independent of the QG Code home. An empty or
  * whitespace-only `$DSH_AGENTS_HOME` is treated as unset, so a blank override
  * never resolves the root to the current working directory.
  * @param configured - explicit shared-root override, which has highest precedence.
@@ -153,9 +153,9 @@ export function resolveAgentsHome(configured?: string, env: Record<string, strin
 }
 
 /**
- * Join path segments onto the resolved QG Desktop home. It addresses the
+ * Join path segments onto the resolved QG Code home. It addresses the
  * existing top-level entries; a new path uses {@link dshPath} with its category.
- * @param segments - path segments appended to the QG Desktop home; an empty list returns the home itself.
+ * @param segments - path segments appended to the QG Code home; an empty list returns the home itself.
  * @returns the normalized absolute joined path.
  */
 export function dshHomePath(...segments: string[]): string {
@@ -163,7 +163,7 @@ export function dshHomePath(...segments: string[]): string {
 }
 
 /**
- * Join path segments onto the resolved QG Desktop home's `cache` directory without creating it; no arguments returns the directory itself.
+ * Join path segments onto the resolved QG Code home's `cache` directory without creating it; no arguments returns the directory itself.
  * @param optionsOrSegment - explicit home override, or the first path segment; omission uses the default home resolution.
  * @param segments - additional path segments after the first child, if any.
  * @returns the normalized absolute cache path.
@@ -174,7 +174,7 @@ export function dshCachePath(optionsOrSegment: { dshHome?: string } | string = {
 }
 
 /**
- * Category directory under the QG Desktop home, named after the XDG Base Directory
+ * Category directory under the QG Code home, named after the XDG Base Directory
  * kinds. A new file kept under `$DSH_HOME` belongs to exactly one category, and
  * the category directory name equals the category. Existing top-level entries,
  * such as `sessions/`, `profiles/`, and `.credentials.yaml`, keep their current
@@ -192,16 +192,16 @@ export function dshCachePath(optionsOrSegment: { dshHome?: string } | string = {
  */
 export type DshHomeCategory = 'config' | 'data' | 'state' | 'cache' | 'backup'
 
-/** A category directory under an explicitly configured QG Desktop home. */
+/** A category directory under an explicitly configured QG Code home. */
 export interface DshPathLocation {
   /** Category directory to join under. */
   category: DshHomeCategory
-  /** Explicit QG Desktop home override, resolved by {@link resolveDshHome}; omission uses `$DSH_HOME`, then `~/.qg-desktop`. */
+  /** Explicit QG Code home override, resolved by {@link resolveDshHome}; omission uses `$DSH_HOME`, then `~/.qg-code`. */
   dshHome?: string | undefined
 }
 
 /**
- * Join path segments onto one category directory of the QG Desktop home without
+ * Join path segments onto one category directory of the QG Code home without
  * creating it. An owner passes its own directory name, normally its package
  * name without the `@deepseek-ai/dsh-` prefix, as the first segment.
  * @param location - category under the resolved home, or a category with an explicit home override.
@@ -214,9 +214,9 @@ export function dshPath(location: DshHomeCategory | DshPathLocation, ...segments
 }
 
 /**
- * Describe a resolved QG Desktop home symbolically for user-facing display.
+ * Describe a resolved QG Code home symbolically for user-facing display.
  * @param resolvedHome - the absolute path returned by {@link resolveDshHome}.
- * @returns `~/.qg-desktop` for the default home, otherwise `$DSH_HOME`.
+ * @returns `~/.qg-code` for the default home, otherwise `$DSH_HOME`.
  */
 export function dshHomeDisplay(resolvedHome: string): string {
   return rootDisplay(resolvedHome, defaultDshHome(), DEFAULT_DSH_HOME_DISPLAY, DSH_HOME_ENV)

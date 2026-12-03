@@ -84,10 +84,10 @@ describe('desktop build version discovery', () => {
   it.each([
     ['win-x64', 'exe'],
     ['mac-arm64', 'dmg'],
-  ] as const)('counts existing unsigned QG Desktop artifacts for %s', async (target, ext) => {
+  ] as const)('counts existing unsigned QG Code artifacts for %s', async (target, ext) => {
     const artifactsRoot = await artifactsWith([
-      `qg-desktop-${PRERELEASE}.${DATE}.2-${target}-unsigned.${ext}`,
-      `qg-desktop-${PRERELEASE}.${DATE}.5-${target}-unsigned.${ext}.blockmap`,
+      `qg-code-${PRERELEASE}.${DATE}.2-${target}-unsigned.${ext}`,
+      `qg-code-${PRERELEASE}.${DATE}.5-${target}-unsigned.${ext}.blockmap`,
     ])
     await expect(suggestDesktopBuildVersion({ productVersion: PRERELEASE, target, environment: {}, date: DATE, artifactsRoot }))
       .resolves.toBe(`${PRERELEASE}.${DATE}.3`)
