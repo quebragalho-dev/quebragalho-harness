@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/default-workspace-directory/guide.md
 /:
-  en: 38fdff696e1682d7
-  zh: 2eb07c40e2fdfbaf
-/qg-code-default-workspace-directory:
-  en: 77ba0f33184da820
-  zh: d2b1d845c317266d
-/qg-code-default-workspace-directory/change:
-  en: f9d152d731f195eb
-  zh: 3d6f12a8651cbec2
-/qg-code-default-workspace-directory/migration:
-  en: 0972570b14a3aa83
-  zh: f58f2f97f82b2728
+  en: ebe1fc2e9045bac7
+  zh: a703c5c8e98c95a5
+/qg-code-default-workspace-location:
+  en: c527f2f91462deb2
+  zh: a848762d2b87a051
+/qg-code-default-workspace-location/change:
+  en: 77da17adeb6d8903
+  zh: a70d9e304bda3e90
+/qg-code-default-workspace-location/migration:
+  en: 555aa2be44ef21ee
+  zh: 5c0ad0c1122bc54f

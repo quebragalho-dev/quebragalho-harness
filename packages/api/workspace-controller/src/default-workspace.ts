@@ -7,19 +7,17 @@
  */
 
 /**
- * Leaf directory name of the first-use Workspace under the configured product
- * directory below Documents. Language-neutral, so one installation keeps one
- * on-disk path across language switches. The registry derives the initial title
- * from this same segment, which is the title {@link workspaceDisplayTitle}
- * recognizes as automatic.
+ * Stored marker for the automatic first-use Workspace. The Workspace may point
+ * at the product's home or Documents location; this marker lets browser
+ * consumers render its title through the active locale.
  */
 export const DEFAULT_WORKSPACE_DIRECTORY = 'default-workspace'
 
 /**
  * The text one Workspace is labeled with. A Workspace still carrying the
- * automatic first-use title reads as the caller's localized default name; every
- * other title reads verbatim in every language. A title the user typed as
- * exactly {@link DEFAULT_WORKSPACE_DIRECTORY} is labeled as the default too;
+ * automatic first-use marker reads as the caller's localized home-folder name;
+ * every other title reads verbatim in every language. A title the user typed as
+ * exactly {@link DEFAULT_WORKSPACE_DIRECTORY} is labeled as the home folder too;
  * nothing else depends on the distinction.
  * @param title - stored Workspace title.
  * @param localizedDefault - the default Workspace name in the active language.
