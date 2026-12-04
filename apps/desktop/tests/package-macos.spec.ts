@@ -26,18 +26,22 @@ function barrier() {
   return { promise, release }
 }
 
-async function fixture(arch: 'arm64' | 'x64' = 'arm64') {
+async function fixture(arch: 'arm64' | 'x64' = 'arm64', preview = false) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-parallel-notarization-'))
   const artifactsRoot = join(root, 'artifacts')
-  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
+  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', 'QG Code.app')
   await mkdir(join(appPath, 'Contents', 'Resources'), { recursive: true })
   await writeFile(join(appPath, 'payload'), 'signed content')
-  await writeMacOSAppUpdateConfig(join(appPath, 'Contents', 'Resources'), {
-    publicUrl: `https://desktop-updates.example.com/dsh-desk/0123456789abcdef0123456789abcdef/feeds/mac-${arch}/`,
-  }, 'deepseek-harness-updater')
+  if (!preview) await writeMacOSAppUpdateConfig(join(appPath, 'Contents', 'Resources'), {
+    publicUrl: 'https://github.com/quebragalho-dev/quebragalho-harness/releases/download/',
+  }, 'qg-code-updater')
   const version = '1.2.3-alpha.1'
-  const base = `deepseek-harness-${version}-mac-${arch}`
-  const request = { arch, artifactsRoot, version, environment }
+  const base = `qg-code-${version}-mac-${arch}${preview ? '-preview' : ''}`
+  const request = { arch, artifactsRoot, version, preview, environment: preview ? {
+    DSH_DESKTOP_MACOS_SIGNING_IDENTITY: environment.DSH_DESKTOP_MACOS_SIGNING_IDENTITY,
+    DSH_DESKTOP_MACOS_TEAM_ID: environment.DSH_DESKTOP_MACOS_TEAM_ID,
+    APPLE_KEYCHAIN_PROFILE: environment.APPLE_KEYCHAIN_PROFILE,
+  } : environment }
   const apple: MacOSArtifactOperations = {
     copyApp: async (source, destination) => {
       await cp(source, destination, { recursive: true, verbatimSymlinks: true })
@@ -63,7 +67,26 @@ async function fixture(arch: 'arm64' | 'x64' = 'arm64') {
   return { root, appPath, request, apple, build, base }
 }
 
-describe('parallel macOS artifacts', () => {
+describe('macOS artifacts', () => {
+  it('promotes only the QG preview DMG without an update feed', async () => {
+    const f = await fixture('arm64', true)
+    try {
+      await packageMacOSArtifacts(f.request, f.build, f.apple)
+      expect((await readdir(f.request.artifactsRoot)).sort()).toEqual(['mac-arm64', 'qg-code-1.2.3-alpha.1-mac-arm64-preview.dmg'])
+      expect(await readFile(join(f.appPath, 'payload'), 'utf8')).toBe('signed content')
+    } finally { await rm(f.root, { recursive: true, force: true }) }
+  })
+  it('does not promote a signed preview DMG as notarized after a failed builder hook', async () => {
+    const f = await fixture('arm64', true)
+    try {
+      await expect(packageMacOSArtifacts(f.request, async (artifact) => {
+        await f.build(artifact)
+        throw new Error('DMG notarization rejected')
+      }, f.apple)).rejects.toThrow('DMG notarization rejected')
+      expect(await readdir(f.request.artifactsRoot)).toEqual(['mac-arm64'])
+    } finally { await rm(f.root, { recursive: true, force: true }) }
+  })
+
   it.each(['arm64', 'x64'] as const)('overlaps notarization on isolated %s copies and promotes only completed payloads', async (arch) => {
     const f = await fixture(arch)
     const appStarted = barrier()
@@ -106,8 +129,9 @@ describe('parallel macOS artifacts', () => {
       expect(JSON.parse(await readFile(join(f.request.artifactsRoot, `${f.base}.dmg`), 'utf8')))
         .toEqual({ payload: 'signed content', appTicket: false })
       expect(await readFile(join(f.appPath, 'ticket'), 'utf8')).toBe('accepted')
+      expect(await readFile(join(f.request.artifactsRoot, `mac-${arch}-stable.yml`), 'utf8')).toBe('update metadata')
       expect(await readFile(join(f.appPath, 'Contents', 'Resources', 'app-update.yml'), 'utf8'))
-        .toContain(`/dsh-desk/0123456789abcdef0123456789abcdef/feeds/mac-${arch}/`)
+        .toContain('https://github.com/quebragalho-dev/quebragalho-harness/releases/download/')
       expect((await readdir(f.root)).sort()).toEqual(['artifacts'])
       expect(f.apple.verifySignature).toHaveBeenCalledTimes(4)
       expect(f.apple.verifyNotarization).toHaveBeenCalledTimes(1)
@@ -196,7 +220,7 @@ describe('parallel macOS artifacts', () => {
   it('passes the actual App and isolated output directory to each single-target builder', () => {
     const target = resolveDesktopPackageTarget('mac-arm64', 'darwin', 'arm64')
     for (const format of ['zip', 'dmg'] as const) {
-      const appPath = join('private build', format, 'DeepSeek Harness.app')
+      const appPath = join('private build', format, 'QG Code.app')
       const output = join(dirname(appPath), 'artifacts')
       expect(desktopElectronBuilderArguments(target, false, { format, appPath, output })).toEqual([
         'exec', 'electron-builder', '--config', 'electron-builder.config.mjs',
