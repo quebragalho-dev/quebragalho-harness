@@ -8,7 +8,7 @@ import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { FsSandboxController } from '../sandbox.ts'
 import { sessionResolveOptions } from '../session-cwd.ts'
-import { destinationIntent, patchFailure, sourceIntent } from './plan.ts'
+import { destinationIntent, mutationTargets, patchFailure, sourceIntent } from './plan.ts'
 import type { PatchFailure, PatchRefusal, PlannedOperation } from './types.ts'
 
 interface SimulatedFile {
@@ -154,4 +154,28 @@ export async function preflightPatch(
     if (failure !== undefined) refusals.push({ operation: operation.record, failure })
   }
   return refusals
+}
+
+/**
+ * Ask before every destination that a successful patch would mutate.
+ * @param sandbox - shared protected-path approval controller.
+ * @param exec - tool execution identity and cancellation signal.
+ * @param policy - resolved per-call sandbox policy.
+ * @param operations - operations that passed preflight.
+ * @returns target identities approved for the commit phase.
+ */
+export async function approvePatchTargets(
+  sandbox: FsSandboxController, exec: ToolExecution, policy: SandboxExecutionPolicy | undefined,
+  operations: readonly PlannedOperation[],
+): Promise<ReadonlySet<FsTargetKey>> {
+  const targets = new Map<FsTargetKey, PlannedOperation['target']>()
+  for (const operation of operations) {
+    for (const target of mutationTargets(operation)) targets.set(target.targetKey, target)
+  }
+  const approved = new Set<FsTargetKey>()
+  for (const target of targets.values()) {
+    await sandbox.approveProtectedMutation('apply_patch', target, policy, exec)
+    approved.add(target.targetKey)
+  }
+  return approved
 }

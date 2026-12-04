@@ -2,6 +2,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-fs'
+import { cloneSandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type { Session } from '@deepseek-ai/dsh-session'
@@ -251,7 +252,7 @@ async function runGit(
   const command = [program, ...GIT_PREFIX, ...args]
   const argv = policy.mode === 'danger-full-access'
     ? command
-    : (await ctx.sandbox.confine(command, { ...policy, mode: policy.mode }, timeout.signal)).argv
+    : (await ctx.sandbox.confine(command, cloneSandboxPolicy(policy, { mode: policy.mode }), timeout.signal)).argv
   timeout.signal.throwIfAborted()
   // Environment entries preserve filter subsection names containing '=' in configuration keys.
   const overrides = Object.entries(configOverrides)

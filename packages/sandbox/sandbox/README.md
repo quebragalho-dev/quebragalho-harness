@@ -56,10 +56,12 @@ The mode names the file effects a command may perform; enforcement completeness 
 | Mode | Effect |
 |---|---|
 | `read-only` | Denies writes except required sinks such as `/dev/null` |
-| `workspace-write` | Allows writes under the workspace root, additional roots where supported, and a backend-defined temp area |
+| `workspace-write` | Allows writes under the workspace root, additional roots where supported, and a backend-defined temp area; protected paths remain denied to autonomous process writes |
 | `danger-full-access` | Bypasses confinement; the consumer spawns its original argv |
 
 Enforcement is reported per call: `full` means the backend governs every promised file effect, while `partial` means an active backend or older kernel ABI governs only a subset — the Windows ACL rung and older Landlock ABIs are the current partial cases, so a consumer that requires the absolute boundary can reject or surface them.
+
+Protected paths are carried on the per-call policy. The macOS process profile denies them inside a writable workspace; bwrap protects entries whose parent exists, while Landlock and Windows retain upstream writable-root behavior and report partial enforcement. Filesystem `write`, `edit`, and `apply_patch` tools request user approval before protected mutations, and critical root, home, or workspace removals require separate confirmation even under `danger-full-access`.
 
 ### Denied calls and escalation
 
@@ -100,7 +102,7 @@ The ladder is a closed table — `read-only` may escalate to `workspace-write` o
 
 ### Writable roots
 
-`workspaceWritableRoots` derives the workspace and explicit extra directories for bwrap and Landlock. `writableRoots` adds the host temporary areas for Seatbelt and the in-process filesystem fence. Both deduplicate roots and reject extra paths that are missing, are not directories, or resolve through symlinks. Path comparison accepts Windows casing and separator differences. Each execution checks the paths again. Windows subprocesses ignore additional roots; file tools still enforce them. See the [mode definitions](../../../docs/subsystems/sandbox.md).
+`workspaceWritableRoots` derives the workspace and explicit extra directories for bwrap and Landlock. `writableRoots` adds the host temporary areas for Seatbelt and the in-process filesystem fence. Both deduplicate roots and reject extra paths that are missing, are not directories, or resolve through symlinks. Path comparison accepts Windows and macOS casing differences plus Windows separator differences. Each execution checks the paths again. Windows subprocesses ignore additional roots; file tools still enforce them. See the [mode definitions](../../../docs/subsystems/sandbox.md).
 
 </details>
 

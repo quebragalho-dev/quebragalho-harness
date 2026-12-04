@@ -19,12 +19,16 @@ export {
   sandboxDenialMarker,
   sandboxPermissionsDescription,
   validateEscalationArgs,
+  approveProtectedPath,
+  approveCriticalRemoval,
 } from './escalation.ts'
 export type {
   EscalationApproval,
   EscalationApprover,
   EscalationOutcome,
   EscalationRequest,
+  ProtectedPathApprovalRequest,
+  CriticalRemovalApprovalRequest,
   SandboxEscalationErrorCode,
 } from './escalation.ts'
 export { canonicalPath, workspaceWritableRoots, writableRoots, SandboxInvalidRootError } from './roots.ts'
@@ -66,6 +70,8 @@ export interface SandboxExecutionPolicy {
    * for agentless calls, which fall back to per-call backend state.
    */
   sessionId?: SessionId
+  /** Absolute paths the process backend must keep non-writable under `workspace-write`. */
+  protectedPaths?: readonly string[]
 }
 
 /**
@@ -86,6 +92,46 @@ export type SandboxEnforcement = 'full' | 'partial'
 export interface SandboxPolicy extends SandboxExecutionPolicy {
   /** The file-effect mode this execution runs under. */
   mode: ConfinedSandboxMode
+}
+
+/**
+ * Copy a resolved policy while retaining its non-enumerable protected-path list.
+ * @param policy - resolved policy to copy.
+ * @param overrides - policy fields replaced on the copy.
+ * @returns a detached policy copy with protected paths preserved.
+ */
+export function cloneSandboxPolicy(
+  policy: SandboxPolicy,
+  overrides?: Partial<Omit<SandboxExecutionPolicy, 'mode'>> & { mode?: ConfinedSandboxMode },
+): SandboxPolicy
+/**
+ * Copy a resolved policy while retaining its non-enumerable protected-path list.
+ * @param policy - resolved policy to copy.
+ * @param overrides - policy fields replaced on the copy.
+ * @returns a detached confined policy copy with protected paths preserved.
+ */
+export function cloneSandboxPolicy(
+  policy: SandboxExecutionPolicy,
+  overrides: Partial<Omit<SandboxExecutionPolicy, 'mode'>> & { mode: ConfinedSandboxMode },
+): SandboxPolicy
+/**
+ * Copy a resolved policy while retaining its non-enumerable protected-path list.
+ * @param policy - resolved policy to copy.
+ * @param overrides - policy fields replaced on the copy.
+ * @returns a detached policy copy with protected paths preserved.
+ */
+export function cloneSandboxPolicy(
+  policy: SandboxExecutionPolicy,
+  overrides?: Partial<SandboxExecutionPolicy>,
+): SandboxExecutionPolicy
+export function cloneSandboxPolicy(
+  policy: SandboxExecutionPolicy, overrides: Partial<SandboxExecutionPolicy> = {},
+): SandboxExecutionPolicy {
+  const copy = { ...policy, ...overrides }
+  if (policy.protectedPaths !== undefined) {
+    Object.defineProperty(copy, 'protectedPaths', { value: policy.protectedPaths })
+  }
+  return copy
 }
 
 /**

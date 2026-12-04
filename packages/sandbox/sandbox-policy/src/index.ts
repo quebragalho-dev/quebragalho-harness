@@ -22,12 +22,13 @@
  * @module @deepseek-ai/dsh-sandbox-policy
  */
 
-import { isAbsolute } from 'node:path'
+import { homedir } from 'node:os'
+import { isAbsolute, join, sep } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { z as zod } from 'zod'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
-import { SandboxInvalidRootError } from '@deepseek-ai/dsh-sandbox'
+import { SandboxInvalidRootError, canonicalPath } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
@@ -39,6 +40,168 @@ export { SANDBOX_MODES, setSandboxMode } from './session-mode.ts'
 /** Whether a path is usable as an execution-world grant: absolute and free of NUL bytes. */
 function isExecutionWorldPath(path: string): boolean {
   return isAbsolute(path) && !path.includes('\0')
+}
+
+const DEFAULT_PROTECTED_FILES = [
+  '.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.bash_login', '.bash_aliases', '.bash_logout',
+  '.zshrc', '.zprofile', '.zshenv', '.zlogin', '.zlogout', '.profile', '.envrc', '.npmrc', '.yarnrc',
+  '.yarnrc.yml', '.pnp.cjs', '.pnp.loader.mjs', '.pnpmfile.cjs', 'bunfig.toml', '.bunfig.toml',
+  '.bazelrc', '.bazelversion', '.bazeliskrc', '.pre-commit-config.yaml', 'lefthook.yml', 'lefthook.yaml',
+  '.lefthook.yml', '.lefthook.yaml', 'gradle-wrapper.properties', 'maven-wrapper.properties',
+  '.devcontainer.json', '.ripgreprc', 'pyrightconfig.json', '.mcp.json', 'cordis.yml',
+] as const
+const DEFAULT_PROTECTED_DIRECTORIES = [
+  '.git', '.config/git', '.vscode', '.idea', '.husky', '.cargo', '.devcontainer', '.yarn', '.mvn',
+  'skills', 'hooks', 'extensions',
+] as const
+const DEFAULT_PROTECTED_HOME_DIRECTORIES = ['.qg-code', '.ssh', '.aws', '.gnupg', 'Library/Keychains', '.config'] as const
+
+function validateProtectedEntry(value: string, label: string): string {
+  if (value.trim() === '' || isAbsolute(value) || value.includes('\0') || value.split(/[\\/]/u).includes('..')) {
+    throw new Error(`sandbox-policy: ${label} entries must be non-empty relative paths without NUL or parent segments`)
+  }
+  return value
+}
+
+function pathUnder(path: string, root: string): boolean {
+  const caseInsensitive = process.platform === 'win32' || process.platform === 'darwin'
+  const target = caseInsensitive ? path.toLowerCase() : path
+  const base = caseInsensitive ? root.toLowerCase() : root
+  return target === base || target.startsWith(base.endsWith(sep) ? base : `${base}${sep}`)
+}
+
+function shellSegments(command: string): string[][] {
+  const segments: string[][] = []
+  let tokens: string[] = []
+  let token = ''
+  let quote: '"' | "'" | undefined
+  const pushToken = (): void => {
+    if (token.length > 0) tokens.push(token)
+    token = ''
+  }
+  const pushSegment = (): void => {
+    pushToken()
+    if (tokens.length > 0) segments.push(tokens)
+    tokens = []
+  }
+  for (let index = 0; index < command.length; index += 1) {
+    const character = command[index]
+    if (character === undefined) break
+    const next = command[index + 1]
+    if (quote !== undefined) {
+      if (character === quote) quote = undefined
+      else if (character === '\\' && quote === '"' && next !== undefined) { token += next; index += 1 }
+      else token += character
+      continue
+    }
+    if (character === '"' || character === "'") { quote = character; continue }
+    if (character === '\\' && next !== undefined) { token += next; index += 1; continue }
+    if (character === '\n' || character === '\r') { pushSegment(); continue }
+    if (/\s/u.test(character)) { pushToken(); continue }
+    if (character === ';' || character === '|' || character === '&') {
+      pushSegment()
+      if ((character === '|' || character === '&') && next === character) index += 1
+      continue
+    }
+    token += character
+  }
+  pushSegment()
+  return segments
+}
+
+type CriticalPath = { path: string; label: string }
+
+function criticalPathLabel(value: string, policy: SandboxExecutionPolicy, critical: readonly CriticalPath[]): string | undefined {
+  if (/[`$]/u.test(value)) return 'expanded removal target'
+  const home = homedir()
+  const candidate = /^(?:~|\$HOME|\$\{HOME\})[\\/]*$/u.test(value) ? home
+    : /^(?:\.|\$PWD|\$\{PWD\})[\\/]*$/u.test(value) ? policy.workspaceRoot
+      : canonicalPath(value)
+  return critical.find(entry => canonicalPath(entry.path) === canonicalPath(candidate))?.label
+}
+
+function indirectRemovalTarget(
+  tokens: readonly string[], policy: SandboxExecutionPolicy, critical: readonly CriticalPath[],
+): string | undefined {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]
+    if (token === undefined) continue
+    const name = token.replaceAll('\\', '/').split('/').at(-1)?.toLowerCase()
+    if (name === 'bash' || name === 'sh' || name === 'zsh') {
+      const commandIndex = tokens.slice(index + 1).findIndex(value => value === '-c')
+      const command = commandIndex < 0 ? undefined : tokens[index + 2 + commandIndex]
+      if (command !== undefined) return criticalRemovalText(command, policy, critical)
+    }
+    if (name === 'eval') return criticalRemovalText(tokens.slice(index + 1).join(' '), policy, critical)
+    if (name === 'xargs' && tokens.slice(index + 1).some(value => ['rm', 'rmdir'].includes(value.replaceAll('\\', '/').split('/').at(-1)?.toLowerCase() ?? ''))) {
+      return 'indirect removal target'
+    }
+    if (name === 'find') {
+      const args = tokens.slice(index + 1)
+      const actionIndex = args.findIndex(value => value === '-delete' || value === '-exec' || value === '-execdir')
+      if (actionIndex < 0) continue
+      const target = args.find(value => !value.startsWith('-'))
+      if (args[actionIndex] === '-delete') return target === undefined ? 'indirect removal target' : criticalPathLabel(target, policy, critical)
+      if (args.slice(actionIndex + 1).some(value => ['rm', 'rmdir'].includes(value.replaceAll('\\', '/').split('/').at(-1)?.toLowerCase() ?? ''))) {
+        return 'indirect removal target'
+      }
+    }
+  }
+  return undefined
+}
+
+function criticalRemovalText(command: string, policy: SandboxExecutionPolicy, critical: readonly CriticalPath[]): string | undefined {
+  for (const tokens of shellSegments(command)) {
+    const indirect = indirectRemovalTarget(tokens, policy, critical)
+    if (indirect !== undefined) return indirect
+    const args = removalArguments(tokens)
+    if (args === undefined) continue
+    for (const value of args) {
+      if (value === '--' || value.startsWith('-')) continue
+      const label = criticalPathLabel(value, policy, critical)
+      if (label !== undefined) return label
+    }
+  }
+  return undefined
+}
+
+function criticalPowerShellText(command: string, policy: SandboxExecutionPolicy, critical: readonly CriticalPath[]): string | undefined {
+  const commands = ['remove-item', 'rm', 'del', 'rd', 'ri', 'erase', 'rmdir']
+  for (const tokens of shellSegments(command)) {
+    const index = tokens.findIndex(token => commands.includes(token.toLowerCase()))
+    const expressionIndex = tokens.findIndex(token => ['invoke-expression', 'iex'].includes(token.toLowerCase()))
+    if (expressionIndex >= 0) {
+      return criticalPowerShellText(tokens.slice(expressionIndex + 1).join(' '), policy, critical) ?? 'indirect removal target'
+    }
+    if (index < 0) continue
+    for (const value of tokens.slice(index + 1)) {
+      if (value === '--' || value.startsWith('-')) continue
+      const label = criticalPathLabel(value, policy, critical)
+      if (label !== undefined) return label
+    }
+  }
+  return undefined
+}
+
+function removalArguments(tokens: readonly string[]): readonly string[] | undefined {
+  let index = 0
+  let sudoOptionArgument = false
+  while (index < tokens.length) {
+    const token = tokens[index]
+    if (token === undefined) break
+    if (sudoOptionArgument) { sudoOptionArgument = false; index += 1; continue }
+    if (token === 'if' || token === 'then' || token === 'sudo' || token === 'command' || token === 'env') { index += 1; continue }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(token)) { index += 1; continue }
+    if (token.startsWith('-')) {
+      if (token === '-u' || token === '-g' || token === '-C' || token === '--user' || token === '--group' || token === '--chdir') sudoOptionArgument = true
+      index += 1
+      continue
+    }
+    const executable = token.replaceAll('\\', '/').split('/').at(-1) ?? ''
+    if (executable === 'rm' || executable === 'rmdir') return tokens.slice(index + 1)
+    return undefined
+  }
+  return undefined
 }
 
 /**
@@ -111,6 +274,12 @@ export interface Config {
    * `read-only`. Windows process confinement ignores them; harness file tools honor them.
    */
   additionalWritableRoots?: string[]
+  /** Relative file names protected from autonomous workspace-write mutations. */
+  protectedFiles?: string[]
+  /** Relative directory names protected from autonomous workspace-write mutations. */
+  protectedDirectories?: string[]
+  /** Relative paths under the user home protected from autonomous workspace-write mutations. */
+  protectedHomeDirectories?: string[]
 }
 
 /** Inputs that select the sandbox policy for one capability call. */
@@ -142,6 +311,9 @@ export class SandboxPolicyService extends Service {
     // stored root is always absolute regardless of how it was supplied.
     workspaceRoot: z.string(),
     additionalWritableRoots: z.array(z.string()).default([]),
+    protectedFiles: z.array(z.string()).default([...DEFAULT_PROTECTED_FILES]),
+    protectedDirectories: z.array(z.string()).default([...DEFAULT_PROTECTED_DIRECTORIES]),
+    protectedHomeDirectories: z.array(z.string()).default([...DEFAULT_PROTECTED_HOME_DIRECTORIES]),
   })
 
   static inject = ['sessionProjections']
@@ -152,6 +324,12 @@ export class SandboxPolicyService extends Service {
   readonly workspaceRoot: string
   /** The frozen extra writable directories shared by every resolved policy, or `undefined` for none. */
   readonly additionalWritableRoots: readonly string[] | undefined
+  /** Relative protected entries supplied by validated deployment configuration. */
+  readonly protectedFiles: readonly string[]
+  /** Relative protected workspace directories supplied by validated deployment configuration. */
+  readonly protectedDirectories: readonly string[]
+  /** Relative protected home directories supplied by validated deployment configuration. */
+  readonly protectedHomeDirectories: readonly string[]
   /** Independently owned grants for each live Session; never restored from its log. */
   private readonly writableRootRegistrations = new WeakMap<Session, Map<symbol, string>>()
   private sandboxModeProjectionHandle!: ProjectionHandle<SandboxMode | null>
@@ -169,6 +347,12 @@ export class SandboxPolicyService extends Service {
     }
     this.workspaceRoot = workspaceRoot
     this.additionalWritableRoots = resolveAdditionalWritableRoots(config.additionalWritableRoots)
+    this.protectedFiles = Object.freeze((config.protectedFiles ?? [...DEFAULT_PROTECTED_FILES])
+      .map(value => validateProtectedEntry(value, 'protectedFiles')))
+    this.protectedDirectories = Object.freeze((config.protectedDirectories ?? [...DEFAULT_PROTECTED_DIRECTORIES])
+      .map(value => validateProtectedEntry(value, 'protectedDirectories')))
+    this.protectedHomeDirectories = Object.freeze((config.protectedHomeDirectories ?? [...DEFAULT_PROTECTED_HOME_DIRECTORIES])
+      .map(value => validateProtectedEntry(value, 'protectedHomeDirectories')))
   }
 
   protected async [Service.init](): Promise<void> {
@@ -215,12 +399,74 @@ export class SandboxPolicyService extends Service {
     const additionalWritableRoots = registrations === undefined
       ? this.additionalWritableRoots
       : resolveAdditionalWritableRoots([...(this.additionalWritableRoots ?? []), ...registrations.values()])
-    return {
+    const workspaceRoot = this.sessionWorkspaceRoot(session)
+    const policy: SandboxExecutionPolicy = {
       mode: request.mode ?? (session === undefined ? undefined : this.overrideOf(session)) ?? this.defaultMode,
-      workspaceRoot: this.sessionWorkspaceRoot(session),
+      workspaceRoot,
       ...additionalWritableRoots === undefined ? {} : { additionalWritableRoots },
       ...session === undefined ? {} : { sessionId: session.id },
     }
+    Object.defineProperty(policy, 'protectedPaths', { value: Object.freeze(this.protectedPaths(workspaceRoot)) })
+    return policy
+  }
+
+  /**
+   * Decide whether one mutation target lies below a protected path.
+   * @param path - candidate mutation target.
+   * @param policy - resolved per-call sandbox policy.
+   * @returns whether the target resolves under a protected path.
+   */
+  isProtectedPath(path: string, policy: SandboxExecutionPolicy): boolean {
+    if (policy.mode !== 'workspace-write') return false
+    const target = canonicalPath(path)
+    return (policy.protectedPaths ?? []).some(root => pathUnder(target, root))
+  }
+
+  /**
+   * Decide whether a mutation target is inside a root granted to workspace-write.
+   * @param path - candidate mutation target in execution-world spelling.
+   * @param policy - resolved per-call sandbox policy.
+   * @returns whether the target is under the workspace or an explicit writable root.
+   */
+  isWritablePath(path: string, policy: SandboxExecutionPolicy): boolean {
+    if (policy.mode !== 'workspace-write') return false
+    const target = canonicalPath(path)
+    const roots = [policy.workspaceRoot, ...(policy.additionalWritableRoots ?? [])]
+    return roots.some(root => pathUnder(target, canonicalPath(root)))
+  }
+
+  /**
+   * Recognize a critical root, home, or workspace removal without executing the command.
+   * @param command - shell source to inspect without executing it.
+   * @param policy - resolved per-call sandbox policy.
+   * @returns a critical target label when static recognition finds one.
+   */
+  criticalRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined {
+    const critical = [{ path: '/', label: 'filesystem root' }, { path: homedir(), label: 'user home' },
+      { path: policy.workspaceRoot, label: 'workspace root' }]
+    return criticalRemovalText(command, policy, critical)
+  }
+
+  /**
+   * Recognize a critical PowerShell removal without executing the command.
+   * @param command - PowerShell source to inspect without executing it.
+   * @param policy - resolved per-call sandbox policy.
+   * @returns a critical target label when static recognition finds one.
+   */
+  criticalPowerShellRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined {
+    const critical = [{ path: '/', label: 'filesystem root' }, { path: homedir(), label: 'user home' },
+      { path: policy.workspaceRoot, label: 'workspace root' }]
+    return criticalPowerShellText(command, policy, critical)
+  }
+
+  private protectedPaths(workspaceRoot: string): readonly string[] {
+    const home = homedir()
+    const homeFiles = this.protectedFiles.map(entry => join(home, entry))
+    const homeDirectories = this.protectedHomeDirectories.map(entry => join(home, entry))
+    const workspaceFiles = this.protectedFiles.map(entry => join(workspaceRoot, entry))
+    const workspaceDirectories = this.protectedDirectories.map(entry => join(workspaceRoot, entry))
+    return [...new Set([...homeFiles, ...homeDirectories, ...workspaceFiles, ...workspaceDirectories]
+      .map(canonicalPath))]
   }
 
   /**

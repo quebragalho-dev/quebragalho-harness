@@ -3635,11 +3635,50 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'readonly protectedFiles: readonly string[]',
+        description: 'Relative protected entries supplied by validated deployment configuration.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly protectedDirectories: readonly string[]',
+        description: 'Relative protected workspace directories supplied by validated deployment configuration.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly protectedHomeDirectories: readonly string[]',
+        description: 'Relative protected home directories supplied by validated deployment configuration.',
+        parameters: [],
+      },
+      {
         signature: 'resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy',
         description: 'Resolve the complete policy for one capability call. An approved explicit mode outranks the session\'s last `sandbox/mode` event, which outranks the deployment default. A session\'s working directory is its workspace-write boundary, so a Host move of the Session moves the boundary; the configured root is the fallback for agentless calls and, without the working-directory service, sessions without a header directory. Configured extra roots and this Session\'s active registrations are snapshotted together; existing operations and processes keep their policy.',
         parameters: [{ name: 'request', description: 'optional session and approved mode override.' }],
         returns: 'the fully resolved per-call mode and absolute workspace root.',
         throws: ['`SandboxInvalidRootError` (`SANDBOX_INVALID_ROOT`) when the session\'s directory is relative or contains a NUL byte.'],
+      },
+      {
+        signature: 'isProtectedPath(path: string, policy: SandboxExecutionPolicy): boolean',
+        description: 'Decide whether one mutation target lies below a protected path.',
+        parameters: [{ name: 'path', description: 'candidate mutation target.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'whether the target resolves under a protected path.',
+      },
+      {
+        signature: 'isWritablePath(path: string, policy: SandboxExecutionPolicy): boolean',
+        description: 'Decide whether a mutation target is inside a root granted to workspace-write.',
+        parameters: [{ name: 'path', description: 'candidate mutation target in execution-world spelling.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'whether the target is under the workspace or an explicit writable root.',
+      },
+      {
+        signature: 'criticalRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined',
+        description: 'Recognize a critical root, home, or workspace removal without executing the command.',
+        parameters: [{ name: 'command', description: 'shell source to inspect without executing it.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'a critical target label when static recognition finds one.',
+      },
+      {
+        signature: 'criticalPowerShellRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined',
+        description: 'Recognize a critical PowerShell removal without executing the command.',
+        parameters: [{ name: 'command', description: 'PowerShell source to inspect without executing it.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'a critical target label when static recognition finds one.',
       },
       {
         signature: 'registerWritableRoot(session: Session, directory: string): () => void',
@@ -8647,7 +8686,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FsInfo',
-    declaration: 'export interface FsInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'other\';\n    size?: number;\n}',
+    declaration: 'export interface FsInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'other\';\n    size?: number;\n    nlink?: number;\n}',
   },
   {
     name: 'FsMoveOutcome',
@@ -10603,7 +10642,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxExecutionPolicy',
-    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    additionalWritableRoots?: readonly string[];\n    sessionId?: SessionId;\n}',
+    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    additionalWritableRoots?: readonly string[];\n    sessionId?: SessionId;\n    protectedPaths?: readonly string[];\n}',
   },
   {
     name: 'SandboxMode',

@@ -740,6 +740,19 @@ describe('sandbox escalation through the generic task producer', () => {
     justification: 'the command needs workspace writes',
   }
 
+  it.each(['rm -rf .', "bash -c 'rm -rf .'", 'find . -delete', 'printf x | xargs rm'])('asks before indirect critical removal %s and fails closed when rejected', async (command) => {
+    const { ctx, bash } = await setupSandboxed(true)
+    try {
+      ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('rejected'))
+      const result = await call(ctx, 'bash', { command, description: 'remove workspace' }, sandboxAgent('danger-full-access'))
+      expect(result.isError).toBe(true)
+      expect(text(result)).toContain('the user rejected remove critical path')
+      expect(bash.modes).toEqual([])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('fails load when a confining executor has no shared sandbox-policy resolver', async () => {
     const ctx = new Context()
     provideWorkingDirectoryFixture(ctx)
