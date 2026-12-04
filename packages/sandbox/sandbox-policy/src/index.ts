@@ -56,8 +56,6 @@ const DEFAULT_PROTECTED_DIRECTORIES = [
 ] as const
 import { DEFAULT_PROTECTED_HOME_DIRECTORIES } from '@deepseek-ai/dsh-sandbox'
 
-export { DEFAULT_PROTECTED_HOME_DIRECTORIES }
-
 function validateProtectedEntry(value: string, label: string): string {
   if (value.trim() === '' || isAbsolute(value) || value.includes('\0') || value.split(/[\\/]/u).includes('..')) {
     throw new Error(`sandbox-policy: ${label} entries must be non-empty relative paths without NUL or parent segments`)
