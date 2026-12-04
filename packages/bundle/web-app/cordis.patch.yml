@@ -156,7 +156,7 @@
     - id: workspace-controller
       name: '@deepseek-ai/dsh-api-workspace-controller'
       config:
-        defaultWorkspaceParentDirectory: qg-code
+        defaultWorkspaceLocation: home
 
     # Inspection registry plus the process-global Host inspect providers that
     # every preset's `tool-cordis` row reads.
