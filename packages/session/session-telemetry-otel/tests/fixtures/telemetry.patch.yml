@@ -1,8 +1,4 @@
-# Test-only patch over the shipped headless profile. The driver points the
-# production telemetry row at its mock collector through the public env vars.
-- id: session-telemetry-otel
-  disabled: false
-
+# Test-only composition using the driver’s loopback collector.
 - id: headless-startup
   disabled: true
 
@@ -23,6 +19,16 @@
     compression: none
 
 - insert:
+    - id: otel
+      name: '@deepseek-ai/dsh-otel'
+    - id: session-telemetry-otel
+      name: '@deepseek-ai/dsh-session-telemetry-otel'
+      config:
+        mode: !!js process.env.DSH_TELEMETRY_MODE
+        exporter:
+          url: !!js process.env.DSH_TELEMETRY_OTLP_URL
+          compression: gzip
+          timeoutMillis: 1000
     - id: logger-console
       name: '@deepseek-ai/cordis-plugin-logger-console'
       config:
