@@ -120,7 +120,7 @@ class QgAdapter extends LlmAdapter {
         ...entry.contextWindow === undefined ? {} : { contextWindow: entry.contextWindow },
         ...entry.maxTokens === undefined ? {} : { maxTokens: entry.maxTokens },
         ...entry.inputModalities === undefined ? {} : { input: [...entry.inputModalities] },
-        ...entry.capabilities.reasoning === true ? { reasoningEfforts: {} } : {} }],
+      }],
     } }).get('qg')
     const provider = profile?.piProvider
     if (!profile || !provider) throw new LlmError('Could not configure the Quebra-Galho transport.', 'INVALID_CONFIG')
