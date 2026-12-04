@@ -3409,6 +3409,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Current profile facts; scheduling and mutation belong to their callers.',
     methods: [
       {
+        signature: 'readonly guidance?: ProfileGuidance | undefined',
+        description: 'Recovery actions available on the launching application.',
+        parameters: [],
+      },
+      {
         signature: 'readonly packageManager?: ProfilePnpmInvocation',
         description: 'Packaged applications supply their bundled runtime instead of a PATH executable.',
         parameters: [],
@@ -10203,6 +10208,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductTelemetryRecord',
     declaration: 'export type ProductTelemetryRecord = OTelEventRecord;',
+  },
+  {
+    name: 'ProfileGuidance',
+    declaration: 'export interface ProfileGuidance {\n    readonly kind: \'qg-desktop\';\n    readonly issueUrl: string;\n}',
   },
   {
     name: 'ProfilePnpmInvocation',

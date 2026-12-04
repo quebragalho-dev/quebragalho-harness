@@ -172,7 +172,9 @@ function install(dir: string, name: string) {
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
 }
 
-it.each(['service', 'cli'] as const)('reports unsupported activation through %s diagnostics without saving any selection changes', async (execution) => {
+const desktopGuidance = { kind: 'qg-desktop' as const, issueUrl: 'https://example.test/issues' }
+
+it.each(['web', 'desktop', 'cli'] as const)('reports unsupported activation through %s diagnostics without saving any selection changes', async (surface) => {
   const { dir, context, pnpm } = fixture()
   pnpm.mutate = (target) => {
     install(target, 'supported')
@@ -181,13 +183,15 @@ it.each(['service', 'cli'] as const)('reports unsupported activation through %s 
       dsh: { bundle: { patch: './cordis.patch.yml', platforms: [process.platform === 'darwin' ? 'win32' : 'darwin'] } } }))
   }
   const messages: string[] = []
-  const result = await runPluginCommand(context, ['add', 'restricted'], {
-    execution, outputBytes: 8192, onOutput: (text) => { messages.push(text) },
+  const guidance = surface === 'desktop' ? desktopGuidance : undefined
+  const prefix = surface === 'desktop' ? 'QG Code:' : 'dsh:'
+  const result = await runPluginCommand({ ...context, guidance }, ['add', 'restricted'], {
+    execution: surface === 'cli' ? 'cli' : 'service', outputBytes: 8192, onOutput: (text) => { messages.push(text) },
   })
   expect(result.exitCode).toBe(1)
-  expect(result.output).toContain('restricted: Bundle supports Host platforms')
-  expect(result.output).toContain('installed dependencies remain; bundle selection is unchanged')
-  expect(result.output).toContain('dsh plugin remove <package>')
+  expect(result.output).toContain(`${prefix} bundle activation rejected: restricted: Bundle supports Host platforms`)
+  expect(result.output).toContain(`${prefix} installed dependencies remain; bundle selection is unchanged`)
+  expect(result.output).toContain(surface === 'desktop' ? 'Plugin Manager' : 'dsh plugin remove <package>')
   expect(readFileSync(result.logPath, 'utf8')).toContain(result.output)
   expect(messages.join('')).toContain(result.output)
   expect(readProfileManifest('test', dir).dependencies).toMatchObject({ supported: '1', restricted: '1' })
@@ -270,6 +274,15 @@ it.each(['plugin@1.0.0', '@scope/plugin@1.0.0'])('rejects the registry spec %s t
   expect(command.run.mock.calls[0]?.[1] as readonly string[]).toContain('view')
   expect(existsSync(join(dir, 'node_modules'))).toBe(false)
   expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(manifestBefore)
+})
+
+it('reports a pre-install rejection on Desktop without changing the profile', async () => {
+  const { home, context } = fixture()
+  writePathSpec(home, '999.0.0')
+  const result = await runProfilePnpm({ ...context, guidance: desktopGuidance }, ['add', './plugin'], { execution: 'service', outputBytes: 8192 })
+  expect(result.output).toContain('QG Code: installation rejected:')
+  expect(result.output).toContain('QG Code: nothing was installed.')
+  expect(command.run).not.toHaveBeenCalled()
 })
 
 it('rejects a registry spec whose engines.dsh the pre-install lookup denies, ignoring its peers', async () => {
@@ -521,16 +534,26 @@ it('repairs a profile that had no lockfile without creating one', async () => {
   expect(outcome.output).toContain('and node_modules')
 })
 
-it('reports an unrepaired node_modules when the restoring install fails', async () => {
+it.each(['cli', 'desktop'])('reports an unrepaired node_modules to %s when the restoring install fails', async (surface) => {
   const { context, pnpm } = fixture()
   pnpm.mutate = (target) => { installGuarded(target, 'incompatible') }
   pnpm.repairExit = 1
-  const outcome = await runProfilePnpm(context, ['add', 'incompatible'], {
+  const guidance = surface === 'desktop' ? desktopGuidance : undefined
+  const prefix = surface === 'desktop' ? 'QG Code:' : 'dsh:'
+  const outcome = await runProfilePnpm({ ...context, guidance }, ['add', 'incompatible'], {
     execution: 'service', outputBytes: 8192, idleTimeoutMs: 5_000,
   })
   expect(outcome).toMatchObject({ exitCode: 1 })
-  expect(outcome.output).toContain('node_modules could not be reinstalled')
-  expect(outcome.output).toContain("run 'dsh plugin install'")
+  expect(outcome.output).toContain(`${prefix} installation rejected:`)
+  expect(outcome.output).toContain(`${prefix} restored`)
+  if (surface === 'cli') {
+    expect(outcome.output).toContain('node_modules could not be reinstalled')
+    expect(outcome.output).toContain("run 'dsh plugin install'")
+  } else {
+    expect(outcome.output).toContain('but not its installed dependencies')
+    expect(outcome.output).toContain('report it at https://example.test/issues')
+    expect(outcome.output).not.toContain('dsh plugin')
+  }
 })
 
 it('detects a version update that keeps the dependency spec and removes a lockfile the run created', async () => {

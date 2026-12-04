@@ -94,12 +94,13 @@ export class PluginRecommendations extends TypertRemoteService {
   }
 
   protected [Service.init](): void {
-    registerOfficialPluginsSkill(this.ctx)
+    const desktop = this.ctx.get('profileContext')?.guidance?.kind === 'qg-desktop'
+    registerOfficialPluginsSkill(this.ctx, desktop)
     this.ctx.actionCards.register({
       action: ACTION, details: detailsSchema,
       verbs: { enable: { global: true }, approve: { global: true } },
       openPhases: ['failed', 'unconfirmed'],
-      statusGuidance: 'Plugin cards: enabled means the plugin is on now, or after a DSH restart when application is restart-required; '
+      statusGuidance: `Plugin cards: enabled means the plugin is on now, or ${desktop ? 'after restarting QG Code' : 'after a DSH restart'} when application is restart-required; `
         + 'already-enabled means it was on before; failed, or unconfirmed when a reload cut enabling off, can be retried from the card; '
         + 'dismissed means the user declined it, so do not offer it again in this conversation; enabling authorizes nothing beyond that plugin; '
         + 'an enabled connector works once the user connects their account from the card or its Plugins page.',

@@ -754,12 +754,21 @@ it('lists plugins from current overlay files in a startup-only profile', async (
 })
 
 it('saves startup-only toggles and refuses removal of currently used packages', async () => {
-  const { manager } = await fixture('startup')
+  const { manager, ctx, dir, profile } = await fixture('startup')
   const id = (await manager.listPlugins()).find(row => row.patchId === 'managed')!.entryId
   expect(await manager.setPluginEnabled(id, false)).toMatchObject({ application: 'restart-required' })
   expect((await manager.listPlugins()).find(row => row.entryId === id)?.enabled).toBe(true)
   await manager.setBundleEnabled('extra', false)
   expect(await manager.removeBundle('extra')).toMatchObject({ changed: false, application: 'failed', error: { code: 'stop-profile' } })
+  await ctx.fiber.dispose()
+  const loaded = loadProfileDirectory('test', dir, profile.installAnchor)
+  const restarted = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile, loaded), (newCtx) => {
+    newCtx.provide('profileContext', { ...profile, startedBundles: loaded.layers.map(layer => layer.packageName) })
+    newCtx.loader.builtins.manager = PluginManager
+  })
+  onTestFinished(() => restarted.fiber.dispose())
+  expect(await restarted.pluginManager.removeBundle('extra')).toMatchObject({ changed: true, application: 'restart-required' })
+  expect(readProfileManifest('test', dir).dependencies?.extra).toBeUndefined()
 })
 
 it('refuses self-disable, unknown entries and removal of installation-owned bundles', async () => {

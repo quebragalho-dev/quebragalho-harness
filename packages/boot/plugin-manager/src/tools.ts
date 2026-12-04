@@ -52,9 +52,10 @@ const RESTART_STEPS: Record<RestartReason, string> = {
 /**
  * The model-facing result of a change: the manager's result plus the next step its outcome calls for.
  * @param result The manager's result.
+ * @param desktop Whether the launcher provides in-app management instead of a public CLI.
  * @returns The result with `nextStep` when it is not plainly applied.
  */
-function withNextStep(result: ChangeResult): ChangeResult & { nextStep?: string } {
+function withNextStep(result: ChangeResult, desktop: boolean): ChangeResult & { nextStep?: string } {
   switch (result.application) {
     case 'applied':
       return result
@@ -64,13 +65,24 @@ function withNextStep(result: ChangeResult): ChangeResult & { nextStep?: string 
       return { ...result, nextStep: 'Saved, but a higher-priority layer such as the agent preset overrides it; tell the user it is not in effect.' }
     case 'restart-required': {
       const reason = result.restartReason === undefined ? '' : `: ${RESTART_STEPS[result.restartReason]}`
-      return { ...result, nextStep: `Tell the user to restart DSH to apply this change${reason}.` }
+      return { ...result, nextStep: desktop
+        ? `Quit and reopen QG Code to apply this change${reason.replaceAll('DSH', 'QG Code')}.`
+        : `Tell the user to restart DSH to apply this change${reason}.` }
     }
     case 'failed': {
       const code = result.error?.code ?? 'operation-error'
       // A refusal code is more specific than the package manager's failure kind.
       const kind = code === 'operation-error' ? result.packageResult?.kind : undefined
-      return { ...result, nextStep: (kind === undefined ? undefined : FAILURE_STEPS[kind]) ?? ERROR_STEPS[code] }
+      const step = (kind === undefined ? undefined : FAILURE_STEPS[kind]) ?? ERROR_STEPS[code]
+      if (!desktop) return { ...result, nextStep: step }
+      const nextStep = code === 'stop-profile'
+        ? 'Disable the bundle in Plugins, quit and reopen QG Code, then uninstall it. If it is still in use, report which entries depend on it.'
+        : kind === 'pnpm-missing'
+          ? 'The bundled package manager could not start. Check the QG Code installation before retrying.'
+          : code === 'incompatible-version'
+            ? 'Install a compatible version. Only after explicit consent to crash and data-loss risk for the exact plugin/runtime pair, call list_version_exemptions and then set_version_exemption.'
+            : step.replaceAll('DSH', 'QG Code')
+      return { ...result, nextStep }
     }
     /* v8 ignore next -- ChangeResult.application is a closed union */
     default: return assertNever(result.application)
@@ -84,14 +96,17 @@ export const inject = ['tools', 'pluginManager', 'sandboxPolicy']
  * @param ctx Agent-scoped tool registration context.
  */
 export function apply(ctx: Context): void {
+  const desktop = ctx.get('profileContext')?.guidance?.kind === 'qg-desktop'
+  const nextStep = (result: ChangeResult) => withNextStep(result, desktop)
+  const product = desktop ? 'QG Code' : 'DSH'
   ctx.tools.register(defineTool({
     name: 'plugin_manager',
-    description: 'List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. The application field of a change result is authoritative: applied means the change is in effect and needs no restart; any other value carries nextStep, which says what to do or tell the user. Unmet DSH version requirements (engines.dsh, else DSH peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.',
+    description: `List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. The application field of a change result is authoritative: applied means the change is in effect and needs no restart; any other value carries nextStep, which says what to do or tell the user. Unmet ${product} version requirements (engines.dsh, else ${product} peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.`,
     parameters: {
       action: { type: 'string', required: true, enum: ['list_plugins', 'list_bundles', 'set_plugin', 'set_bundle', 'install_bundle', 'remove_bundle', 'list_version_exemptions', 'set_version_exemption'], description: 'Management operation.' },
       target: { type: 'string', description: 'Plugin entry id, bundle package name, or installation spec, according to action. For an Official catalog entry, pass list_bundles installTarget.spec to install_bundle.' },
       enabled: { type: 'boolean', description: 'Required for set operations; defaults to true for installation. For set_version_exemption, true grants and false revokes.' },
-      runtimeVersion: { type: 'string', description: 'For set_version_exemption: exact DSH version from list_version_exemptions. Target must be the manifest package-name@version, not an alias or version range.' },
+      runtimeVersion: { type: 'string', description: `For set_version_exemption: exact ${product} version from list_version_exemptions. Target must be the manifest package-name@version, not an alias or version range.` },
       acceptRisk: { type: 'boolean', description: 'For granting an exemption: true only after warning the user about possible crashes and data loss and receiving explicit permission for this exact plugin/runtime pair. General installation permission is not enough.' },
       approvedBuilds: { type: 'array', items: { type: 'string' }, description: 'For install_bundle: pass names from pendingBuilds only after the user explicitly approves running their install scripts in the conversation. This grants persistent permission for this profile.' },
       registry: { type: 'string', description: 'For install_bundle: the npm registry URL asked first, when the user names one; otherwise the configured registry is asked, and its configured fallbacks while a registry is unreachable.' },
@@ -118,7 +133,7 @@ export function apply(ctx: Context): void {
           if (args.target === undefined || args.runtimeVersion === undefined || args.enabled === undefined) {
             throw new ToolArgsError(['target package-name@version, runtimeVersion, and enabled are required'])
           }
-          return JSON.stringify(withNextStep(
+          return JSON.stringify(nextStep(
             await manager.setVersionExemption(args.target, args.runtimeVersion, args.enabled, args.acceptRisk)))
         case 'list_plugins':
         case 'list_bundles': {
@@ -141,20 +156,20 @@ export function apply(ctx: Context): void {
         case 'set_plugin':
         case 'set_bundle': {
           if (args.target === undefined || args.enabled === undefined) throw new ToolArgsError(['target and enabled are required'])
-          return JSON.stringify(withNextStep(await (args.action === 'set_plugin'
+          return JSON.stringify(nextStep(await (args.action === 'set_plugin'
             ? manager.setPluginEnabled(args.target as PluginEntryId, args.enabled)
             : manager.setBundleEnabled(args.target, args.enabled))))
         }
         case 'install_bundle':
           if (args.target === undefined) throw new ToolArgsError(['target package spec is required'])
-          return JSON.stringify(withNextStep(await manager.installBundle(args.target, {
+          return JSON.stringify(nextStep(await manager.installBundle(args.target, {
             ...args.enabled === undefined ? {} : { enabled: args.enabled },
             ...args.approvedBuilds === undefined ? {} : { approvedBuilds: args.approvedBuilds },
             ...args.registry === undefined ? {} : { registry: args.registry },
           })))
         case 'remove_bundle':
           if (args.target === undefined) throw new ToolArgsError(['target bundle name is required'])
-          return JSON.stringify(withNextStep(await manager.removeBundle(args.target)))
+          return JSON.stringify(nextStep(await manager.removeBundle(args.target)))
         /* v8 ignore next -- tool JSON validation rejects actions outside the declared enum */
         default: return assertNever(args.action)
       }

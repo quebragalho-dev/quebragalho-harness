@@ -374,13 +374,17 @@ describe('package payload constraints', () => {
     } })).toContainEqual(expect.stringContaining('package.json files must be'))
   })
 
-  it('publishes the pi-ai provider row plugin and its locale resources under the package\'s provider subpath', () => {
+  it('publishes the pi-ai profile resolver and provider row with its locale resources', () => {
     const dir = 'packages/llm/llm-pi-ai'
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
     const errorsWith = (change: Partial<WorkspaceManifest['manifest']>): string[] =>
       checkWorkspaceManifest({ dir, manifest: { ...manifest, ...change } })
     const without = (file: string): string[] => manifest.files!.filter(listed => listed !== file)
     expect(errorsWith({})).toEqual([])
+    const exportsWithoutProfiles = { ...manifest.exports }
+    delete exportsWithoutProfiles['./profiles']
+    expect(errorsWith({ exports: exportsWithoutProfiles })).toContainEqual(expect.stringContaining('exports["./profiles"] must expose'))
+    expect(errorsWith({ files: without('lib/profiles.js') })).toContainEqual(expect.stringContaining('package.json files must be'))
     expect(errorsWith({ files: without('lib/provider-row.js') })).toContainEqual(expect.stringContaining('package.json files must be'))
     expect(errorsWith({ files: without('locale/provider/*.json') })).toContainEqual(expect.stringContaining('package.json files must be'))
     expect(errorsWith({ exports: { ...manifest.exports, './provider': { types: './lib/types/provider-row.d.ts', default: './lib/index.js' } } }))

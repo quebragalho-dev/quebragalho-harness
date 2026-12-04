@@ -2145,6 +2145,27 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-goal -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-harness-dev-context -->
+<a id="deepseek-aidsh-harness-dev-context"></a>
+
+## `@deepseek-ai/dsh-harness-dev-context`
+
+- `inject`: `systemPrompt` · `sessionProjections` · `webApp`
+- `source`: [`packages/context/harness-dev-context/src/index.ts:29`](../packages/context/harness-dev-context/src/index.ts)
+
+```ts config-catalog
+/** Product label used in newly assembled model-visible guidance. */
+export interface Config {
+  /** Product name in checkout guidance. Defaults to DeepSeek Harness. */
+  productName?: string
+  /** Application name in GUI guidance and runtime context. Defaults to DeepSeek Harness Web GUI. */
+  surfaceName?: string
+  /** Explain which application supplies the Web shell instead of suggesting a public CLI. */
+  desktopHost?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-harness-dev-context -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-headless -->
 <a id="deepseek-aidsh-headless"></a>
 
@@ -3031,6 +3052,32 @@ export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat['
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-pi-ai -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-qg -->
+<a id="deepseek-aidsh-llm-qg"></a>
+
+## `@deepseek-ai/dsh-llm-qg`
+
+- `inject`: `llm` · `credentials`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/llm-qg/src/config.ts:6`](../packages/llm/llm-qg/src/config.ts)
+
+```ts config-catalog
+/** Validated deployment settings for the QG provider. */
+export interface Config {
+  /** API root including `/v1`, without credentials, query or fragment. HTTP is allowed only on loopback. */
+  baseURL: Volatile<string>
+  /** Explicit fallback required by pi-ai for an undisclosed context capacity. */
+  defaultContextWindow: Volatile<number>
+  /** Explicit fallback required by pi-ai for an undisclosed output capacity. */
+  defaultMaxTokens: Volatile<number>
+  /** Maximum age of the in-memory `/models` response. */
+  catalogMaxAgeMs: Volatile<number>
+  /** Request deadline for one catalog read. */
+  catalogTimeoutMs: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-qg -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-replay -->
 <a id="deepseek-aidsh-llm-replay"></a>
 
@@ -3902,6 +3949,8 @@ export interface Config {
 export interface Config {
   /** File-sandbox mode a session starts from (default: `read-only`). */
   mode?: SandboxMode
+  /** Product name used only in the model-facing policy guidance (default: DSH). */
+  productName?: string
   /**
    * Absolute fallback root for agentless calls and, without the working-directory
    * service, sessions without a header directory (default: `process.cwd()`).
@@ -4866,8 +4915,10 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the harness identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
+  /** First-party opener when the harness identity is included. */
+  harnessIdentity?: string
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
   /**
@@ -5972,6 +6023,8 @@ export interface Config {
    * non-interactive layer can turn it off when its user is not in the GUI.
    */
   surfaceContext: boolean
+  /** Application label in the DSH_WEB_URL variable description. */
+  surfaceName?: string
   /**
    * Canonical HTTP(S) root to advertise in the printed and opened URL,
    * `DSH_WEB_URL`, and `webApp.getAdvertisedUrl()`, which supplies the Web GUI
@@ -6309,7 +6362,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
 | `@deepseek-ai/dsh-fs-ssh` | `ssh` · `sandboxPolicy` | [`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts) |
 | `@deepseek-ai/dsh-goal-round-driver` | `agents` · `goals` · `sessions` | [`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts) |
-| `@deepseek-ai/dsh-harness-dev-context` | `systemPrompt` · `sessionProjections` · `webApp` | [`packages/context/harness-dev-context/src/index.ts`](../packages/context/harness-dev-context/src/index.ts) |
 | `@deepseek-ai/dsh-host-directory-picker-auto` | `webServer` · `connection` · `loader` | [`packages/host/directory-picker-auto/src/index.ts`](../packages/host/directory-picker-auto/src/index.ts) |
 | `@deepseek-ai/dsh-host-directory-picker-native` | — | [`packages/host/directory-picker-native/src/index.ts`](../packages/host/directory-picker-native/src/index.ts) |
 | `@deepseek-ai/dsh-host-plugin-inventory` | `loader` | [`packages/host/plugin-inventory/src/index.ts`](../packages/host/plugin-inventory/src/index.ts) |

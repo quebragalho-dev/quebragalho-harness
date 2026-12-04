@@ -94,6 +94,15 @@ it('requires explicit risk acknowledgement and the running runtime for a grant',
   expect(readProfileVersionExemptions(dir)).toEqual({})
 })
 
+it('reports Desktop exemption failures without recommending CLI flags', async () => {
+  const dir = profileFixture()
+  const guidance = { kind: 'qg-desktop' as const, issueUrl: 'https://example.test/issues' }
+  await expect(setProfileVersionExemption(dir, 'plugin@1.0.0', '9.9.9', true, true, guidance)).rejects.toThrow(`QG Code ${runtime}`)
+  write(dir, { 'plugin@1.0.0': '*' })
+  expect(readProfileCompatibility(dir, guidance).warnings[0]).toContain('exact QG Code versions')
+  expect(readProfileVersionExemptions(dir)).toEqual({})
+})
+
 it('persists grants with owner-only permissions and revokes one runtime without losing the others', async () => {
   const dir = profileFixture()
   await setProfileVersionExemption(dir, 'plugin@1.0.0', runtime, true, true)

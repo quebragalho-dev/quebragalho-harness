@@ -234,9 +234,9 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // The Inspector owns a Worker and a mirrored frontend outside package export paths.
   '@deepseek-ai/dsh-experimental-inspector': ['lib/client.*.js', 'lib/worker.js', 'lib/devtools/**'],
   // Creator's composition guidance travels with the declaration package.
-  '@deepseek-ai/dsh-agent-preset': ['skills'],
+  '@deepseek-ai/dsh-agent-preset': ['skills', 'desktop-skills'],
   // Personalized pages ship the location guidance used by their Creator.
-  '@deepseek-ai/dsh-creation-recommendations': ['references/*.md', 'skills/*.md'],
+  '@deepseek-ai/dsh-creation-recommendations': ['references/*.md', 'references/desktop/*.md', 'skills/*.md'],
   // Official-plugin recommendations ship the skill text their provider loads.
   '@deepseek-ai/dsh-plugin-recommendations': ['skills/*.md'],
   // The SQLite Session provider path-loads its compactor and reads packaged SQL at run time.
@@ -245,7 +245,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // delegation-tool instances.
   '@deepseek-ai/dsh-tool-subagent': ['lib/model-selection-settings.js'],
   // A provider row is a separate Loader entry of the adapter package.
-  '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js'],
+  '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js', 'lib/profiles.js'],
   // A server row is a separate Loader entry of the manager package.
   '@deepseek-ai/dsh-mcp-manager': ['lib/server-row.js'],
   // The JSONL backend resolves its private verification Worker relative to
@@ -631,6 +631,9 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     if (manifest.name === '@deepseek-ai/dsh-llm-pi-ai') {
       if (!hasExportPair(manifest, './provider', './lib/types/provider-row.d.ts', './lib/provider-row.js')) {
         errors.push(`${label}: exports["./provider"] must expose lib/types/provider-row.d.ts and lib/provider-row.js`)
+      }
+      if (!hasExportPair(manifest, './profiles', './lib/types/profiles.d.ts', './lib/profiles.js')) {
+        errors.push(`${label}: exports["./profiles"] must expose lib/types/profiles.d.ts and lib/profiles.js`)
       }
       if (manifest.exports?.['./provider/locale/*.json'] !== './locale/provider/*.json') {
         errors.push(`${label}: exports["./provider/locale/*.json"] must be "./locale/provider/*.json"`)

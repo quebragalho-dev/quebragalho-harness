@@ -56,6 +56,7 @@ dsh --profile web --no-open --port 8080
 |---|---|---|
 | `printUrl` | `true` | 启动就绪后打印贡献的入口 URL |
 | `openBrowser` | `true` | 启动后打开首个允许自动打开的入口，SSH 下除外 |
+| `surfaceName` | `DeepSeek Harness Web GUI` | shell 变量描述中的应用名称；不改变 URL |
 | `surfaceContext` | `true` | 把 `DSH_WEB_URL` 暴露给 agent 的 shell 命令 |
 | `publicUrl` | 未设置 | 对外公告的 HTTP(S) 应用根；否则公告绑定地址 URL |
 

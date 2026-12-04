@@ -222,19 +222,19 @@ function resolveAdditionalWritableRoots(roots: readonly string[] | undefined): r
 }
 
 /** Render the policy without claiming which capabilities are mounted. */
-function renderPolicyContext(policy: SandboxExecutionPolicy): string {
+function renderPolicyContext(policy: SandboxExecutionPolicy, productName: string): string {
   switch (policy.mode) {
     case 'read-only':
-      return 'Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.'
+      return `Current ${productName} file policy: read-only. Any available operation enforced by the ${productName} file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.`
     case 'workspace-write': {
       const additional = policy.additionalWritableRoots
       const extra = additional === undefined
         ? ''
         : ` Additional writable directories: ${JSON.stringify(additional)}. On Windows, these additional grants apply to file tools only, not sandboxed processes.`
-      return `Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}.${extra} Some platform temporary areas may also be writable.`
+      return `Current ${productName} file policy: workspace-write. Any available operation enforced by the ${productName} file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}.${extra} Some platform temporary areas may also be writable.`
     }
     case 'danger-full-access':
-      return 'Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.'
+      return `Current ${productName} file policy: danger-full-access. The ${productName} file sandbox does not restrict file modifications by available operations.`
     /* v8 ignore next 4 -- SandboxMode is a typed same-process closed union; this branch is only the static exhaustiveness guard. */
     default: {
       const mode: never = policy.mode
@@ -259,6 +259,8 @@ declare module '@deepseek-ai/cordis' {
 export interface Config {
   /** File-sandbox mode a session starts from (default: `read-only`). */
   mode?: SandboxMode
+  /** Product name used only in the model-facing policy guidance (default: DSH). */
+  productName?: string
   /**
    * Absolute fallback root for agentless calls and, without the working-directory
    * service, sessions without a header directory (default: `process.cwd()`).
@@ -310,6 +312,7 @@ export class SandboxPolicyService extends Service {
     // No schema default: process.cwd() is resolved in the constructor so the
     // stored root is always absolute regardless of how it was supplied.
     workspaceRoot: z.string(),
+    productName: z.string().min(1),
     additionalWritableRoots: z.array(z.string()).default([]),
     protectedFiles: z.array(z.string()).default([...DEFAULT_PROTECTED_FILES]),
     protectedDirectories: z.array(z.string()).default([...DEFAULT_PROTECTED_DIRECTORIES]),
@@ -334,8 +337,11 @@ export class SandboxPolicyService extends Service {
   private readonly writableRootRegistrations = new WeakMap<Session, Map<symbol, string>>()
   private sandboxModeProjectionHandle!: ProjectionHandle<SandboxMode | null>
 
+  private readonly productName: string
+
   constructor(ctx: Context, config: Config) {
     super(ctx, 'sandboxPolicy')
+    this.productName = config.productName ?? 'DSH'
     // schemastery (static Config) already filled `mode`; the cast records that
     // runtime fact. `workspaceRoot` has NO schema default, so its fallback to
     // the process cwd is real branching, resolved absolute either way.
@@ -373,7 +379,7 @@ export class SandboxPolicyService extends Service {
           const session = context.agent?.session
           return session === undefined
             ? ''
-            : renderPolicyContext(this.resolve({ session }))
+            : renderPolicyContext(this.resolve({ session }), this.productName)
         },
       })
     })

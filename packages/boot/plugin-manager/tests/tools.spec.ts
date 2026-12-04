@@ -24,7 +24,7 @@ function resultText(result: ToolExecutionResult): string {
   return result.value
 }
 
-async function fixture(mode: 'read-only' | 'workspace-write' | 'danger-full-access' = 'danger-full-access', approval?: 'ask' | 'never') {
+async function fixture(mode: 'read-only' | 'workspace-write' | 'danger-full-access' = 'danger-full-access', approval?: 'ask' | 'never', desktop = false) {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   const manager = {
@@ -44,6 +44,7 @@ async function fixture(mode: 'read-only' | 'workspace-write' | 'danger-full-acce
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(SandboxPolicy, { mode })
   if (approval !== undefined) await ctx.plugin(ApprovalService, { policy: approval })
+  if (desktop) ctx.provide('profileContext', { guidance: { kind: 'qg-desktop', issueUrl: 'https://example.test/issues' } })
   const fiber = await ctx.plugin(tool)
   const call = (args: unknown, agent?: Agent, signal = new AbortController().signal) => executeToolFixture(ctx, { name: 'plugin_manager', arguments: args,
     ...agent === undefined ? {} : { agent },
@@ -299,6 +300,15 @@ it('presents reads and changes distinctly and disposes its registration', async 
   expect(definition.presentCall?.({ action: 'remove_bundle', target: 'bundle' })).toMatchObject({ kind: 'other' })
   await fiber.dispose()
   expect(ctx.tools.get('plugin_manager')).toBeUndefined()
+})
+
+it('gives the Desktop Creator an in-app remedy without changing runtime identifiers', async () => {
+  const { ctx, manager, call } = await fixture('danger-full-access', undefined, true)
+  const definition = ctx.tools.get('plugin_manager')!
+  expect(definition.description).toContain('engines.dsh')
+  expect(definition.description).not.toMatch(/\bDSH\b/u)
+  manager.removeBundle.mockResolvedValueOnce({ changed: false, application: 'failed', error: { code: 'stop-profile' } } as never)
+  expect(resultText(await call({ action: 'remove_bundle', target: 'bundle' }))).toContain('Disable the bundle in Plugins, quit and reopen QG Code, then uninstall it.')
 })
 
 it('tells the agent the next step for each change outcome it can act on', async () => {

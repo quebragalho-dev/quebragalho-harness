@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse } from 'semver'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import type { ProfileGuidance } from './profile-context.ts'
 import { getDshRuntimeVersion } from './plugin-compatibility.ts'
 
 /** Independent profile metadata; neither package manifests nor Cordis patches carry grants. */
@@ -29,13 +30,14 @@ export function isExactPluginVersion(value: string): boolean {
 /** Validate one explicit exemption without granting it.
  * @param packageVersion Exact npm package-name@version, never an installation spec or range.
  * @param runtimeVersion Exact DSH version, including prerelease and build metadata.
+ * @param guidance Launcher's recovery instructions for an invalid version.
  * @throws When either identity is not canonical.
  */
-export function validatePluginVersionExemption(packageVersion: string, runtimeVersion: string): void {
+export function validatePluginVersionExemption(packageVersion: string, runtimeVersion: string, guidance?: ProfileGuidance): void {
   const separator = packageVersion.lastIndexOf('@')
   if (separator <= 0 || !PACKAGE_NAME.test(packageVersion.slice(0, separator))
     || !isExactPluginVersion(packageVersion.slice(separator + 1)) || !isExactPluginVersion(runtimeVersion)) {
-    throw new Error('Version exemptions require an exact npm package-name@version and an exact DSH runtime version')
+    throw new Error(`Version exemptions require an exact npm package-name@version and an exact ${guidance ? 'QG Code' : 'DSH'} runtime version`)
   }
 }
 
@@ -57,9 +59,11 @@ export interface ProfileCompatibility {
  * reported instead of failing, so a bad file can never make the profile unusable; rejected records
  * are skipped while the remaining valid ones still apply.
  * @param profileDir Absolute profile directory.
+ * @param guidance Launcher's recovery instructions for malformed records.
  * @returns Accepted exemptions plus every problem found; no manifest fallback is used.
  */
-export function readProfileCompatibility(profileDir: string): ProfileCompatibility {
+export function readProfileCompatibility(profileDir: string, guidance?: ProfileGuidance): ProfileCompatibility {
+  const product = guidance ? 'QG Code' : 'DSH'
   const filename = join(profileDir, PROFILE_COMPATIBILITY_FILENAME)
   const unreadable = (reason: string): ProfileCompatibility =>
     ({ exemptions: {}, warnings: [`${filename} ${reason}; treating the profile as having no exemptions`], rewritable: false })
@@ -73,7 +77,7 @@ export function readProfileCompatibility(profileDir: string): ProfileCompatibili
   try { value = JSON.parse(text) }
   catch (error) { return unreadable(`is not valid JSON (${String(error)})`) }
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return unreadable('must map exact package@version keys to DSH version lists')
+    return unreadable(`must map exact package@version keys to ${product} version lists`)
   }
   const exemptions: Record<string, string[]> = {}
   const warnings: string[] = []
@@ -84,7 +88,7 @@ export function readProfileCompatibility(profileDir: string): ProfileCompatibili
       continue
     }
     if (!isVersionList(versions)) {
-      warnings.push(`${filename}: ${key} must contain a list of exact DSH versions; the record is ignored`)
+      warnings.push(`${filename}: ${key} must contain a list of exact ${product} versions; the record is ignored`)
       continue
     }
     exemptions[key] = versions
@@ -106,25 +110,28 @@ export function readProfileVersionExemptions(profileDir: string): Record<string,
  * @param runtimeVersion Exact DSH version; grants must name the current runtime, revocations may name historical ones.
  * @param enabled Whether to grant rather than revoke.
  * @param acceptRisk Required true for grants after explicit acknowledgement of possible crashes or data loss.
+ * @param guidance Launcher's recovery instructions for a rejected grant.
  * @returns After the atomic write. Existing plugin instances are not reloaded by this operation.
  * @throws For invalid identities, missing consent, a stale runtime, or a file the reader rejected,
  * which the user must repair by hand because rewriting it would discard their content.
  */
 export async function setProfileVersionExemption(
-  profileDir: string, packageVersion: string, runtimeVersion: string, enabled: boolean, acceptRisk: boolean,
+  profileDir: string, packageVersion: string, runtimeVersion: string, enabled: boolean, acceptRisk: boolean, guidance?: ProfileGuidance,
 ): Promise<void> {
-  validatePluginVersionExemption(packageVersion, runtimeVersion)
+  validatePluginVersionExemption(packageVersion, runtimeVersion, guidance)
   if (enabled && !acceptRisk) {
+    if (guidance) throw new Error('Incompatible plugins may cause crashes or data loss. Set acceptRisk only after explicit consent for this exact plugin/runtime pair.')
     throw new Error('Incompatible plugins may cause crashes or data loss. To grant this exact-version exemption, explicitly acknowledge the risk with --accept-risk (acceptRisk: true).')
   }
   const current = getDshRuntimeVersion()
   if (enabled && runtimeVersion !== current) {
+    if (guidance) throw new Error(`Cannot approve ${runtimeVersion}: this application runs QG Code ${current}. Use runtimeVersion from list_version_exemptions.`)
     throw new Error(`Cannot approve DSH ${runtimeVersion}: this application runs DSH ${current}. Use --dsh-version ${current}.`)
   }
   await mkdir(profileDir, { recursive: true })
   const filename = join(profileDir, PROFILE_COMPATIBILITY_FILENAME)
   await withFileLock(filename, async () => {
-    const current = readProfileCompatibility(profileDir)
+    const current = readProfileCompatibility(profileDir, guidance)
     if (!current.rewritable) {
       throw new Error(`${PROFILE_COMPATIBILITY_FILENAME} must be repaired before exemptions change:\n${current.warnings.join('\n')}`)
     }

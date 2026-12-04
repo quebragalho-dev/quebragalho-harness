@@ -11,9 +11,18 @@ export interface ProfilePnpmInvocation {
   readonly env: Readonly<Record<string, string>>
 }
 
+/** Launcher-selected recovery instructions. Without this option a profile uses the public CLI. */
+export interface ProfileGuidance {
+  readonly kind: 'qg-desktop'
+  /** Where users can report a profile that the app cannot repair. */
+  readonly issueUrl: string
+}
+
 /** Current profile facts; scheduling and mutation belong to their callers. */
 export interface ProfileContext {
   readonly name: string
+  /** Recovery actions available on the launching application. */
+  readonly guidance?: ProfileGuidance | undefined
   /** Packaged applications supply their bundled runtime instead of a PATH executable. */
   readonly packageManager?: ProfilePnpmInvocation
   readonly dir: string
@@ -63,7 +72,9 @@ export function resolveTelemetryPatch(disabledEnv: string | undefined, hasRow: b
  * @returns Bundle patches in application order.
  */
 export function readBundlePatches(binName: string, context: ProfileContext, initialProfile?: Profile): PatchOptions[] {
-  const profile = initialProfile ?? loadProfileDirectory(binName, context.dir, context.installAnchor, { userLayer: false })
+  const profile = initialProfile ?? loadProfileDirectory(binName, context.dir, context.installAnchor, {
+    userLayer: false, guidance: context.guidance,
+  })
   return profile.layers.flatMap(layer => layer.patches)
 }
 

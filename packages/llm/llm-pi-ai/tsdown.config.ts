@@ -11,8 +11,9 @@ const entry = (path: string) => ({
   clean: false,
 })
 
-/** Build self-contained Loader entries so the package needs no private chunks. */
+/** Build self-contained entries so the package needs no private chunks. */
 export default defineConfig([
   entry('lib/types/index.js'),
   entry('lib/types/provider-row.js'),
+  entry('lib/types/profiles.js'),
 ])
