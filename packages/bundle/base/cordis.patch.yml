@@ -477,11 +477,13 @@
 
     - id: web-search-deepseek
       name: '@deepseek-ai/dsh-web-search-deepseek'
+      disabled: !!js "ctx.get('profileContext')?.name === 'desktop'"
       config:
         apiKeyEnv: DEEPSEEK_API_KEY
 
     - id: web-deepseek-api
       name: '@deepseek-ai/dsh-web-deepseek-api'
+      disabled: !!js "ctx.get('profileContext')?.name === 'desktop'"
 
     - id: web-fetch-http
       name: '@deepseek-ai/dsh-web-fetch-http'

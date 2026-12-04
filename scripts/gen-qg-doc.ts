@@ -41,6 +41,13 @@ function desktopPreset(root: string, preset: string): string {
   return source.slice(source.indexOf(marker) + '- insert:\n'.length).replace(/^    /gmu, '')
     .replaceAll("'skills')", "'desktop-skills')").replace('DeepSeek Harness itself.', 'QG Code itself.')
     .replace('# The dsh-doc skill', '# The qg-doc skill')
+    // No web search provider ships on Desktop (DeepSeek search needs the
+    // desktop-disabled credential service); an enabled tool without a
+    // provider would stay visible only to fail at execution.
+    .replace(
+      "        name: '@deepseek-ai/dsh-tool-web'\n        config:\n          fetch: true",
+      "        name: '@deepseek-ai/dsh-tool-web'\n        config:\n          fetch: true\n          search: false",
+    )
 }
 
 /**
