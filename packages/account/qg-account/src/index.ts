@@ -56,12 +56,13 @@ export default class QgAccount extends TypertRemoteService {
   @Remote
   async state(): Promise<QgAccountState> {
     this.requireOwner()
-    if (this.blocked) return { status: 'sign-out-pending' }
+    const { blocked } = this
+    if (blocked) return { status: 'sign-out-pending' }
     if (this.closed) return { status: 'storage-error' }
     const current = this.current
     try {
       const info = await this.ctx.credentials.describeRecord(key)
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- sign-out can close admission while the vault read awaits.
+      // Sign-out can close admission while the vault read awaits.
       if (this.blocked) return { status: 'sign-out-pending' }
       if (current !== this.current) return { status: 'storage-error' }
       if (info.error === 'CREDENTIAL_LOGOUT_PENDING') return { status: 'sign-out-pending' }
