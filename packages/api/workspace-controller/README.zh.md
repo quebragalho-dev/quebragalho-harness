@@ -35,6 +35,8 @@ Client 入口提供 `ClientWorkspaceModel` 和 `createWorkspaceStateStream()`。
 
 [Workspace 注册表](../../workspace/workspace/README.zh.md#first-use-workspace)负责资格判断、目录创建和持久化初始化。已有默认工作区直接返回，不再查询 Documents，也不会被重命名或迁移。不满足首次使用条件时返回 `undefined`，启动流程可将目录选择留给用户。查询和创建失败遵循标准 Remote 错误处理。初始化不创建 Session，也不发送消息。
 
+`workspace.resolveDefaultDirectory()` 在不创建任何内容的情况下报告有效的默认工作区目录：已标记默认工作区的路径，或未标记时的组合首次使用候选，外加检测到的个人文件夹以及默认是否已偏离该文件夹。`workspace.setDefaultDirectory({ path })` 将拥有某个已存在目录的工作区标记为默认，复用其登记或为其新建；之前的默认工作区保留在列表中成为普通工作区，会话不受影响，磁盘上不移动任何内容。两个动词对相对路径、不存在的路径和非目录路径一律以 `workspace/invalid-path` 拒绝，文件系统根、个人文件夹的严格祖先、受保护的个人文件夹目录及其子内容、平台系统目录同样会被拒绝——比较基于 `fs.realpath` 规范路径，在 macOS 和 Windows 上不区分大小写；被拒绝目录的任一祖先同样会被拒绝。设置页通用分组通过 resolve 动词读取有效路径，并通过原生文件夹选择器驱动切换。
+
 `./default-workspace` 为浏览器消费方导出 `DEFAULT_WORKSPACE_DIRECTORY` 与 `workspaceDisplayTitle(title, localizedDefault)`：仍保留自动标题的工作区按读者语言显示默认名称，其他标题一律原样显示。被用户重命名为 `default-workspace` 的工作区，或从选择器采用的同名文件夹，也会按默认工作区显示；除显示之外没有其他行为依赖该判断。
 
 | 配置 | 默认值 | 用途 |

@@ -4,7 +4,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { WorkspaceView } from '../types.ts'
+import type { WorkspaceDefaultDirectoryValue, WorkspaceView } from '../types.ts'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
 /** Structured create failure for callers that distinguish Host business errors. */
@@ -59,6 +59,18 @@ export interface IWorkspaces {
    * @returns the prepared Workspace, or undefined when first-use initialization is ineligible; rejects on preparation failure.
    */
   initializeDefault(signal?: AbortSignal): Promise<WorkspaceView | undefined>
+  /**
+   * Read the effective default Workspace directory without creating anything.
+   * @param signal - caller lifetime.
+   * @returns the effective path, the personal-folder restore target, and whether the default was switched.
+   */
+  resolveDefaultDirectory(signal?: AbortSignal): Promise<WorkspaceDefaultDirectoryValue>
+  /**
+   * Mark the Workspace owning an existing directory as the default.
+   * @param path - existing directory to mark as the default Workspace.
+   * @returns the Workspace now marked as the default.
+   */
+  setDefaultDirectory(path: string): Promise<WorkspaceView>
   /**
    * Rename a Workspace.
    * @param workspaceId - target Workspace.
@@ -137,6 +149,18 @@ export class WorkspaceController extends Service implements IWorkspaces {
     const result = await this.model.initializeDefault(signal)
     if (!result.ok) throw new WorkspaceCreateError(result.error)
     return result.value?.workspace
+  }
+
+  async resolveDefaultDirectory(signal?: AbortSignal): Promise<WorkspaceDefaultDirectoryValue> {
+    const result = await this.model.resolveDefaultDirectory(signal)
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value
+  }
+
+  async setDefaultDirectory(path: string): Promise<WorkspaceView> {
+    const result = await this.model.setDefaultDirectory(path)
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value.workspace
   }
 
   async rename(workspaceId: WorkspaceId, title: string): Promise<WorkspaceView> {

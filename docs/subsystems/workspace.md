@@ -135,6 +135,8 @@ Sessions get their cwd at create time from whoever creates them, not from this r
 
 The controller's `initializeDefault` takes no request: it owns the fixed `default-workspace` directory name, resolves the Documents location, and asks the registry to initialize once. The registry accepts a directory resolver, derives the initial title from the requested directory's final segment rather than the canonical one, and commits the registration with its durable identity. No language reaches the Host — browser consumers label a Workspace still carrying that automatic title through the controller's `workspaceDisplayTitle`, so only the on-screen name follows the reader's language. [First-use behavior and configuration](../../packages/api/workspace-controller/README.md#first-use-workspace) describe reuse and failure handling.
 
+After first use, the default can move: `resolveDefaultDirectory` reports the effective folder (marked default, else the composed candidate) plus the detected personal folder, and `setDefaultDirectory` marks the Workspace owning an existing picked folder as the default — reusing its registration with title, sessions, and order untouched, or creating one for it. The previous default stays listed as an ordinary Workspace; nothing on disk moves. Both verbs run inside the registry mutation queue, so a boot-time first-use initialization and an explicit switch serialize instead of racing. Roots, strict ancestors of the personal folder, protected personal-folder directories and their children, and platform system directories are denied on the `fs.realpath` canon (case-insensitively on macOS and Windows), as is any ancestor of a denied directory.
+
 ## Session pinning
 
 The controller's [transport types](../../packages/api/workspace-controller/src/types.ts) define `WorkspacePinSessionRequest` and `WorkspaceUnpinSessionRequest`, each carrying one `sessionId`. Both operations return `WorkspacePinValue`: the complete `pinnedSessionIds` array of Session ids, most recently pinned first. Pinning requires a known, unarchived Session; unpinning an id that is not pinned succeeds without changing the set. Archiving removes the Session's pin in the same durable write, and unarchiving does not restore it.
@@ -375,6 +377,25 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('initializeDefault') async initializeDefault(signal: AbortSignal): Promise<WorkspaceValue | undefined>
 
 /**
+ * Read the effective default Workspace directory without creating anything.
+ * Reports the marked default's path, or the composed first-use candidate
+ * while none is marked, so settings surfaces never guess the Host folder.
+ * @param signal - caller lifetime; cancels the system directory lookup.
+ * @returns the effective path, the personal-folder restore target, and whether the default was switched away from it.
+ */
+@Remote('resolveDefaultDirectory') async resolveDefaultDirectory(signal: AbortSignal): Promise<WorkspaceDefaultDirectoryValue>
+
+/**
+ * Mark the Workspace owning an existing directory as the default, reusing
+ * its registration or creating one for it. The previous default keeps its
+ * registration, sessions, and order as an ordinary Workspace; nothing is
+ * renamed, moved, or deleted on disk.
+ * @param request - existing directory to mark as the default Workspace.
+ * @returns the Workspace now marked as the default.
+ */
+@Remote('setDefaultDirectory') async setDefaultDirectory(request: WorkspaceSetDefaultDirectoryRequest): Promise<WorkspaceValue>
+
+/**
  * Rename one Workspace to a unique non-blank title.
  * @param request - Workspace identity and proposed title.
  * @returns the updated Workspace projection.
@@ -569,6 +590,27 @@ async create(path: string, title?: string): Promise<Workspace>
  * @returns the initialized Workspace, or undefined when automatic creation is ineligible.
  */
 initializeDefault(resolveDirectory: () => Promise<{ readonly path: string; readonly create: boolean }>): Promise<Workspace | undefined>
+
+/**
+ * Look up the default Workspace without creating one. Unlike
+ * {@link initializeDefault}, a missing registration stays missing, so
+ * settings surfaces can read the effective default without first-use
+ * side effects.
+ * @returns the marked default Workspace, or `undefined` when none is marked.
+ */
+getDefaultWorkspace(): Workspace | undefined
+
+/**
+ * Mark the Workspace owning an existing directory as the default, reusing
+ * its registration (title, sessions, and order stay untouched) or creating
+ * one for it. Nothing is renamed, moved, or deleted: the previous default
+ * keeps its registration as an ordinary Workspace. Runs inside the same
+ * mutation queue as {@link initializeDefault}, so a concurrent first-use
+ * boot and an explicit switch serialize instead of racing.
+ * @param path - existing directory to mark as the default Workspace, in a fully qualified spelling.
+ * @returns the Workspace now marked as the default.
+ */
+setDefaultWorkspaceByPath(path: string): Promise<Workspace>
 
 /**
  * Look up a workspace by id.

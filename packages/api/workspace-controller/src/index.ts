@@ -2,9 +2,11 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { realpathNormalize } from '@deepseek-ai/dsh-workspace'
+import { homedir } from 'node:os'
 import { WorkspaceCommands } from './commands.ts'
 import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'
@@ -15,6 +17,7 @@ import type {
   WorkspaceBaseline,
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
+  WorkspaceDefaultDirectoryValue,
   WorkspaceDeleteRequest,
   WorkspaceDeleteValue,
   WorkspaceFollowFrame,
@@ -25,6 +28,7 @@ import type {
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
+  WorkspaceSetDefaultDirectoryRequest,
   WorkspaceUnarchiveSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
@@ -114,6 +118,53 @@ export class WorkspaceController extends TypertRemoteService {
       )
     })
     return workspace === undefined ? undefined : { workspace: workspaceView(workspace) }
+  }
+
+  /**
+   * Read the effective default Workspace directory without creating anything.
+   * Reports the marked default's path, or the composed first-use candidate
+   * while none is marked, so settings surfaces never guess the Host folder.
+   * @param signal - caller lifetime; cancels the system directory lookup.
+   * @returns the effective path, the personal-folder restore target, and whether the default was switched away from it.
+   */
+  @Remote('resolveDefaultDirectory')
+  async resolveDefaultDirectory(signal: AbortSignal): Promise<WorkspaceDefaultDirectoryValue> {
+    const systemDefault = homedir()
+    const current = this.ctx.workspaceRegistry.getDefaultWorkspace()
+    if (current !== undefined) {
+      return { path: current.path, systemDefault, userOverridden: await isOverridden(current.path, systemDefault) }
+    }
+    const timeout = AbortSignal.timeout(this.config.documentsLookupTimeoutMs)
+    const candidate = await defaultWorkspaceDirectory(
+      this.config.defaultWorkspaceLocation,
+      this.config.documentsDirectory,
+      AbortSignal.any([signal, timeout]),
+    )
+    return { path: candidate.path, systemDefault, userOverridden: false }
+  }
+
+  /**
+   * Mark the Workspace owning an existing directory as the default, reusing
+   * its registration or creating one for it. The previous default keeps its
+   * registration, sessions, and order as an ordinary Workspace; nothing is
+   * renamed, moved, or deleted on disk.
+   * @param request - existing directory to mark as the default Workspace.
+   * @returns the Workspace now marked as the default.
+   */
+  @Remote('setDefaultDirectory')
+  async setDefaultDirectory(request: WorkspaceSetDefaultDirectoryRequest): Promise<WorkspaceValue> {
+    try {
+      const workspace = await this.ctx.workspaceRegistry.setDefaultWorkspaceByPath(request.path)
+      return { workspace: workspaceView(workspace) }
+    } catch (error) {
+      if (remoteErrorOf(error) !== undefined) throw error
+      throw new RemoteError(
+        'workspace/invalid-path',
+        `cannot use "${request.path}" as the default Workspace: ${errorMessage(error)}`,
+        { path: request.path },
+        { cause: error },
+      )
+    }
   }
 
   /**
@@ -268,6 +319,22 @@ export class WorkspaceController extends TypertRemoteService {
 /* v8 ignore next 3 -- closed-union backstop. */
 function assertNever(value: never): never {
   throw new Error(`unreachable Workspace follow frame: ${JSON.stringify(value)}`)
+}
+
+/** Whether the effective default directory differs from the detected personal folder. */
+async function isOverridden(path: string, systemDefault: string): Promise<boolean> {
+  try {
+    return path !== await realpathNormalize(systemDefault)
+  } catch (_homedirFailure) {
+    // A personal folder that no longer resolves cannot be the restore
+    // target either; report the raw spelling comparison instead of failing.
+    return path !== systemDefault
+  }
+}
+
+/** One-line failure cause without leaking a host stack. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 export default WorkspaceController

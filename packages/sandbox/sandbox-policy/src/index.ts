@@ -54,7 +54,9 @@ const DEFAULT_PROTECTED_DIRECTORIES = [
   '.git', '.config/git', '.vscode', '.idea', '.husky', '.cargo', '.devcontainer', '.yarn', '.mvn',
   'skills', 'hooks', 'extensions',
 ] as const
-const DEFAULT_PROTECTED_HOME_DIRECTORIES = ['.qg-code', '.ssh', '.aws', '.gnupg', 'Library/Keychains', '.config'] as const
+import { DEFAULT_PROTECTED_HOME_DIRECTORIES } from '@deepseek-ai/dsh-sandbox'
+
+export { DEFAULT_PROTECTED_HOME_DIRECTORIES }
 
 function validateProtectedEntry(value: string, label: string): string {
   if (value.trim() === '' || isAbsolute(value) || value.includes('\0') || value.split(/[\\/]/u).includes('..')) {

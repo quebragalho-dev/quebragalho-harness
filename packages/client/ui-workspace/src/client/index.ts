@@ -63,6 +63,8 @@ import { RowActionToast } from './session-actions/RowActionToast.tsx'
 import { registerToasts } from './toast/register.ts'
 import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
+import { DefaultDirectoryController } from './default-directory-store.ts'
+import { DefaultDirectoryRow, type DefaultDirectoryRowInjected } from './DefaultDirectoryRow.tsx'
 
 export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
@@ -176,6 +178,20 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     },
   })
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-workspace: dictionaries')
+  // The workspace feature owns its General-section surface: the effective
+  // default folder with a native-chooser switch and a personal-folder
+  // restore. The durable registry marker is the only source of truth.
+  const defaultDirectory = new DefaultDirectoryController(workspaces, uiWorkspace)
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'default-directory',
+    order: 10,
+    locale: NS,
+    inject: (): DefaultDirectoryRowInjected => ({
+      controller: defaultDirectory,
+      hooks: { snapshot: defaultDirectory.store },
+    }),
+  }, DefaultDirectoryRow))
   const shortcutControls = createWorkspaceShortcutControls()
 
   const searchSessions: WorkspaceBrowserInjected['searchSessions'] = async (query, signal) => {

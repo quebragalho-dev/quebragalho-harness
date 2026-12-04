@@ -32,6 +32,7 @@ export type {
   SandboxEscalationErrorCode,
 } from './escalation.ts'
 export { canonicalPath, workspaceWritableRoots, writableRoots, SandboxInvalidRootError } from './roots.ts'
+export { DEFAULT_PROTECTED_HOME_DIRECTORIES } from './protected-home.ts'
 
 /**
  * File-effect policy for confined processes. `read-only` permits only required
