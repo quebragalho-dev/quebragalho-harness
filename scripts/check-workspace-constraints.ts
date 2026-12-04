@@ -236,7 +236,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // Creator's composition guidance travels with the declaration package.
   '@deepseek-ai/dsh-agent-preset': ['skills', 'desktop-skills'],
   // Personalized pages ship the location guidance used by their Creator.
-  '@deepseek-ai/dsh-creation-recommendations': ['references/*.md', 'skills/*.md'],
+  '@deepseek-ai/dsh-creation-recommendations': ['references/*.md', 'references/desktop/*.md', 'skills/*.md'],
   // Official-plugin recommendations ship the skill text their provider loads.
   '@deepseek-ai/dsh-plugin-recommendations': ['skills/*.md'],
   // The SQLite Session provider path-loads its compactor and reads packaged SQL at run time.

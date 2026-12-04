@@ -118,10 +118,12 @@ describe('web-app runtime glue', () => {
   it('advertises the configured public root behind a prefix-stripping proxy', async () => {
     const ctx = context()
     const contributions = shellContributions(ctx)
-    apply(ctx, new Config({ printUrl: false, openBrowser: false, surfaceContext: true, publicUrl: 'https://proxy.example:8443/web' }))
+    apply(ctx, new Config({ printUrl: false, openBrowser: false, surfaceContext: true, surfaceName: 'QG Code desktop app', publicUrl: 'https://proxy.example:8443/web' }))
     expect(ctx.webApp.getAdvertisedUrl()).toBe('https://proxy.example:8443/web/')
     await vi.waitFor(() => {
-      expect(contributions.find(item => item.name === 'web-runtime')?.resolve()).toEqual({
+      const runtime = contributions.find(item => item.name === 'web-runtime')
+      expect(runtime?.variables.DSH_WEB_URL?.description).toBe('Advertised URL of the QG Code desktop app serving this session.')
+      expect(runtime?.resolve()).toEqual({
         DSH_WEB_URL: 'https://proxy.example:8443/web/',
       })
     })

@@ -30,6 +30,7 @@ import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import type { DshBundleManifest, DshPackageManifest } from '@deepseek-ai/dsh-package-manifest'
 import { INSTALLATION_OWNED_PROFILE_TUPLES, PROFILE_TEMPLATES, RETIRED_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { assertBundlePlatform } from './bundle-platform.ts'
+import type { ProfileGuidance } from './profile-context.ts'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileVersionExemptions } from './profile-compatibility.ts'
 import { loadOverlayPatches } from './index.ts'
@@ -85,6 +86,8 @@ export interface ProfileLayer {
 
 /** A loaded profile: resolved bundle layers plus the user's own patch layer. */
 export interface Profile {
+  /** Launcher-selected recovery instructions, retained on reload. */
+  guidance?: ProfileGuidance | undefined
   /** The profile name (its directory basename). */
   name: string
   /** Absolute profile directory. */
@@ -430,7 +433,9 @@ export async function createRuntimeResolution(
   const linkedRoots = profile === undefined ? [] : linkedProfileRoots(profile, profilesDir)
   const bundlePlugins = profile === undefined ? { plugins: [], warnings: [] } : mergeBundlePlugins(profile)
   // The Promise return type is the pre-stable API; construction has no asynchronous step.
-  return await Promise.resolve(new ProfileRuntimeResolution({ installAnchor, profileDir: profile?.dir, home }, {
+  return await Promise.resolve(new ProfileRuntimeResolution({
+    installAnchor, profileDir: profile?.dir, guidance: profile?.guidance, home,
+  }, {
     profilesDir,
     profileDir: profile?.dir,
     localPackageNames: Object.freeze(localPackageNames),
@@ -516,6 +521,7 @@ function bundlePluginConflict(name: string, first: ProfileLayer, later: ProfileL
 
 /** Inputs a {@link ProfileRuntimeResolution} reuses to compute its successor. */
 interface ResolutionSource {
+  guidance?: ProfileGuidance | undefined
   installAnchor: string
   home: string
   profileDir: string | undefined
@@ -563,7 +569,7 @@ export class ProfileRuntimeResolution implements RuntimeResolution {
     const { installAnchor, home, profileDir } = this.#source
     return createRuntimeResolution({
       installAnchor, home,
-      ...profileDir === undefined ? {} : { profile: loadProfileDirectory('dsh', profileDir, installAnchor) },
+      ...profileDir === undefined ? {} : { profile: loadProfileDirectory('dsh', profileDir, installAnchor, { guidance: this.#source.guidance }) },
     })
   }
 }
@@ -748,15 +754,19 @@ function packageDirFromAnchor(anchor: string, packageName: string): string | und
  * @param packageName - the bundle's package name from `dsh.profile.bundles`.
  * @param installAnchor - absolute path of a file inside the dsh app package (its package.json).
  * @param profileDir - the profile directory (second anchor).
+ * @param guidance - launcher's recovery instructions for missing packages.
  * @returns the bundle package's absolute directory.
  */
 export function resolveBundleDir(
-  binName: string, packageName: string, installAnchor: string, profileDir: string,
+  binName: string, packageName: string, installAnchor: string, profileDir: string, guidance?: ProfileGuidance,
 ): string {
   for (const anchor of [installAnchor, join(profileDir, 'package.json')]) {
     const dir = packageDirFromAnchor(anchor, packageName)
     if (dir !== undefined) return dir
   }
+  if (guidance?.kind === 'qg-desktop') throw new Error(
+    `QG Code could not find ${JSON.stringify(packageName)} in its installation or ${profileDir}. If the app opens, check Plugins and reinstall the missing bundle from its original source if available. If its dependencies cannot be restored, report it at ${guidance.issueUrl}.`,
+  )
   throw new Error(
     `${binName}: cannot resolve profile bundle ${JSON.stringify(packageName)} from the dsh installation or ${profileDir}; `
     + `run 'dsh plugin --profile ${basename(profileDir)} install' if its dependency is not installed`,
@@ -781,7 +791,7 @@ export function loadProfileDirectory(
   binName: string,
   dir: string,
   installAnchor: string,
-  options: { userLayer?: boolean } = {},
+  options: { userLayer?: boolean; guidance?: ProfileGuidance | undefined } = {},
 ): Profile {
   const manifest = dropRetiredBundles(dir, readProfileManifest(binName, dir))
   const bundles = manifest.dsh?.profile?.bundles ?? []
@@ -790,16 +800,16 @@ export function loadProfileDirectory(
   const exemptions = bundles.length === 0 ? {} : readProfileVersionExemptions(dir)
   for (const packageName of bundles) {
     try {
-      const packageDir = resolveBundleDir(binName, packageName, installAnchor, dir)
+      const packageDir = resolveBundleDir(binName, packageName, installAnchor, dir, options.guidance)
       const bundleManifest = readProfileManifest(binName, packageDir)
       const bundle = bundleManifest.dsh?.bundle
       if (bundle === undefined) {
         throw new Error(`${binName}: profile bundle ${JSON.stringify(packageName)} declares no dsh.bundle in its package.json`)
       }
-      assertBundlePlatform(bundle.platforms, process.platform)
+      assertBundlePlatform(bundle.platforms, process.platform, {}, options.guidance)
       // A bundle is not a plugin row, so row admission never reads its own dsh requirements.
       const issue = evaluatePluginCompatibility(bundleManifest, exemptions)
-      if (issue !== undefined && !issue.exempted) throw new Error(pluginCompatibilityWarning(issue))
+      if (issue !== undefined && !issue.exempted) throw new Error(pluginCompatibilityWarning(issue, options.guidance))
       const patchPaths = bundlePatchPaths(packageDir, bundle)
       const patches = patchPaths.flatMap(patchPath => loadOverlayPatches(binName, patchPath))
       layers.push({ packageName, packageDir, patchPaths, patches })
@@ -811,7 +821,7 @@ export function loadProfileDirectory(
   const patches = options.userLayer !== false && existsSync(patchPath)
     ? loadOverlayPatches(binName, patchPath)
     : []
-  return { name: basename(dir), dir, layers, patchPath, patches, skippedBundles }
+  return { name: basename(dir), dir, layers, patchPath, patches, skippedBundles, ...options.guidance && { guidance: options.guidance } }
 }
 
 /**

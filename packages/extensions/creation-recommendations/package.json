@@ -66,6 +66,7 @@
     "locale/*.json",
     "lib/index.js",
     "references/*.md",
+    "references/desktop/*.md",
     "skills/*.md",
     "lib/types/**/*.js",
     "lib/types/**/*.d.ts",

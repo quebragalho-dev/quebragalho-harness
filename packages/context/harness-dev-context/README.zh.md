@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-随附的 Web bundle 以 `harness-dev-context` 行挂载此插件。不希望 agent 得知 harness checkout 或 GUI URL 时，在 profile patch 中禁用该行。可选的 `productName` 与 `surfaceName` 配置会替换新提示中的产品和应用名称；默认仍使用 DeepSeek Harness 与 DeepSeek Harness Web GUI。插件只在每个注入服务都存在时激活：`systemPrompt`、`sessionProjections`，以及 Web 运行时的 `webApp` 服务，因此 `--help` 与非 Web 组合永远不会挂载它。
+随附的 Web bundle 以 `harness-dev-context` 行挂载此插件。不希望 agent 得知 harness checkout 或 GUI URL 时，在 profile patch 中禁用该行。可选的 `productName` 与 `surfaceName` 配置会替换新提示中的产品和应用名称；默认仍使用 DeepSeek Harness 与 DeepSeek Harness Web GUI。设置 `desktopHost: true` 后，提示会说明 Web shell 由桌面 Host 提供，而不是公共 CLI。插件只在每个注入服务都存在时激活：`systemPrompt`、`sessionProjections`，以及 Web 运行时的 `webApp` 服务，因此 `--help` 与非 Web 组合永远不会挂载它。
 
 ### 模型得到什么
 

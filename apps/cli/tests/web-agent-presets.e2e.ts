@@ -229,6 +229,7 @@ async function bootWeb(
   return await boot('dsh-test', rootConfig, [...bundlePatches, ...desktopPatches, ...overrides], async (bootCtx) => {
     if (surface === 'desktop') bootCtx.provide('webApp', { getAdvertisedUrl: () => 'http://127.0.0.1:4567' })
     bootCtx.provide('profileContext', { name: surface, dir: profileDir, patchPath: profile.patchPath,
+      ...surface === 'desktop' && { guidance: { kind: 'qg-desktop', issueUrl: 'https://example.test/issues' } },
       installAnchor: INSTALL_ANCHOR, home, cwd: home,
       startedBundles: profileBundles ?? ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
       overlayPaths: [], telemetryDisabledEnv: '1' })
@@ -935,6 +936,9 @@ describe('Desktop QG Code Creator composition', () => {
         expect(output).toContain(`Base directory for this skill: ${qgDoc}`)
         const oldBrand = /DeepSeek Harness|\bDSH\b/u
         expect(output).not.toMatch(oldBrand)
+        const manager = desktop.tools.getAll(handle.agent).find(tool => tool.name === 'plugin_manager')!
+        expect(manager.description).toContain('QG Code version requirements')
+        expect(JSON.stringify(projectToolSchema(manager, true))).not.toMatch(oldBrand)
         for (const reference of readdirSync(join(packageRoot, 'skills/dsh-doc/references'))) {
           expect(output).toContain(`references/${reference}`)
           const file = join(qgDoc, 'references', reference)
@@ -958,6 +962,16 @@ describe('Desktop QG Code Creator composition', () => {
         expect(context).toContain('Current QG Code file policy:')
         expect(context).toContain('Current QG Code desktop app URL:')
         expect(prompt + context).not.toMatch(oldBrand)
+        expect(prompt).not.toContain('only dsh web injects')
+        expect(prompt).toContain('The QG Code desktop host supplies window.__DSH_BOOT__')
+        await desktop.agentPresets.select(handle.agent, 'standard')
+        for (const name of ['official-plugins', 'personalized-pages']) {
+          const skill = await desktop.skills.get(name, { scope: handle.agent })
+          expect(skill?.content).toContain('QG Code')
+          expect(skill?.content).not.toMatch(oldBrand)
+          expect(skill?.description).not.toMatch(oldBrand)
+          expect(skill!.description.length).toBeLessThanOrEqual(500)
+        }
       } finally {
         await handle.dispose()
       }
