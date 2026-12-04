@@ -666,7 +666,16 @@ describe('web e2e: settings modal and General preferences', () => {
     }
     const defaults = await readFonts()
     const { textStack, codeStack } = defaults
+    expect(textStack).toContain('Onest Variable')
+    expect(codeStack).toContain('JetBrains Mono Variable')
     expect(defaults.text.startsWith(textStack)).toBe(true)
+    expect(await page.evaluate(async () => {
+      const faces = await Promise.all([
+        document.fonts.load('400 14px "Onest Variable"'),
+        document.fonts.load('400 14px "JetBrains Mono Variable"'),
+      ])
+      return faces.every(face => face.length > 0 && face.every(font => font.status === 'loaded'))
+    })).toBe(true)
     // The font rows expand from the font-size row and start collapsed on every settings open.
     const expandFonts = async (): Promise<void> => {
       const dialog = page.getByRole('dialog', { name: '设置' })

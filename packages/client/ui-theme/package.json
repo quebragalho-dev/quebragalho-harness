@@ -23,6 +23,7 @@
       "default": "./lib/client.js"
     },
     "./src/*": "./src/*",
+    "./assets/*": "./lib/assets/*",
     "./package.json": "./package.json",
     "./brand-font.css": "./lib/styles/brand-font.css",
     "./locale/*.json": "./locale/*.json"
@@ -58,14 +59,17 @@
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@deepseek-ai/dsh-host-webserver": "workspace:*",
-    "react": "^19.3.1",
+    "@deepseek-ai/dsh-settings": "workspace:*",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/onest": "5.3.1",
     "clsx": "^2.0.0",
-    "@deepseek-ai/dsh-settings": "workspace:*"
+    "react": "^19.3.1"
   },
   "files": [
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
+    "lib/assets",
     "lib/styles",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",

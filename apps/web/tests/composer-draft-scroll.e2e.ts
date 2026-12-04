@@ -45,7 +45,7 @@ const MODE = webSnapshotMode()
 /** Marks the first and last line so the measurement can find their line boxes. */
 const FIRST_MARKER = 'FIRST-LINE-MARKER'
 const LAST_MARKER = 'LAST-LINE-MARKER'
-/** Comfortably past the 14-line cap, so the draft overflows however the lines wrap. */
+/** Comfortably past the 10-line cap, so the draft overflows however the lines wrap. */
 const DRAFT_LINES = 40
 const DRAFT_ROWS = Array.from({ length: DRAFT_LINES }, (_unused, index) => {
   if (index === 0) return FIRST_MARKER
@@ -184,7 +184,7 @@ function renderGeometry(
   top: ComposerMetrics, bottom: ComposerMetrics, trailingNewline: ComposerMetrics, pasted: ComposerMetrics,
 ): string {
   return [
-    '# Composer draft scrolling (14-line cap, one editable surface, one scrollport)',
+    '# Composer draft scrolling (10-line cap, one editable surface, one scrollport)',
     '',
     '## At the start of the draft',
     '',
@@ -240,7 +240,7 @@ describe('web e2e: composer draft scrolling', () => {
     await scaffold?.close()
   })
 
-  it('caps the draft box at 14 lines with a single scroll offset', async () => {
+  it('caps the draft box at 10 lines with a single scroll offset', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-composer-draft-scroll-top'))
     // Vacuity guard: without an overflowing draft there is nothing to scroll and
     // every assertion below holds trivially.
@@ -252,10 +252,8 @@ describe('web e2e: composer draft scrolling', () => {
     await page.mouse.wheel(0, -2000)
     await expect.poll(async () => (await measureComposer(page)).scrollTop, { timeout: 10_000 }).toBe(0)
     const metrics = await measureComposer(page)
-    // The cap is the composer seat's `--dsh-composer-text-max-height` (336px =
-    // 14 x 24px lines). The count, not the pixels: it is the figma constant and
-    // survives a device-pixel-ratio change.
-    expect(metrics.visibleLines).toBe(14)
+    // The 220px composer cap fits ten 22px lines at the default text size.
+    expect(metrics.visibleLines).toBe(10)
     // One scrolling box: the surface grows with the draft, so it holds no
     // second offset beside the scrollport's.
     expect(metrics.surfaceScrollable).toBe(0)
@@ -328,10 +326,14 @@ describe('web e2e: composer draft scrolling', () => {
     await expect.poll(async () => (await measureComposer(page)).scrollTop, { timeout: 10_000 }).toBe(0)
     const top = await measureComposer(page)
     await surface(page).hover()
-    await page.mouse.wheel(0, 2000)
-    await expect.poll(async () => (await measureComposer(page)).scrollTop, { timeout: 10_000 })
-      .toBeGreaterThan(0)
+    await page.mouse.wheel(0, 4000)
+    await expect.poll(async () => {
+      const m = await measureComposer(page)
+      return m.scrollTop === m.scrollMax
+    }, { timeout: 10_000 }).toBe(true)
     const bottom = await measureComposer(page)
+    expect(bottom.lastLineOffset).toBeGreaterThanOrEqual(0)
+    expect(bottom.lastLineOffset).toBeLessThan(bottom.clientHeight)
     await typeDraft(page, [...DRAFT_ROWS, ''])
     await surface(page).hover()
     await page.mouse.wheel(0, 4000)

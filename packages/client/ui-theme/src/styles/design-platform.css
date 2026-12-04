@@ -6,6 +6,7 @@ body {
   --dsw-static-qg-lime-400: #d6ffa3;
   --dsw-static-qg-ink: #0a0a0a;
   --dsw-static-qg-card: #141414;
+  --dsw-static-qg-composer: #111111;
   --dsw-static-qg-field: #171717;
   --dsw-static-qg-chip: #1f1f1f;
   --dsw-static-qg-border: #2a2a2a;
@@ -197,6 +198,7 @@ body {
   --dsw-alias-qg-action-label: var(--dsw-static-qg-ink);
   --dsw-alias-qg-danger-fill: var(--dsw-static-qg-danger);
   --dsw-alias-qg-danger-label: var(--dsw-static-neutral-00);
+  --dsw-alias-qg-composer-fill: var(--dsw-static-neutral-00);
   --dsw-alias-bg-base: var(--dsw-static-qg-canvas-light);
   --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-100);
   --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);
@@ -352,6 +354,7 @@ body {
 }
 
 body[data-ds-dark-theme] {
+  --dsw-alias-qg-composer-fill: var(--dsw-static-qg-composer);
   --dsw-alias-bg-base: var(--dsw-static-qg-ink);
   --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-950);
   --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);

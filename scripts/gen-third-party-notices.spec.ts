@@ -116,6 +116,15 @@ describe('tierExternalDeps', () => {
     expect(isPermissive('MPL-2.0')).toBe(false)
   })
 
+  it('allows OFL only for the reviewed font packages', () => {
+    for (const name of ['@fontsource-variable/onest', '@fontsource-variable/jetbrains-mono']) {
+      expect(() => { assertRuntimeLicenses([{ name, license: 'OFL-1.1' }]) }).not.toThrow()
+      expect(() => { assertRuntimeLicenses([{ name, license: 'GPL-3.0-only' }]) }).toThrow(name)
+    }
+    expect(() => { assertRuntimeLicenses([{ name: '@fontsource-variable/other', license: 'OFL-1.1' }]) }).toThrow()
+    expect(isPermissive('OFL-1.1')).toBe(false)
+  })
+
   it('keeps license rejection active when a browser library is declared for development', () => {
     const { manifests, names } = workspace({
       'packages/client/ui/package.json': { devDependencies: { 'browser-lib': '^1', 'test-tool': '^1' } },
