@@ -7,6 +7,22 @@
  */
 import type { SharedTextureCapabilities } from '@deepseek-ai/dsh-shared-texture'
 
+/** Terminal device-grant outcomes, without upstream diagnostics. */
+export type DeviceOutcome = 'approved' | 'denied' | 'expired' | 'error' | 'cancelled'
+
+/** The human-facing challenge, plus the selected browser destination for Main only. */
+export interface DeviceChallenge {
+  readonly userCode: string
+  readonly verificationUri: string
+  readonly browserUrl: string
+}
+
+/** Device sign-in status published by the Desktop Host. Neither secret is included. */
+export type DesktopDeviceState =
+  | { readonly phase: 'idle'; readonly configured: boolean; readonly fileStorage: boolean }
+  | { readonly phase: 'waiting'; readonly challenge?: DeviceChallenge; readonly origin: string }
+  | { readonly phase: DeviceOutcome; readonly challenge?: DeviceChallenge; readonly mayHaveIssued: boolean; readonly fileStorage: boolean }
+
 /** Host control request; Main validates every field before Electron or native work. */
 export type SharedTextureHostRequest =
   | { op: 'capabilities' }

@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url'
 import {
   app,
   BrowserWindow,
-  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -50,7 +49,8 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
+import { WELCOME_IPC, type WelcomeState } from './welcome-api.ts'
+import type { DesktopDeviceState } from '@deepseek-ai/dsh-desktop-host/types'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
@@ -250,19 +250,6 @@ function developmentHostInspectPort(enabled: boolean): number | undefined {
  */
 function chromeFallbackFill(): string {
   return nativeTheme.shouldUseDarkColors ? '#1b1b1c' : '#f9fafb'
-}
-
-/**
- * Add the effective Desktop palette to a Platform authorization URL so the
- * login page opens in the application's theme. `system` resolves through
- * `nativeTheme.shouldUseDarkColors`, which follows the theme source the
- * application preload publishes.
- * @param authorizeUrl - validated Platform authorization URL.
- * @returns the authorization URL carrying `theme=light` or `theme=dark`.
- */
-function platformLoginUrl(authorizeUrl: URL): string {
-  authorizeUrl.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
-  return authorizeUrl.href
 }
 
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
@@ -493,11 +480,9 @@ async function main(): Promise<void> {
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
   let injections: readonly unknown[] = []
   let welcomeBackend: DesktopWelcomeBackend | undefined
-  let stopAccount: (() => void) | undefined
-  let openedAttempt: string | undefined
-  let returnedAttempt: string | undefined
-  let pendingWelcomeNotice: WelcomeNotice | undefined
-  let previousAccountStatus: string | undefined
+  let deviceState: DesktopDeviceState | undefined
+  let deviceWindow: BrowserWindow | undefined
+  let closedWindowCancellation: Promise<unknown> | undefined
   const assertProductSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     assertDesktopSender(event, ['app'])
     if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
@@ -532,6 +517,7 @@ async function main(): Promise<void> {
     () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' ? 'win32' : 'darwin',
     owner => isMandatory() || updateOverlays.input(owner).blocked)
   const backend = new DesktopBackendController((onFailure) => {
+    let deviceStateCurrent = false
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
       environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
@@ -544,6 +530,21 @@ async function main(): Promise<void> {
         onFailure(error)
       },
       onPlatformSession: (next) => { platformView.setSession(next) },
+      onDeviceLogin: (state) => {
+        if (quitting || !deviceStateCurrent || state.phase === 'idle') return
+        const window = deviceWindow
+        if (window === undefined || window !== welcomeWindow || window.isDestroyed()) return
+        deviceState = state
+        const challenge = state.challenge
+        const view: WelcomeState = { phase: state.phase,
+          ...(challenge === undefined ? {} : { userCode: challenge.userCode, verificationUri: challenge.verificationUri }),
+          ...('mayHaveIssued' in state && state.mayHaveIssued ? { mayHaveIssued: true } : {}),
+        }
+        window.webContents.send(WELCOME_IPC.state, view)
+        if (state.phase === 'approved') {
+          void enterWorkspace({ activate: false }).catch((error: unknown) => { reportFatal(error, 'main') })
+        } else if (state.phase !== 'waiting') focusPrimaryWindow()
+      },
       onPluginOperation(record) {
         operationJournal ??= new OperationJournal(join(app.getPath('userData'), 'plugin-operations'), {
           segmentBytes: 256 * 1024, recordBytes: 4096, queuedBytes: 64 * 1024,
@@ -562,54 +563,12 @@ async function main(): Promise<void> {
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
         injections = ready.injections
         welcomeBackend = connectDesktopWelcome(ready.url, cookie)
-        stopAccount?.()
-        const accountBackend = welcomeBackend.account
-        stopAccount = accountBackend.watch((state) => {
-          if (quitting) return
-          if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-          const attempt = state.attempt
-          if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
-            openedAttempt = attempt.id
-            const destination = URL.parse(attempt.authorizeUrl)
-            if (destination !== null) void openExternalUrl(platformLoginUrl(destination))
-          }
-          if ((attempt?.phase === 'failed' || attempt?.phase === 'expired') && returnedAttempt !== attempt.id) {
-            returnedAttempt = attempt.id
-            focusPrimaryWindow()
-          }
-          if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
-          if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
-            void readWelcomeState().then(async (value) => {
-              if (needsWelcome(value) && !quitting) {
-                if (enteredWorkspace) {
-                  enteredWorkspace = false
-                  refreshApplicationMenu()
-                }
-                await showWelcome()
-                if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-              }
-              return undefined
-            }).catch(() => undefined)
-          }
-          previousAccountStatus = state.status
-        }, () => {
-          // The stream reconnects; a transport failure does not change account state.
-        }, () => {
-          void readWelcomeState().then(async (value) => {
-            if (!needsWelcome(value) || quitting) return
-            pendingWelcomeNotice = 'session-expired'
-            if (enteredWorkspace) {
-              enteredWorkspace = false
-              refreshApplicationMenu()
-            }
-            await showWelcome()
-            const state = await accountBackend.state()
-            if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-          }).catch(() => undefined)
-        })
+        deviceState = undefined
+        deviceStateCurrent = true
       },
       stop: async () => {
-        stopAccount?.()
+        deviceStateCurrent = false
+        deviceState = undefined
         try { await host.stop(requireCleanStop) }
         catch (error) {
           if (!requireCleanStop || !(error instanceof DesktopHostUncleanExitError)) throw error
@@ -622,6 +581,7 @@ async function main(): Promise<void> {
       },
       updateTasks: (action: 'inspect' | 'lock' | 'unlock') => host.updateTasks(action),
       inspectQuit: () => host.inspectQuit(),
+      deviceLogin: (action: Parameters<DesktopHostProcess['deviceLogin']>[0]) => host.deviceLogin(action),
       resolveDragResource: (address: string, signal?: AbortSignal) => host.resolveDragResource(address, signal),
     }
   }, (state) => {
@@ -685,7 +645,9 @@ async function main(): Promise<void> {
 
   const readWelcomeState = async () => {
     if (backend.host === undefined || welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-    return welcomeBackend.read()
+    const [preferences, account] = await Promise.all([welcomeBackend.read(), backend.host.deviceLogin('status')])
+    if (account?.phase !== 'idle') throw new Error('desktop welcome: invalid account status')
+    return { ...preferences, hasApiKey: account.configured }
   }
   stopForRecovery = async () => {
     const reports = stopOperationReports()
@@ -1471,44 +1433,35 @@ async function main(): Promise<void> {
     }
     openingWelcome ??= (async () => {
       welcomeWindow = await openWelcomeWindow(locale, {
-        analyticsEnabled: () => Promise.resolve(false),
-        takeNotice: () => {
-          const notice = pendingWelcomeNotice
-          pendingWelcomeNotice = undefined
-          return Promise.resolve(notice)
-        },
         startSignIn: async () => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.start(desktopClientMetadata(locale.id))
-        },
-        cancelSignIn: async (id) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.cancel(id)
-        },
-        copySignInLink: async (id) => {
-          const state = await welcomeBackend?.account.state()
-          if (state?.attempt?.id !== id || state.attempt.phase !== 'waiting-browser' || state.attempt.authorizeUrl === undefined) {
-            throw new Error('desktop welcome: login link is unavailable')
+          const window = welcomeWindow
+          await closedWindowCancellation
+          const host = backend.host
+          if (host === undefined || window === undefined || window !== welcomeWindow || window.isDestroyed()) {
+            throw new Error('desktop welcome: backend unavailable')
           }
-          const destination = URL.parse(state.attempt.authorizeUrl)
-          if (destination === null) throw new Error('desktop welcome: login link is unavailable')
-          await clipboard.writeText(platformLoginUrl(destination))
+          deviceWindow = window
+          await host.deviceLogin('start')
         },
-        saveApiKey: async (apiKey) => {
-          if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
-          const saved = await welcomeBackend.save(apiKey)
-          if (!saved.ok) return saved
-          await enterWorkspace()
-          return { ok: true }
+        cancelSignIn: async () => {
+          const host = backend.host
+          if (host === undefined) throw new Error('desktop welcome: backend unavailable')
+          await host.deviceLogin('cancel')
         },
-        skip: enterWorkspace,
+        openBrowser: async () => {
+          const state = deviceState
+          if (state?.phase !== 'waiting' || state.challenge === undefined) return false
+          return openExternalUrl(state.challenge.browserUrl, state.origin)
+        },
       })
       const window = welcomeWindow
       window.once('closed', () => {
-        void welcomeBackend?.account.state().then((state) => {
-          if (state.attempt !== null && !enteredWorkspace) return welcomeBackend?.account.cancel(state.attempt.id)
-          return undefined
-        }).catch(() => undefined)
+        if (deviceWindow !== window) return
+        deviceWindow = undefined
+        deviceState = undefined
+        if (!enteredWorkspace) closedWindowCancellation = backend.host?.deviceLogin('cancel').catch(() => {
+          // Host shutdown cancels its own attempt.
+        })
       })
       window.once('closed', () => {
         if (welcomeWindow === window) welcomeWindow = undefined
@@ -1532,7 +1485,7 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+    if (!enteredWorkspace && !state.hasApiKey) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       await showWelcome()
@@ -1572,7 +1525,6 @@ async function main(): Promise<void> {
     quitConfirmation.dispose()
     backgroundNotice?.dispose()
     tray?.dispose()
-    stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
     updateSchedule.dispose()

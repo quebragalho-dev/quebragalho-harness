@@ -25,6 +25,8 @@ export interface ProfileContext {
   readonly startedBundles: readonly string[]
   /** Absolute command-line overlay files in argv order, read on every composition and applied above profile and home patches. */
   readonly overlayPaths: readonly string[]
+  /** Application-owned patch files read on boot and reload, below user patches. */
+  readonly defaultPatchFiles?: readonly string[]
   /** Launch-time DSH_TELEMETRY_DISABLED value; any non-empty value opts out. */
   readonly telemetryDisabledEnv: string | undefined
 }
@@ -75,6 +77,7 @@ export function readBundlePatches(binName: string, context: ProfileContext, init
 export function readProfilePatches(binName: string, context: ProfileContext, initialProfile?: Profile): PatchOptions[] {
   const patches = structuredClone([
     ...readBundlePatches(binName, context, initialProfile),
+    ...context.defaultPatchFiles?.flatMap(path => loadOverlayPatches(binName, path)) ?? [],
     ...(initialProfile?.patches ?? loadOptionalPatches(binName, context.patchPath) ?? []),
     ...(loadOptionalPatches(binName, join(context.home, PROFILE_PATCH_FILENAME)) ?? []),
     ...context.overlayPaths.flatMap(path => loadOverlayPatches(binName, path)),

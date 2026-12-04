@@ -82,7 +82,7 @@ Client 查询在 `clientInspectTimeoutMs` 内接受首个有效页面响应。�
 
 沙箱隔离全局变量，但不是安全边界：Node 全局变量不存在，或重定向到 Cordis 服务（`ctx.fs`、`ctx.web`、`ctx.bash` 与定时器 helper），host 半收到的是不含框架内部机制的 façade，但它声明的服务仍会触达存活运行时。沙箱提供的 `ctx.tools` façade 注册工具，并通过 `schemas()` 与 `get()` 读取 schema 视图；这两个方法跟随该包作用域下的 `ctx.tools.getAll()` 与 `get()`：在原生根注册表下列出每个工具，在 PTC 根注册表下只列出程序条目，没有根注册表时抛出 `ToolRegistryUnavailableError`。对待动态包要像对待 bash 访问一样，参见[自引用工具集 参考](README.zh.md)。
 
-Desktop 启用 QG 凭据库时，Host façade 的 `ctx.on` 和 `ctx.once` 只允许订阅 `tools/change`。动态工具注册表使用这个不带参数的通知；监听器不会收到 Host 的 `this`。`ctx.effect` 仍然注册清理函数，但其主体同样不会收到 Host 的 `this`。Desktop 也禁止直接访问 `credentials` 和 `credentialVault`。这些限制不适用于未启用凭据库的非 Desktop 组合，也不会让 `node:vm` 成为安全边界。
+Desktop 启用 QG 凭据库时，Host façade 的 `ctx.on` 和 `ctx.once` 只允许订阅 `tools/change`。动态工具注册表使用这个不带参数的通知；监听器不会收到 Host 的 `this`。`ctx.effect` 仍然注册清理函数，但其主体同样不会收到 Host 的 `this`。Desktop 也禁止直接访问 `credentials`、`credentialVault` 和 `desktopDeviceLogin`。`authorization` 拒绝对凭据库的密钥调用 `begin`、`cancel`、`describe` 和 `registerFlow`，并从 `list` 结果中排除该密钥。其他授权流程仍然可用。这些限制不适用于未启用凭据库的非 Desktop 组合，也不会让 `node:vm` 成为安全边界。
 
 -----
 

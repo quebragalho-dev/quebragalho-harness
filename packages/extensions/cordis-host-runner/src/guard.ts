@@ -15,6 +15,9 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import type { Effect, Plugin } from '@deepseek-ai/cordis'
+import type { AuthorizationService } from '@deepseek-ai/dsh-authorization'
+import type { CredentialKey } from '@deepseek-ai/dsh-credentials'
+import type { CredentialVault } from '@deepseek-ai/dsh-credentials-local'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { assertSupportedJsonSchema, defineTool, projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { toolErrorMessage } from '@deepseek-ai/dsh-tools/pipeline'
@@ -776,6 +779,32 @@ function guardedService(service: object, name: string, reportFailure: (error: Er
 }
 /* jscpd:ignore-end */
 
+/** Expose public authorization operations without disclosing or affecting the vault's flow. */
+function desktopAuthorization(
+  service: AuthorizationService, vaultKey: CredentialKey, reportFailure: (error: Error) => void,
+): Pick<AuthorizationService, 'begin' | 'cancel' | 'describe' | 'list' | 'registerFlow'> {
+  const check = (key: CredentialKey): void => {
+    if (key === vaultKey) rejectGuard(reportFailure, 'Desktop vault authorization is available only to trusted Host code.')
+  }
+  return {
+    async begin(request) {
+      const { key } = request
+      check(key)
+      const { method, interaction, signal } = request
+      return service.begin({ key, interaction,
+        ...(method === undefined ? {} : { method }), ...(signal === undefined ? {} : { signal }) })
+    },
+    cancel(key) { check(key); service.cancel(key) },
+    describe(key) { check(key); return service.describe(key) },
+    list: () => service.list().filter(entry => entry.key !== vaultKey),
+    registerFlow(flow) {
+      const { key } = flow
+      check(key)
+      return service.registerFlow({ key, label: flow.label, methods: flow.methods, run: session => flow.run(session) })
+    },
+  }
+}
+
 /**
  * The service names a plugin declared in `inject`, as a lookup set. Whatever
  * declaration style the plugin used — an `inject: ['bash', 'tools']` array or
@@ -797,7 +826,8 @@ function declaredInjects(ctx: Context): Set<string> {
 function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Context {
   const tools = sandboxTools(ctx)
   const declared = declaredInjects(ctx)
-  const protectsDesktopCredentials = ctx.get('credentialVault') !== undefined
+  const vault = (ctx as Context & { credentialVault: CredentialVault }).get('credentialVault')
+  const protectsDesktopCredentials = vault !== undefined
   // A framework member or an undeclared service — distinguish the two so the
   // error teaches the right fix (declare it in inject vs it is withheld).
   const denyRead = (prop: string): never => {
@@ -817,11 +847,16 @@ function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Co
   // is the façade's own API on either path.
   const readService = (name: string, requireDeclaration: boolean): unknown => {
     // Defense in depth against direct access; node:vm is not a security boundary.
-    if (protectsDesktopCredentials && (typeof name !== 'string' || name === 'credentialVault' || name === 'credentials')) {
+    if (protectsDesktopCredentials && (typeof name !== 'string'
+      || name === 'credentialVault' || name === 'credentials' || name === 'desktopDeviceLogin')) {
       return rejectGuard(reportFailure, 'Desktop credentials are available only to trusted Host code.')
     }
     if (name === 'tools') return tools
     if (requireDeclaration && !declared.has(name)) return denyRead(name)
+    if (vault !== undefined && name === 'authorization') {
+      const service = ctx.get('authorization')
+      return service === undefined ? undefined : desktopAuthorization(service, vault.key, reportFailure)
+    }
     const service = denyContext(ctx.get(name), name, reportFailure)
     if (service === null || (typeof service !== 'object' && typeof service !== 'function')) return service
     return guardedService(service, name, reportFailure)

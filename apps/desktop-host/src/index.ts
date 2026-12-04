@@ -3,6 +3,7 @@
 import { delimiter, isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import type { PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
@@ -20,6 +21,7 @@ import { installOperationDiagnostics } from './operation-diagnostics.ts'
 import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
 import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
 import { qgCredentialVault } from './qg-vault.ts'
+import type { DeviceLoginContext } from './qg-device-login.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 
 async function main(): Promise<void> {
@@ -62,6 +64,7 @@ async function main(): Promise<void> {
     resolvedProfile: {
       profile,
       installAnchor,
+      defaultPatchFiles: [fileURLToPath(new URL('../desktop.patch.yml', import.meta.url))],
       prepareHost: (ctx) => { LocalCredentialProvider.provideVault(ctx, qgCredentialVault) },
     },
     patchFiles: [],
@@ -100,6 +103,32 @@ async function main(): Promise<void> {
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
     if (message.type === 'shutdown') { void stop(); return }
+    if (message.type === 'device-login') {
+      if (!('requestId' in message) || !Number.isSafeInteger(message.requestId) || !('action' in message)) return
+      const { action, requestId } = message
+      void (async () => {
+        try {
+          const { ctx } = await application
+          const login = (ctx as DeviceLoginContext).get('desktopDeviceLogin')
+          if (login === undefined || stopping !== undefined || authentication.signal.aborted) throw new Error('Unavailable')
+          switch (action) {
+            case 'status': await send({ type: 'device-login', requestId, state: await login.status() }); return
+            case 'start':
+              if (!login.start((state) => { void send({ type: 'device-login-state', state }).catch(() => { authentication.dispose() }) })) {
+                await send({ type: 'device-login', requestId, error: 'Desktop device login already running' })
+                return
+              }
+              break
+            case 'cancel': await login.cancel(); break
+            default: throw new Error('Unknown device login operation')
+          }
+          await send({ type: 'device-login', requestId })
+        } catch (_deviceLoginFailure) {
+          await send({ type: 'device-login', requestId, error: 'Desktop device login is unavailable' })
+        }
+      })().catch(() => { authentication.dispose() })
+      return
+    }
     if (message.type === 'file-drag-cancel') {
       if ('requestId' in message && typeof message.requestId === 'number') dragReads.get(message.requestId)?.abort()
       return

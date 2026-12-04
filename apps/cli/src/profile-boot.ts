@@ -242,6 +242,8 @@ export interface ResolvedProfileRuntime {
   installAnchor: string
   /** Provides application-owned Host services before the profile's plugins mount. */
   prepareHost?: (ctx: Context) => void
+  /** Shipped application patches applied after bundles but before all user patches. */
+  defaultPatchFiles?: readonly string[]
 }
 
 /** Options for {@link runProfile}. */
@@ -333,6 +335,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
       cwd: process.cwd(), home: resolveDshHome(),
       overlayPaths: composed.overlayPaths, telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED,
+      ...(options.resolvedProfile?.defaultPatchFiles === undefined ? {} : { defaultPatchFiles: options.resolvedProfile.defaultPatchFiles }),
     }
     const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
       app.current = hostCtx

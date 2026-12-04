@@ -1,0 +1,9 @@
+- insert:
+    - id: desktop-qg-device-login
+      name: ./lib/qg-device-login.js
+      config:
+        clientId: quebragalho-cli
+        trustedOrigin: https://app.quebragalho.dev
+        deviceCodeUrl: https://app.quebragalho.dev/api/cli/v1/auth/device/code
+        deviceTokenUrl: https://app.quebragalho.dev/api/cli/v1/auth/device/token
+        requestTimeoutMs: 15000
