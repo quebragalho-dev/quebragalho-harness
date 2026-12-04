@@ -72,10 +72,11 @@ describe.skipIf(!existsSync(builtHost))('built Desktop Host Office resources', (
         primaryRuntime, onFailure: (error) => { failures.push(error) },
       })
       const { url, authenticationCookie: cookie } = await host.start()
-      const response = await fetch(url, { headers: { cookie }, redirect: 'manual' })
+      const headers = { cookie, 'x-dsh-desktop-binding': host.bindingProof(17) }
+      const response = await fetch(url, { headers, redirect: 'manual' })
       await response.body?.cancel()
       expect(response.status).toBe(200)
-      const probe = await fetch(new URL(`/${SKILL_PROBE}`, url), { headers: { cookie } })
+      const probe = await fetch(new URL(`/${SKILL_PROBE}`, url), { headers })
       const body = await probe.text()
       expect(probe.status, body).toBe(200)
       const skills = JSON.parse(body) as {
