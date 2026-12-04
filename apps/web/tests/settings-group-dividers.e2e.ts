@@ -20,15 +20,14 @@ async function setTheme(page: Page, colorScheme: 'dark' | 'light') {
 }
 
 async function assertBuiltInCardEdges(settings: Locator, hairline: string) {
-  for (const group of ['data', 'updates']) {
-    const outlet = settings.locator(`[data-slot="settings.general.group.${group}.item"]`)
-    const roots = outlet.locator(':scope > [data-slot-item] > *')
-    await roots.waitFor()
-    expect(await roots.count()).toBe(1)
-    expect((await borders(roots)).bottom).toBe('0px')
-    expect(await outlet.evaluate(element => getComputedStyle(element.parentElement!.parentElement!.parentElement!).borderBottomWidth))
-      .toBe(hairline)
-  }
+  expect(await settings.locator('[data-slot="settings.general.group.data.item"] > [data-slot-item] > *').count()).toBe(0)
+  const outlet = settings.locator('[data-slot="settings.general.group.updates.item"]')
+  const roots = outlet.locator(':scope > [data-slot-item] > *')
+  await roots.waitFor()
+  expect(await roots.count()).toBe(1)
+  expect((await borders(roots)).bottom).toBe('0px')
+  expect(await outlet.evaluate(element => getComputedStyle(element.parentElement!.parentElement!.parentElement!).borderBottomWidth))
+    .toBe(hairline)
 }
 
 async function borders(row: Locator) {
