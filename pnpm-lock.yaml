@@ -4519,6 +4519,10 @@ importers:
         version: 19.3.1(react@19.3.1)
 
   packages/client/ui-brand-official:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~

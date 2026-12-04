@@ -67,7 +67,8 @@ export function DesktopUpdateIndicator({ wide, hidden, t, view, onOpen }: {
   onOpen: () => void
 }) {
   const { presentation: state, failed, opening } = view
-  if (!wide || hidden || (!failed && (state === undefined || (state.phase === 'idle' && state.configurationError === undefined)))) return null
+  if (!wide || hidden || (state?.phase === 'ready' && state.configurationError === undefined)
+    || (!failed && (state === undefined || (state.phase === 'idle' && state.configurationError === undefined)))) return null
   const retryLabel = t('desktop.update.retry')
   const copy = state === undefined ? { label: retryLabel, detail: retryLabel } : updateCopy(state, t)
   const label = failed ? retryLabel : copy.label
@@ -84,6 +85,25 @@ export function DesktopUpdateIndicator({ wide, hidden, t, view, onOpen }: {
       <span className={!error && state?.phase === 'downloading' ? css.progress : undefined}>{label}</span>
     </button>
   </Tooltip>
+}
+
+type ReadyCardProps = Pick<PropsRuntime<'sidebar.footer.action'>, 'wide'> & PropsLocale<'settings'>
+  & Pick<InjectFace<SettingsRootInjected>, 'useDesktopUpdate' | 'openDesktopUpdate'>
+
+/** @param props - Desktop status and shell action. @returns A ready-only sidebar notice. */
+export function DesktopReadyCard({ wide, useDesktopUpdate, openDesktopUpdate, t }: ReadyCardProps) {
+  const { presentation, opening, failed } = useDesktopUpdate(value => value)
+  if (!wide || presentation?.phase !== 'ready') return null
+  const heading = t('desktop.update.readyNotice')
+  return <div className={css.readyCard} role="status">
+    <span>{heading}</span>
+    {presentation.version !== undefined && <span className={css.readyVersion}>
+      {t('desktop.update.versionOnly', { version: presentation.version })}
+    </span>}
+    <button type="button" className={css.readyButton} disabled={opening} onClick={openDesktopUpdate}>
+      {t(failed ? 'desktop.update.retry' : 'desktop.update.ready')}
+    </button>
+  </div>
 }
 
 type BadgeProps = PropsRuntime<'sidebar.toggle.badge'> & PropsLocale<'settings'>

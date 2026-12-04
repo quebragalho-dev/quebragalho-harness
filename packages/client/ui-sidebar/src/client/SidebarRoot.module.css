@@ -25,15 +25,16 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-/* macOS desktop: the AppFrame column owns the translucent sidebar tint; an
-   opaque fill here would sit on top of it and block the window vibrancy. */
-:global([data-platform='darwin']) .root {
-  background: transparent;
+.qgMark {
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: url('./assets/qg.png') center / contain no-repeat;
 }
 
 /* Rail geometry (figma rail spec): 36x36 control boxes centered in the 56px
    rail (10px side padding), 12px vertical rhythm, 18px from the rail top to
-   the whale's box (24px to the 24-wide whale glyph itself). */
+   the brand mark's box. */
 .root.collapsed {
   padding: 18px 10px 6px;
 }
@@ -247,8 +248,7 @@
    single darwin rule carries the drag over its own box — below the top strip
    (40–100px: the strip's 52px foot with the row's -12px tuck). The brand rides
    that box (SidebarRoot renders the wordmark as a plain span there, so the
-   drag-row controls rule never subtracts it; only the local-build
-   fallbacks opt out through .copyVersion); the dedicated New
+   drag-row controls rule never subtracts it); the dedicated New
    Session button below keeps the pointer and keyboard paths. Safe as a drag
    source: it precedes the sidebar's overlay slots in document order, so their
    no-drag still wins. */
@@ -333,31 +333,6 @@
   white-space: nowrap;
 }
 
-.localBuildBrand {
-  flex: none;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 1px;
-  height: 24px;
-  white-space: nowrap;
-}
-
-/* Local-build fallbacks copy the version, also on macOS, where the
-   surrounding brand is a window-drag surface. */
-.copyVersion {
-  display: inline-flex;
-  cursor: pointer;
-  -webkit-app-region: no-drag;
-}
-
-.localBuildTitle {
-  font-size: 12px;
-  line-height: 13px;
-  letter-spacing: 0;
-}
-
 .iconButton {
   position: relative;
   flex: none;
@@ -394,7 +369,7 @@
   border-radius: var(--dsw-radius-md);
 }
 
-/* Rail logo swap: collapsed, the toggle rests as the whale mark (brand ink,
+/* Rail logo swap: collapsed, the toggle rests as the brand mark (
    no hover circle) and hovering reveals the panel icon — the expand
    affordance (figma sidebar-hover flow). Expanded it is a plain panel icon. */
 .collapsed .toggle .panelIcon {
@@ -421,22 +396,6 @@
    secondary icon-button ink. */
 .collapsed .iconButton {
   color: var(--dsw-alias-label-primary);
-}
-
-.buildVersion {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 10px;
-  padding: 0 3px;
-  border-radius: 2px;
-  color: var(--dsw-alias-label-primary-inverted);
-  background: var(--dsw-alias-label-primary);
-  font-family: var(--ds-font-family-code);
-  font-size: 6px;
-  font-weight: 500;
-  line-height: 10px;
-  white-space: nowrap;
 }
 
 /* New session fills the row; the session-action HOC layer renders it, then the occupant's controls. */
@@ -484,7 +443,7 @@
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
 }
 
-/* macOS: the themed elevated fill reads as a foreign slab on the vibrancy
+/* macOS: the themed elevated fill reads as a foreign slab on the sidebar
    sidebar; a white wash sits in the glass like native macOS sidebar
    controls; the glass tokens lower its alpha in dark mode. Window fullscreen
    paints the opaque Web sidebar fill, so the Web control fills return. */

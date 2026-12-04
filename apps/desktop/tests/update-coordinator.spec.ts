@@ -150,6 +150,16 @@ describe('desktop update coordinator', () => {
     })
   })
 
+  it('keeps a prepared release when installation confirmation is declined', async () => {
+    const f = fixture()
+    f.beforeRestart.mockResolvedValueOnce(false)
+    await f.coordinator.check()
+    await f.coordinator.download('1.1.0-rc.2')
+    expect(await f.coordinator.install('1.1.0-rc.2')).toEqual({ phase: 'ready', version: '1.1.0-rc.2' })
+    expect(f.beforeRestart).toHaveBeenCalledOnce()
+    expect(f.quitAndInstall).not.toHaveBeenCalled()
+  })
+
   it('joins checks and downloads without retargeting a prepared release', async () => {
     const f = fixture()
     const checked = Promise.withResolvers<{ isUpdateAvailable: boolean; updateInfo: { version: string } }>()

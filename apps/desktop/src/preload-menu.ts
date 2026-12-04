@@ -51,7 +51,7 @@ export function installWindowsMenu(): { update(): void; dispose(): void } {
     }
   }
   document.addEventListener('focusout', rememberEditor, true)
-  const createButton = (name: 'application' | 'edit', index: 0 | 1): HTMLButtonElement => {
+  const createButton = (name: 'application' | 'edit' | 'help', index: 0 | 1 | 2): HTMLButtonElement => {
     const button = document.createElement('button')
     button.type = 'button'
     button.setAttribute('role', 'menuitem')
@@ -73,7 +73,9 @@ export function installWindowsMenu(): { update(): void; dispose(): void } {
     button.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault()
-        const next = buttons[index === 0 ? 1 : 0]
+        const next = event.key === 'ArrowRight'
+          ? buttons[index === 0 ? 1 : index === 1 ? 2 : 0]
+          : buttons[index === 0 ? 2 : index === 1 ? 0 : 1]
         button.tabIndex = -1
         next.tabIndex = 0
         next.focus()
@@ -85,7 +87,7 @@ export function installWindowsMenu(): { update(): void; dispose(): void } {
     bar.append(button)
     return button
   }
-  const buttons = [createButton('application', 0), createButton('edit', 1)] as const
+  const buttons = [createButton('application', 0), createButton('edit', 1), createButton('help', 2)] as const
   shadow.append(style, bar)
   const mount = (): void => {
     // AppFrame owns this seat; boot readiness alone precedes the rendered application.
@@ -101,6 +103,7 @@ export function installWindowsMenu(): { update(): void; dispose(): void } {
     bar.setAttribute('aria-label', messages.menuBar)
     buttons[0].textContent = messages.application
     buttons[1].textContent = messages.edit
+    buttons[2].textContent = messages.helpMenu
   }
   update()
   return {
