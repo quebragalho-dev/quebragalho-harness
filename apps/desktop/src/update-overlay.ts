@@ -39,7 +39,7 @@ export class DesktopUpdateOverlays {
    */
   create(parent: UpdateOwner, preload: string): DesktopUpdateOverlay {
     const view = new WebContentsView({ webPreferences: {
-      preload, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
+      preload, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, devTools: false,
     } })
     const ownerContents = parent.webContents
     const contents = view.webContents

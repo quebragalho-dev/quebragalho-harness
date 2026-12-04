@@ -9,6 +9,18 @@ import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/typ
 import { DESKTOP_IPC } from './ipc.ts'
 import { resolveDurationMs } from './duration-env.ts'
 
+function isLoopback(url: URL): boolean {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+}
+
+function isWebFileSource(url: URL): boolean {
+  return !url.username && !url.password && (url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url)))
+}
+
+function isFileSource(url: URL): boolean {
+  return isWebFileSource(url) || url.protocol === 'blob:' || url.protocol === 'data:'
+}
+
 /** @param value - untrusted IPC input. @returns captured URL and destination policy. */
 function saveRequest(value: unknown): { url: URL; name?: string; mediaType?: string; mode: 'download' | 'saveAs' } {
   if (typeof value !== 'object' || value === null
@@ -17,7 +29,7 @@ function saveRequest(value: unknown): { url: URL; name?: string; mediaType?: str
     || ('mediaType' in value && typeof value.mediaType !== 'string')
     || !('mode' in value) || (value.mode !== 'download' && value.mode !== 'saveAs')) throw new Error('Invalid file save request')
   const url = new URL(value.url)
-  if (!['https:', 'http:', 'blob:', 'data:'].includes(url.protocol) || url.username || url.password) throw new Error('Unsupported file source')
+  if (!isFileSource(url)) throw new Error('Unsupported file source')
   return { url, mode: value.mode,
     ...'name' in value ? { name: value.name as string } : {},
     ...'mediaType' in value ? { mediaType: value.mediaType as string } : {},
@@ -44,7 +56,8 @@ export function installFileActions(
     item?: Electron.DownloadItem
   }>()
   session.defaultSession.on('will-download', (_event, item, contents) => {
-    const url = item.getURLChain()[0]
+    const chain = item.getURLChain()
+    const url = chain[0]
     if (url === undefined || !new URL(url).hash.startsWith('#dsh-download=')) return
     const entry = pending.get(url)
     if (entry === undefined || entry.owner.webContents !== contents) { item.cancel(); return }
@@ -53,6 +66,7 @@ export function installFileActions(
     let reserved: string | undefined
     try {
       assertOwner(entry.event)
+      if (chain.some(source => !isFileSource(new URL(source)))) throw new Error('Unsupported file source')
       const name = resolveDragFileName({
         name: entry.request.name ?? item.getFilename(),
         mediaType: item.getMimeType() || entry.request.mediaType || '',
@@ -140,9 +154,8 @@ export function installFileActions(
       const url = new URL(value)
       const host = hostUrl()
       const application = host === undefined ? undefined : new URL(host)
-      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password
-        || application !== undefined && url.port === application.port
-        && (url.hostname === application.hostname || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
+      if (!isWebFileSource(url) || application !== undefined && url.port === application.port
+        && (url.hostname === application.hostname || isLoopback(url))) {
         throw new Error('Invalid image URL')
       }
       return url

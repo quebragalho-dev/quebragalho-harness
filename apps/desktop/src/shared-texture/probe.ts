@@ -81,7 +81,7 @@ function exportTexture(timeoutMs: number, signal: AbortSignal): Promise<SharedTe
     signal.addEventListener('abort', abort, { once: true })
     try {
       window = new BrowserWindow({ show: false, width: 16, height: 16, webPreferences: {
-        sandbox: true, contextIsolation: true, nodeIntegration: false, offscreen: { useSharedTexture: true },
+        sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false, offscreen: { useSharedTexture: true },
       } })
       window.on('closed', () => { finish(null) })
       window.webContents.on('render-process-gone', () => { finish(null) })

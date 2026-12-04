@@ -1,5 +1,6 @@
 /** Builtin HTML metadata and keyed body registration; assembly belongs to the package entry. */
 import type { Context } from '@deepseek-ai/cordis'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '../index.ts'
 import type { DocumentPreviewDefinition } from '../document/registry.ts'
 import { hostFileOf } from '../rpc.ts'
@@ -23,8 +24,10 @@ export function htmlBodyDefinition(title: () => string): DocumentPreviewDefiniti
 /**
  * Register the HTML dictionary, metadata and body with reversible effects.
  * @param ctx - owning plugin context.
+ * @param interactiveHtml - whether the deployment allows Coding Tools to enable scripts in previews.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, interactiveHtml: boolean): void {
+  const interactivePreview = interactiveHtml ? ctx.configForms.developerTools.enabled : createSnapshotStore(false)
   const t = ctx.locale.bind('documentHtml')
   ctx.effect(() => ctx.locale.register('documentHtml', { zh, en, ja, es, fr, de, ru, pt }))
   ctx.effect(() => ctx.documentPreviews.register(htmlBodyDefinition(() => t('title'))))
@@ -32,7 +35,7 @@ export function apply(ctx: Context): void {
     {
       name: 'sidebar.right.tab.document', key: HTML_BODY_ID, locale: 'documentHtml',
       inject: (): HtmlBodyInjected => ({
-        hooks: { interactivePreview: ctx.configForms.developerTools.enabled },
+        hooks: { interactivePreview },
         readRelated: (address, relativePath, signal) => {
           const file = hostFileOf(address)
           return ctx.remote.workspaceFiles.readBytes(file.sessionId, relativePath, { baseFile: file.path }, signal)

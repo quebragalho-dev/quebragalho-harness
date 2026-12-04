@@ -43,6 +43,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
+      devTools: !app.isPackaged,
     },
   }
 }
