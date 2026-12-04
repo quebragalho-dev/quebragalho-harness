@@ -35,17 +35,20 @@ import type {} from '@deepseek-ai/dsh-compaction-basic'
 import { codePointLength } from '@deepseek-ai/dsh-compaction-tool-result-pruner'
 import type {} from '@deepseek-ai/dsh-skill'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
+import { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 // Type-only: resolves `ctx.get('sessionProjections')` and `ctx.get('tokenMeter')`.
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-token-meter'
 import type {} from '@deepseek-ai/dsh-plan-mode'
+import type {} from '@deepseek-ai/dsh-web-app'
 
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const { boot } = createRequire(import.meta.url)(join(REPO_ROOT, 'packages/boot/app-boot/lib/index.js')) as typeof import('@deepseek-ai/dsh-app-boot')
 /** The shipped Web surface: the dsh-base and dsh-web-app bundle patches over an empty profile. */
 const BASE_PATCH = join(REPO_ROOT, 'packages/bundle/base/cordis.patch.yml')
 const WEB_BUNDLE = join(REPO_ROOT, 'packages/bundle/web-app')
+const DESKTOP_PATCH = join(REPO_ROOT, 'apps/desktop-host/desktop.patch.yml')
 const WEB_PATCHES = bundlePatchPaths(WEB_BUNDLE, (JSON.parse(readFileSync(join(WEB_BUNDLE, 'package.json'), 'utf8')) as { dsh: { bundle: { patch: string[] } } }).dsh.bundle)
 const webPatches = (label: string): PatchOptions[] => WEB_PATCHES.flatMap(file => loadOverlayPatches(label, file))
 const CODEX_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-codex')
@@ -142,6 +145,10 @@ async function bootWeb(
     { id: 'web-runtime', disabled: true },
     { id: 'desktop-product-telemetry', disabled: true },
     { id: 'product-analytics', disabled: true },
+    ...(surface === 'desktop' ? [
+      { id: 'desktop-qg-device-login', disabled: true },
+      { id: 'desktop-qg-account', disabled: true },
+    ] : []),
     // A deployment-level skill on the host registry's GLOBAL layer — the same
     // registration shape a repository plugin's skill root uses. The layered
     // skills test below proves it reaches preset-composed agents.
@@ -218,7 +225,9 @@ async function bootWeb(
   const resolution = await createRuntimeResolution({ installAnchor: INSTALL_ANCHOR, home, profile })
   const rootConfig = join(profileDir, 'cordis.yml')
   await writeFile(rootConfig, '[]\n')
-  return await boot('dsh-test', rootConfig, [...bundlePatches, ...overrides], async (bootCtx) => {
+  const desktopPatches = surface === 'desktop' ? loadOverlayPatches('dsh-desktop-test', DESKTOP_PATCH) : []
+  return await boot('dsh-test', rootConfig, [...bundlePatches, ...desktopPatches, ...overrides], async (bootCtx) => {
+    if (surface === 'desktop') bootCtx.provide('webApp', { getAdvertisedUrl: () => 'http://127.0.0.1:4567' })
     bootCtx.provide('profileContext', { name: surface, dir: profileDir, patchPath: profile.patchPath,
       installAnchor: INSTALL_ANCHOR, home, cwd: home,
       startedBundles: profileBundles ?? ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
@@ -884,6 +893,78 @@ describe('the shipped Web composition', () => {
 
     expect(await Promise.all(WEB_PATCHES.map(file => readFile(file, 'utf8')))).toEqual(before)
   })
+})
+
+describe('Desktop QG Code Creator composition', () => {
+  it('uses the real Desktop Loader path without losing Creator capabilities', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-desktop-qg-creator-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const desktop = await bootWeb(root, [], [], undefined, 'desktop')
+    try {
+      const web = webPatches('Web presets')
+      const patched = composeEntries([web, loadOverlayPatches('Desktop defaults', DESKTOP_PATCH)])
+      for (const id of ['preset-standard', 'preset-ptc', 'preset-cordis']) {
+        const source = composeEntries([web]).find(row => row.id === id)!
+        expect(JSON.stringify(patched.find(row => row.id === id)))
+          .toBe(JSON.stringify(source).replaceAll("'skills')", "'desktop-skills')").replace('DeepSeek Harness itself.', 'QG Code itself.'))
+      }
+
+      const handle = await desktop.agents.create({
+        sessionId: brandString<SessionId>('desktop-qg-creator'), meta: { cwd: root }, agentOptions: { model: 'test-model' },
+        setup: agentCtx => desktop.agentPresets.mount(agentCtx, 'cordis').then(() => undefined),
+      })
+      try {
+        const tools = await toolNames(desktop, handle.agent)
+        expect(tools).toEqual(expect.arrayContaining(['cordis_inspect', 'plugin_manager', 'bash', 'read', 'edit', 'skill']))
+        const names = (await desktop.skills.list({ scope: handle.agent })).map(skill => skill.name)
+        expect(names).toContain('qg-doc')
+        expect(names).not.toContain('dsh-doc')
+
+        const packageRoot = realpathSync(join(REPO_ROOT, 'packages/preset/agent-preset'))
+        const qgDoc = join(packageRoot, 'desktop-skills/qg-doc')
+        const loaded = await executeToolFixture(desktop, {
+          callId: brandString<ToolCallId>('desktop-qg-doc'),
+          name: 'skill',
+          arguments: { name: 'qg-doc' },
+          signal: new AbortController().signal,
+          agent: handle.agent,
+        })
+        expect(loaded.isError).toBe(false)
+        const output = loaded.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+        expect(output).toContain('<skill_content name="qg-doc">')
+        expect(output).toContain(`Base directory for this skill: ${qgDoc}`)
+        const oldBrand = /DeepSeek Harness|\bDSH\b/u
+        expect(output).not.toMatch(oldBrand)
+        for (const reference of readdirSync(join(packageRoot, 'skills/dsh-doc/references'))) {
+          expect(output).toContain(`references/${reference}`)
+          const file = join(qgDoc, 'references', reference)
+          const lines = readFileSync(file, 'utf8').trimEnd().split('\n')
+          for (let offset = 1; offset <= lines.length; offset += 20) {
+            const result = await executeToolFixture(desktop, {
+              callId: brandString<ToolCallId>(`${reference}-${offset}`), name: 'read',
+              arguments: { file_path: file, offset, limit: 20 }, agent: handle.agent, signal: new AbortController().signal,
+            })
+            expect(result.isError, file).toBe(false)
+            const text = result.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
+            for (const line of lines.slice(offset - 1, offset + 19)) expect(text, file).toContain(line)
+            expect(text, file).not.toMatch(oldBrand)
+          }
+        }
+        const assembly = await desktop.systemPrompt.assemble({ scope: handle.agent, agent: handle.agent })
+        const prompt = renderPrompt(assembly)
+        expect(prompt).toContain('You are an AI agent powered by QG Code.')
+        expect(prompt).toContain('You help the user customize QG Code itself.')
+        const context = renderContextSnapshot(assembly)
+        expect(context).toContain('Current QG Code file policy:')
+        expect(context).toContain('Current QG Code desktop app URL:')
+        expect(prompt + context).not.toMatch(oldBrand)
+      } finally {
+        await handle.dispose()
+      }
+    } finally {
+      await desktop.fiber.dispose()
+    }
+  }, 120_000)
 })
 
 describe('preset-selected delegation through the Web Loader', () => {
