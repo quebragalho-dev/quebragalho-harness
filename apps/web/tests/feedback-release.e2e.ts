@@ -226,7 +226,7 @@ describe.each(MODE === 'record' ? ['deepseek-official'] : ['deepseek-official', 
     const like = page.getByRole('button', { name: 'Good response' })
     await like.hover()
     await like.click()
-    const dialog = page.getByRole('dialog', { name: 'Submit feedback' })
+    const dialog = page.getByRole('dialog', { name: 'Record feedback' })
     await dialog.getByRole('button', { name: 'Instruction understanding and following', exact: true }).click()
     await dialog.getByRole('textbox', { name: 'Feedback details' }).fill('Clear and complete.')
     expect(captured()).toHaveLength(releasedCount)

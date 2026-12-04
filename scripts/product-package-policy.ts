@@ -18,6 +18,13 @@ export interface ProductPackagePolicy {
 export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolicy>> = {
   'packages/session-query/tool-session-list': { category: 'optional', reason: 'Explicitly grants model callers read access to runtime Workspace and Session metadata.' },
   'packages/host/authentication-desktop': { category: 'optional', reason: 'Mounted by the private Desktop Host with its parent-process credential, outside default Web profiles.' },
+  'packages/client/ui-settings-session-log': { category: 'optional', reason: 'Session upload settings are not mounted by QG Code; retained for upstream synchronization.' },
+  'packages/host/product-telemetry-otel': { category: 'optional', reason: 'Product telemetry is not mounted by QG Code; retained for upstream synchronization.' },
+  'packages/llm/plugin-package-inventory-deepseek': { category: 'optional', reason: 'Plugin package inventory upload is not mounted by QG Code; retained for upstream synchronization.' },
+  'packages/session/session-log-deepseek': { category: 'optional', reason: 'Session upload is not mounted by QG Code; retained for upstream synchronization.' },
+  'packages/session/session-telemetry': { category: 'optional', reason: 'Session telemetry is not mounted by QG Code; retained for upstream synchronization.' },
+  'packages/session/session-telemetry-otel': { category: 'optional', reason: 'Session telemetry export is not mounted by QG Code; retained for upstream synchronization.' },
+  'packages/telemetry/otel': { category: 'optional', reason: 'The OTel service is not mounted by QG Code; retained for upstream synchronization.' },
   'packages/core/agent-tool-presentation': { category: 'optional', reason: 'Deprecated selector retained for existing executor configurations.' },
   'packages/browser-use/browser-use': { category: 'optional', reason: 'Service definition used by explicitly selected browser providers.' },
   'packages/computer-use/computer-use': { category: 'optional', reason: 'Service definition used by explicitly selected computer providers.' },
