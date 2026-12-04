@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { packIco, TRAY_ICON_PATHS, TRAY_ICON_SIZES, unpackIco, type IcoEntry } from '../scripts/render-tray-icon.ts'
+import sharp from 'sharp'
+import { packIco, renderDesktopIcon, renderTrayIconEntries, TRAY_ICON_PATHS, TRAY_ICON_SIZES, unpackIco, type IcoEntry } from '../scripts/render-desktop-icons.ts'
+
+async function expectMatchingPixels(actual: Buffer, expected: Buffer) {
+  const a = await sharp(actual).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const b = await sharp(expected).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  expect([a.info.width, a.info.height, a.info.channels]).toEqual([b.info.width, b.info.height, b.info.channels])
+  let maxDifference = 0
+  for (let i = 0; i < a.data.length; i += 1) maxDifference = Math.max(maxDifference, Math.abs(a.data[i]! - b.data[i]!))
+  expect(maxDifference).toBeLessThanOrEqual(4)
+}
 
 /** Smallest valid-looking PNG stream: signature plus an IHDR chunk declaring the given edge. */
 function pngStub(width: number, height = width): Buffer {
@@ -35,9 +45,15 @@ describe('tray icon packaging', () => {
     expect(() => unpackIco(forged)).toThrow('declares 20 but holds 16x16')
   })
 
-  it('ships one crisp bitmap per supported display scale in the committed tray icon', () => {
+  it('ships desktop and tray icons matching fresh SVG renders', async () => {
     const entries = unpackIco(readFileSync(TRAY_ICON_PATHS.output))
+    const rendered = await renderTrayIconEntries(readFileSync(TRAY_ICON_PATHS.source))
     expect(entries.map(entry => entry.size)).toEqual([...TRAY_ICON_SIZES])
-    for (const entry of entries) expect(entry.png.length).toBeGreaterThan(100)
+    for (const [index, entry] of entries.entries()) await expectMatchingPixels(entry.png, rendered[index]!.png)
+    for (const name of ['icon', 'icon-macos', 'icon-windows']) {
+      const svg = readFileSync(new URL(`../resources/${name}.svg`, import.meta.url))
+      const png = readFileSync(new URL(`../resources/${name}.png`, import.meta.url))
+      await expectMatchingPixels(png, await renderDesktopIcon(svg))
+    }
   })
 })
