@@ -30,6 +30,8 @@ it.each([
     else symlinkSync(realpathSync(join(hostDirectory, 'node_modules', name)), destination, 'junction')
   }
   writeFileSync(join(root, 'package.json'), '{"type":"module"}')
+  mkdirSync(join(modules, 'dsh-desktop-host'))
+  copyFileSync(join(hostDirectory, 'package.json'), join(modules, 'dsh-desktop-host', 'package.json'))
   writeFileSync(join(modules, 'dsh-app-boot', 'package.json'), '{"type":"module","exports":"./index.js"}')
   writeFileSync(join(modules, 'dsh-app-boot', 'index.js'), `
     import { writeFileSync } from 'node:fs';
@@ -84,7 +86,7 @@ it.each([
       child.on('message', (message) => {
         if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'starting') {
           if (phase === 'credentials') { resolve(undefined); return }
-          child.send({ type: 'desktop-auth', secret: randomBytes(32).toString('base64url') }, (error) => {
+          child.send({ type: 'desktop-auth', secret: randomBytes(32).toString('base64url'), generation: randomBytes(16).toString('base64url') }, (error) => {
             if (error !== null) reject(error)
           })
         }
@@ -103,7 +105,8 @@ it.each([
     }
     if (event === 'disconnect') child.disconnect()
     else await new Promise<void>((resolve, reject) => {
-      child.send(event === 'shutdown' ? { type: 'shutdown' } : { type: 'desktop-auth', secret: 'bad-secret' }, (error) => {
+      child.send(event === 'shutdown' ? { type: 'shutdown' }
+        : { type: 'desktop-auth', secret: 'bad-secret', generation: randomBytes(16).toString('base64url') }, (error) => {
         if (error === null) resolve()
         else reject(error)
       })
