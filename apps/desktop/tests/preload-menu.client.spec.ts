@@ -89,6 +89,10 @@ it('moves between menu entries with arrow keys and opens the focused entry with 
   expect(buttons[1]!.tabIndex).toBe(0)
   buttons[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }))
   expect(invoke).toHaveBeenCalledWith(DESKTOP_IPC.windowsMenu, 'edit', 0, 0)
+  buttons[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }))
+  expect(buttons[2]!.tabIndex).toBe(0)
+  buttons[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }))
+  expect(invoke).toHaveBeenCalledWith(DESKTOP_IPC.windowsMenu, 'help', 0, 0)
 })
 
 it('restores a text input and its selection before opening a keyboard menu', async () => {

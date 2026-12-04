@@ -2,9 +2,9 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { DesktopUpdateBridge, DesktopUpdateView } from '../types.ts'
 
-/** Owns one preload subscription across both sidebar locations. */
+/** Owns one preload subscription for the sidebar update presentations. */
 export class DesktopUpdateSource {
-  /** Framework-observed carrier status shared by both sidebar controls. */
+  /** Framework-observed carrier status shared by sidebar controls. */
   readonly store = createSnapshotStore<DesktopUpdateView>({ failed: false, opening: false })
   private live = true
   private received = false

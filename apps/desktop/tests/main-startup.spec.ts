@@ -887,6 +887,7 @@ describe('desktop main startup', () => {
     const messages = locale === 'en' ? en : zh
     const menu = applicationMenuItems()
     const visible = menu.filter(item => item.visible !== false)
+    expect(visible.map(item => item.label)).not.toContain(messages.cliCommandTitle)
     expect(visible.map(item => item.role === 'quit' ? 'quit' : item.label ?? item.type)).toEqual([
       messages.aboutMenu, 'separator', messages.settingsMenu, 'separator', messages.checkUpdatesMenu,
       'separator', ...packaged ? [] : [messages.reloadPageMenu, messages.restartAppHostMenu, messages.toggleDevToolsMenu, 'separator'],
@@ -948,13 +949,25 @@ describe('desktop main startup', () => {
     const zh = locale === 'zh-CN'
     expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
       type: 'info', title: zh ? '关于 QG Code' : 'About QG Code', message: 'QG Code',
-      detail: `${zh ? '版本 V1.0.0' : 'Version V1.0.0'}\n\nBased on DeepSeek Harness · MIT License · Copyright (c) 2026 DeepSeek`, buttons: [zh ? '确定' : 'OK'], cancelId: 0,
+      detail: zh ? '版本 V1.0.0' : 'Version V1.0.0', buttons: [zh ? '确定' : 'OK'], cancelId: 0,
     }))
     // A dialog that cannot open is logged, not surfaced as an unhandled rejection.
     harness.dialog.showMessageBox.mockRejectedValueOnce(new Error('overlay unavailable'))
     ;(about!.click as () => void)()
     await vi.advanceTimersByTimeAsync(0)
     expect(console.error).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'overlay unavailable' }))
+  })
+
+  it('opens the QG repository from Help and leaves About without credits', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin' })
+    vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['en-US'])
+    await readyForUpdate()
+    expect(harness.app.setAboutPanelOptions).toHaveBeenLastCalledWith(expect.objectContaining({ copyright: '', credits: '' }))
+    const menu = harness.menu.mock.lastCall![0]
+    const help = menu.find(item => item.role === 'help')!
+    const item = (help.submenu as MenuItemConstructorOptions[]).find(entry => entry.label === 'QG Code on GitHub')!
+    ;(item.click as () => void)()
+    await vi.waitFor(() => { expect(harness.openExternal).toHaveBeenCalledWith('https://github.com/quebragalho-dev/quebragalho-harness') })
   })
 
   it('updates the Linux About panel copyright and credits when the language changes', async () => {
@@ -1237,7 +1250,8 @@ describe('desktop main startup', () => {
     const window = harness.windows[0]!
     expect(window.urls).toEqual(['dsh-app://app/'])
     if (platform === 'darwin') {
-      expect(window.options).toMatchObject({ titleBarStyle: 'hiddenInset', vibrancy: 'sidebar', backgroundColor: '#00000000' })
+      expect(window.options).toMatchObject({ titleBarStyle: 'hiddenInset', backgroundColor: '#f9fafb' })
+      expect(window.options).not.toHaveProperty('vibrancy')
     } else if (platform === 'win32') {
       expect(window.options).toMatchObject({ titleBarStyle: 'hidden', titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT } })
       expect(window.options).not.toHaveProperty('vibrancy')
@@ -1276,7 +1290,7 @@ describe('desktop main startup', () => {
       window.show.mockImplementation(() => {
         expect(harness.nativeTheme.themeSource).toBe(source)
         if (platform === 'win32') expect(window.setBackgroundColor).toHaveBeenLastCalledWith(color)
-        else expect(window.options).toMatchObject({ backgroundColor: '#00000000', vibrancy: 'sidebar' })
+        else expect(window.options).not.toHaveProperty('vibrancy')
       })
       host.ready.resolve()
       await Promise.resolve(invoke(DESKTOP_IPC.boot))
@@ -1359,35 +1373,22 @@ describe('desktop main startup', () => {
     expect(window.webContents.send.mock.calls.filter(([channel]) => channel === DESKTOP_IPC.windowFullscreen)).toHaveLength(0)
   })
 
-  it('covers the macOS vibrancy reattach gap with an opaque base while minimized or hidden', async () => {
+  it('keeps macOS opaque while minimizing and restoring', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     await import('../src/main.ts')
     await harness.preparing.promise
     const window = harness.windows[0]!
-    // Minimizing drops the vibrancy material and paints the theme's opaque fill.
-    window.minimized = true
-    window.emit('minimize')
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null)
-    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#f9fafb')
-    // Restoring re-requests the material and returns to the transparent base.
-    window.minimized = false
-    window.emit('restore')
-    expect(window.setVibrancy).toHaveBeenLastCalledWith('sidebar')
-    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#00000000')
-    // Hiding under the dark palette picks the dark opaque fill.
-    harness.nativeTheme.shouldUseDarkColors = true
-    window.visible = false
-    window.emit('hide')
-    expect(window.setVibrancy).toHaveBeenLastCalledWith(null)
+    for (const event of ['minimize', 'restore', 'hide', 'show']) window.emit(event)
+    expect(window.setVibrancy).not.toHaveBeenCalled()
+    expect(window.options).toMatchObject({ backgroundColor: '#f9fafb' })
+    harness.nativeTheme.systemDark = true
+    harness.nativeTheme.emit('updated')
     expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#1b1b1c')
-    window.visible = true
-    window.emit('show')
-    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#00000000')
-    // A destroyed window ends the backdrop updates.
-    const applied = window.setVibrancy.mock.calls.length
+    const calls = window.setBackgroundColor.mock.calls.length
     window.destroyed = true
-    window.emit('minimize')
-    expect(window.setVibrancy.mock.calls).toHaveLength(applied)
+    harness.nativeTheme.systemDark = false
+    harness.nativeTheme.emit('updated')
+    expect(window.setBackgroundColor).toHaveBeenCalledTimes(calls)
   })
 
   it.each(['win32', 'linux'] as const)('registers no backdrop swap on %s', async (platform) => {
@@ -1490,6 +1491,13 @@ describe('desktop main startup', () => {
     }
     harness.popup.mock.lastCall![0].callback!()
     await edit
+    const help = handler(event, 'help', 160, 34)
+    const item = harness.menu.buildFromTemplate.mock.lastCall![0][0]!
+    expect(item.label).toBe(en.githubMenu)
+    ;(item.click as () => void)()
+    await vi.waitFor(() => { expect(harness.openExternal).toHaveBeenCalledWith('https://github.com/quebragalho-dev/quebragalho-harness') })
+    harness.popup.mock.lastCall![0].callback!()
+    await help
   })
 
   it.each(['darwin', 'linux'] as const)('declares the platform application menus, with the product File, Edit, and Window menus on macOS (%s)', async (platform) => {
@@ -1503,8 +1511,8 @@ describe('desktop main startup', () => {
       .find(items => items.some(item => item.role === 'editMenu'))
     if (template === undefined) throw new Error('application menu missing')
     expect(template.map(describeItem)).toEqual(platform === 'darwin'
-      ? ['Desktop test', en.fileMenu, 'editMenu', 'windowMenu']
-      : ['Application', 'editMenu'])
+      ? ['Desktop test', en.fileMenu, 'editMenu', 'windowMenu', 'help']
+      : ['Application', 'editMenu', 'help'])
     const describeEdit = (items: MenuItemConstructorOptions[]): unknown[] => items.map(item => Array.isArray(item.submenu)
       ? [describeItem(item), describeEdit(item.submenu)]
       : [describeItem(item), item.accelerator, item.visible, item.acceleratorWorksWhenHidden].filter(value => value !== undefined))

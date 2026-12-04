@@ -5,6 +5,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { PixelWhale } from './home-whale/PixelWhale.tsx'
 import { OfficialBrandMark, OfficialBrandName } from './Brand.tsx'
+import { QgBrandMark, QgBrandName } from './QgBrand.tsx'
+import type { BrandConfig } from '../types.ts'
 
 /** Required services: the UI slot registry, and `theme`, whose owner publishes the `useTheme` prop the whale reads. */
 export const inject = ['slots', 'theme']
@@ -12,8 +14,17 @@ export const inject = ['slots', 'theme']
 /**
  * Fill official sidebar artwork and frame the blank home with the whale decoration.
  * @param ctx - Client root context.
+ * @param config - Profile branding selection.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: ClientContext, config: Partial<BrandConfig> = {}): void {
+  if (config.brand === 'qg') {
+    ctx.slots.inject('sidebar.brand.mark', () =>
+      ctx.slots.inject('sidebar.brand.name', function* () {
+        yield ctx.slots.register({ name: 'sidebar.brand.mark' }, QgBrandMark)
+        yield ctx.slots.register({ name: 'sidebar.brand.name', locale: 'sidebar' }, QgBrandName)
+      }))
+    return
+  }
   ctx.slots.inject('conversation.hero.frame', () => ctx.slots.register({
     name: 'conversation.hero.frame',
     id: 'pixel-whale',

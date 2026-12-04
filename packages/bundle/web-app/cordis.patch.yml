@@ -389,6 +389,8 @@
     # Official occupants for the sidebar brand slots and the home whale frame layer.
     - id: ui-brand-official
       name: '@deepseek-ai/dsh-client-ui-brand-official'
+      config:
+        brand: !!js "ctx.get('profileContext')?.name === 'desktop' ? 'qg' : 'original'"
 
     - id: ui-attachment
       name: '@deepseek-ai/dsh-client-ui-attachment'

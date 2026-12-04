@@ -55,6 +55,52 @@ describe('LocaleRuntime', () => {
     }
   })
 
+  it('keeps Desktop copy overlays out of Web copy', () => {
+    const { svc } = make()
+    svc.addLanguage({ id: 'pt', label: 'Português', fallback: 'en' })
+    svc.register('common', 'en', { 'brand.localBuild': 'DSH Local Build' })
+    svc.register('common', 'pt', { 'brand.localBuild': 'Versão local do DSH' })
+    svc.register('settings.models', 'en', { keyHelp: 'Sources include $DSH_HOME/.env.' })
+    svc.register('settings.models', 'pt', { keyHelp: 'As fontes incluem $DSH_HOME/.env.' })
+    const common = svc.bind('common')
+    const models = svc.bind('settings.models')
+
+    vi.stubGlobal('dshDesktop', { protocolVersion: 1 })
+    svc.setLocale('en')
+    expect(common('brand.localBuild')).toBe('QG Code')
+    expect(models('keyHelp')).toContain('current workspace .env')
+    svc.setLocale('pt')
+    expect(common('brand.localBuild')).toBe('QG Code')
+    expect(models('keyHelp')).toContain('espaço de trabalho atual')
+
+    Reflect.deleteProperty(globalThis, 'dshDesktop')
+    expect(common('brand.localBuild')).toBe('Versão local do DSH')
+    expect(models('keyHelp')).toBe('As fontes incluem $DSH_HOME/.env.')
+  })
+
+  it('rebrands the common product name in every Desktop language without changing Web copy', () => {
+    const { svc } = make()
+    const base = {
+      zh: 'DSH 本地构建', en: 'DSH Local Build', ja: 'DSHローカルビルド', es: 'Compilación local de DSH',
+      fr: 'Version locale de DSH', de: 'Lokaler DSH-Build', ru: 'Локальная сборка DSH', pt: 'Versão local do DSH',
+    } as const
+    for (const locale of ['ja', 'es', 'fr', 'de', 'ru', 'pt']) svc.addLanguage({ id: locale, label: locale, fallback: 'en' })
+    for (const [locale, text] of Object.entries(base)) svc.register('common', locale, { 'brand.localBuild': text })
+    const common = svc.bind('common')
+
+    vi.stubGlobal('dshDesktop', { protocolVersion: 1 })
+    for (const locale of Object.keys(base)) {
+      svc.setLocale(locale)
+      expect(common('brand.localBuild')).toBe('QG Code')
+    }
+
+    Reflect.deleteProperty(globalThis, 'dshDesktop')
+    for (const [locale, text] of Object.entries(base)) {
+      svc.setLocale(locale)
+      expect(common('brand.localBuild')).toBe(text)
+    }
+  })
+
   it('translates through the active-locale -> en -> key chain', () => {
     const { svc } = make()
     svc.register('ns', 'zh', { hello: '你好' })
