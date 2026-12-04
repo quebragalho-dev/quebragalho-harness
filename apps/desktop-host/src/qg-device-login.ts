@@ -1,6 +1,7 @@
 /** Desktop profile plugin owning one QG sign-in attempt and its secret-free projection. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-authorization'
+import type { QgAccountLogin } from '@deepseek-ai/dsh-qg-account/types'
 import z from '@deepseek-ai/schemastery'
 import { deviceClock, resolveDeviceConfig, runDeviceFlow, type DeviceConfig } from './qg-device-flow.ts'
 import { qgCredentialVault } from './qg-vault.ts'
@@ -46,6 +47,7 @@ export function apply(ctx: Context, config: Config): void {
   const spec = resolveDeviceConfig(config)
   const { key } = qgCredentialVault
   let active: Attempt | undefined
+  let paused = false
   const status: DeviceLogin['status'] = async () => {
     const state = await ctx.credentials.describeRecord(key)
     return { phase: 'idle', configured: state.configured, fileStorage: state.storage === 'file' }
@@ -71,7 +73,7 @@ export function apply(ctx: Context, config: Config): void {
     },
   }), 'Desktop QG device authorization')
   const start: DeviceLogin['start'] = (publish) => {
-    if (active !== undefined) return false
+    if (paused || active !== undefined) return false
     const controller = new AbortController()
     const attempt: Attempt = { cancel: controller, publish, done: Promise.resolve() }
     active = attempt
@@ -104,5 +106,10 @@ export function apply(ctx: Context, config: Config): void {
   const service: DeviceLogin = { start, status, cancel }
   const privateContext = ctx as DeviceLoginContext
   privateContext.provide('desktopDeviceLogin', service)
+  const admission: QgAccountLogin = {
+    pause() { paused = true; return cancel() },
+    resume() { paused = false },
+  }
+  ctx.provide('qgAccountLogin', admission)
   ctx.effect(() => cancel, 'Desktop QG device login teardown')
 }

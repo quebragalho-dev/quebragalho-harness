@@ -18,6 +18,7 @@ export interface ProductPackagePolicy {
 export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolicy>> = {
   'packages/session-query/tool-session-list': { category: 'optional', reason: 'Explicitly grants model callers read access to runtime Workspace and Session metadata.' },
   'packages/host/authentication-desktop': { category: 'optional', reason: 'Mounted by the private Desktop Host with its parent-process credential, outside default Web profiles.' },
+  'packages/account/qg-account': { category: 'optional', reason: 'Mounted only by the private Desktop Host profile overlay, outside default Web and CLI profiles.' },
   'packages/client/ui-settings-session-log': { category: 'optional', reason: 'Session upload settings are not mounted by QG Code; retained for upstream synchronization.' },
   'packages/host/product-telemetry-otel': { category: 'optional', reason: 'Product telemetry is not mounted by QG Code; retained for upstream synchronization.' },
   'packages/llm/plugin-package-inventory-deepseek': { category: 'optional', reason: 'Plugin package inventory upload is not mounted by QG Code; retained for upstream synchronization.' },

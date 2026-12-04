@@ -3765,6 +3765,27 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-pwsh-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-qg-account -->
+<a id="deepseek-aidsh-qg-account"></a>
+
+## `@deepseek-ai/dsh-qg-account`
+
+- `inject`: `credentials` · `qgAccountLogin`
+- `source`: [`packages/account/qg-account/src/protocol.ts:8`](../packages/account/qg-account/src/protocol.ts)
+
+```ts config-catalog
+/** Monotonic request deadline and upper limit for server-directed cooldown, in milliseconds. */
+export interface Config {
+  /** HTTPS base URL ending in `/v1`. */
+  baseUrl: string
+  /** Maximum HTTP time, including response body. */
+  requestTimeoutMs: number
+  /** Maximum local cooldown after a 429. */
+  maxCooldownMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-qg-account -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-read-aloud -->
 <a id="deepseek-aidsh-read-aloud"></a>
 

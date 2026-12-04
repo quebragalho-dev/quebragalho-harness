@@ -603,6 +603,22 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Every DeepSeek API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers.',
   },
   {
+    key: 'qgAccount',
+    pkg: 'qg-account',
+    title: 'Desktop QG account',
+    mode: 'service',
+    note: 'Provides owner-only account reads and local sign-out to the Desktop client without exposing the key.',
+  },
+  {
+    key: 'qgAccountLogin',
+    pkg: 'qg-account',
+    title: 'Desktop QG login control',
+    mode: 'seam',
+    implementations: ['desktop-host'],
+    consumers: ['qg-account'],
+    note: 'The Desktop Host pauses device login and waits for any admitted credential write before account removal.',
+  },
+  {
     key: 'authorization',
     pkg: 'authorization',
     title: 'Authorization flow registry',

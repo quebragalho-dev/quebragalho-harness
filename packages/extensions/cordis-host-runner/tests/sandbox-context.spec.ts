@@ -186,6 +186,8 @@ describe('sandbox context façade — inject gate on services', () => {
     'ctx.get("credentials").deleteRecord("qg-account/default")',
     'ctx.get("credentialVault")',
     'ctx.get("desktopDeviceLogin")',
+    'ctx.get("qgAccountLogin")',
+    'ctx.get("qgAccount")',
     'ctx.get(null)',
   ])('withholds Desktop credentials at %s', async (expr) => {
     const harness = await setup()
