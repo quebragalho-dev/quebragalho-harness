@@ -44,7 +44,7 @@ import { DESKTOP_LINK_SCHEME, parseDesktopLink } from './protocol-link.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
-import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
+import { desktopStartupDocument, serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
 import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashReportSource } from './crash-report.ts'
 import { OperationJournal } from './operation-journal.ts'
@@ -62,6 +62,7 @@ import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopP
 import { desktopClientMetadata, desktopClientVersion } from './client-metadata.ts'
 import { DesktopMandatoryUpdateWindow } from './mandatory-update-window.ts'
 import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
+import { openExternalUrl } from './external-url.ts'
 import { readDesktopSettings } from './settings.ts'
 import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
@@ -259,10 +260,9 @@ function chromeFallbackFill(): string {
  * @param authorizeUrl - validated Platform authorization URL.
  * @returns the authorization URL carrying `theme=light` or `theme=dark`.
  */
-function platformLoginUrl(authorizeUrl: string): string {
-  const url = new URL(authorizeUrl)
-  url.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
-  return url.href
+function platformLoginUrl(authorizeUrl: URL): string {
+  authorizeUrl.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
+  return authorizeUrl.href
 }
 
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
@@ -296,11 +296,11 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       sandbox: true,
       webSecurity: true,
       webviewTag: primary,
-      devTools: true,
+      devTools: !app.isPackaged,
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+    void openExternalUrl(url)
     return { action: 'deny' }
   })
   if (process.platform === 'darwin' || process.platform === 'win32') {
@@ -371,13 +371,10 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     }
   })
   window.webContents.on('will-navigate', (event, url) => {
-    const destination = new URL(url)
-    const current = new URL(window.webContents.getURL())
-    if (destination.protocol !== `${SCHEME}:`
-      && !(destination.protocol === 'http:' && destination.origin === current.origin)) {
-      event.preventDefault()
-      if (['http:', 'https:'].includes(destination.protocol)) void shell.openExternal(url)
-    }
+    const destination = URL.parse(url)
+    if (destination?.protocol === `${SCHEME}:` && destination.hostname === 'app') return
+    event.preventDefault()
+    void openExternalUrl(url)
   })
   return window
 }
@@ -573,7 +570,8 @@ async function main(): Promise<void> {
           const attempt = state.attempt
           if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
             openedAttempt = attempt.id
-            void shell.openExternal(platformLoginUrl(attempt.authorizeUrl)).catch(() => undefined)
+            const destination = URL.parse(attempt.authorizeUrl)
+            if (destination !== null) void openExternalUrl(platformLoginUrl(destination))
           }
           if ((attempt?.phase === 'failed' || attempt?.phase === 'expired') && returnedAttempt !== attempt.id) {
             returnedAttempt = attempt.id
@@ -701,9 +699,13 @@ async function main(): Promise<void> {
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
       })
-      if (backend.host !== undefined) await openInitialWindow()
-      if (backend.host !== undefined) updateJournal?.action('workspace-ready')
-      // The existing Web document resumes through the boot IPC response.
+      if (backend.host !== undefined) {
+        // Load the workspace with the new Host's exact socket origin in its response policy.
+        navigation = undefined
+        await navigateMain(applicationUrl)
+        await openInitialWindow()
+        updateJournal?.action('workspace-ready')
+      }
     })().catch((error: unknown) => {
       updateJournal?.action('workspace-failed')
       reportFatal(error, 'main')
@@ -816,15 +818,16 @@ async function main(): Promise<void> {
     window.once('closed', () => { resolve() })
   })
 
-  protocol.handle(SCHEME, (request) => {
+  protocol.handle(SCHEME, (request): Promise<Response> => {
     const url = new URL(request.url)
     // Shell-owned documents live in the application bundle and never pass through the Host.
     if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(),
       url.pathname === '/design-platform.css' ? 'lib/welcome' : 'renderer'))
     if (url.hostname === 'app') {
-      if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
-        || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
+      const index = url.pathname === '/' || url.pathname === '/index.html'
+      if (index && (backend.host === undefined || hostUrl === undefined)) return Promise.resolve(desktopStartupDocument(request))
+      if (index || url.pathname.startsWith('/assets/') || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
+        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'), hostUrl)
       }
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
@@ -865,14 +868,12 @@ async function main(): Promise<void> {
     return browserGuests.release(event.sender, lease)
   })
 
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
-    if (hostUrl === undefined || hostCookie === undefined || details.webContentsId !== mainWindow?.webContents.id) {
-      callback({})
-      return
-    }
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://*/*', 'wss://*/*'] }, (details, callback) => {
+    if (details.webContentsId !== mainWindow?.webContents.id) { callback({}); return }
+    if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) { callback({ cancel: true }); return }
     const target = new URL(hostUrl)
     const requested = new URL(details.url)
-    if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({}); return }
+    if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({ cancel: true }); return }
     const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
     if (headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
     callback({ requestHeaders: { ...headers, origin: target.origin, cookie: hostCookie, 'sec-fetch-site': 'same-origin' } })
@@ -1267,18 +1268,18 @@ async function main(): Promise<void> {
         app.relaunch()
         quitWithoutConfirmation()
       } },
-    ] : [],
-    { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
-    { type: 'separator' },
+      { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
+      { type: 'separator' },
+    ] satisfies MenuItemConstructorOptions[] : [],
     ...hideCommands(),
     { role: 'quit', ...(darwin ? { label: currentDesktopLocale().messages.quitApplication }
       : process.platform === 'win32' ? { label: currentDesktopLocale().messages.exitApplication } : {}) },
   ]
   const devToolsF12Shortcut: MenuItemConstructorOptions = { role: 'toggleDevTools', visible: false, accelerator: 'F12' }
-  const windowsDevToolsShortcuts: MenuItemConstructorOptions[] = [
+  const windowsDevToolsShortcuts: MenuItemConstructorOptions[] = development ? [
     { role: 'toggleDevTools', visible: false },
     devToolsF12Shortcut,
-  ]
+  ] : []
   const refreshApplicationMenu = (): void => {
     const { aboutProduct, aboutCredits } = currentDesktopLocale().messages
     app.setAboutPanelOptions({
@@ -1293,7 +1294,7 @@ async function main(): Promise<void> {
     Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'win32'
       ? windowsDevToolsShortcuts : [{
         label: darwin ? app.name : currentDesktopLocale().messages.application,
-        submenu: [...applicationItems(), devToolsF12Shortcut],
+        submenu: development ? [...applicationItems(), devToolsF12Shortcut] : applicationItems(),
       }, ...platformMenus()]))
     tray?.relabel()
   }
@@ -1489,7 +1490,9 @@ async function main(): Promise<void> {
           if (state?.attempt?.id !== id || state.attempt.phase !== 'waiting-browser' || state.attempt.authorizeUrl === undefined) {
             throw new Error('desktop welcome: login link is unavailable')
           }
-          await clipboard.writeText(platformLoginUrl(state.attempt.authorizeUrl))
+          const destination = URL.parse(state.attempt.authorizeUrl)
+          if (destination === null) throw new Error('desktop welcome: login link is unavailable')
+          await clipboard.writeText(platformLoginUrl(destination))
         },
         saveApiKey: async (apiKey) => {
           if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }

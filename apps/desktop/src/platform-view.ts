@@ -1,7 +1,8 @@
 /** Isolated Platform documents owned by the desktop account lifetime. */
 import type { EventEmitter } from 'node:events'
 import { createHash, randomUUID } from 'node:crypto'
-import { WebContentsView, session, shell, type Session, type View, type WebFrameMain } from 'electron'
+import { app, WebContentsView, session, type Session, type View, type WebFrameMain } from 'electron'
+import { openExternalUrl } from './external-url.ts'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import { mergePlatformCookies, platformClientHeaders } from '@deepseek-ai/dsh-deepseek-account/client-metadata'
 import { desktopClientMetadata } from './client-metadata.ts'
@@ -143,17 +144,12 @@ export class DesktopPlatformView {
     const view = new WebContentsView({ webPreferences: {
       session: browserSession, preload: this.preload, sandbox: true, contextIsolation: true,
       additionalArguments: [`--dsh-platform-origin=${account.origin}`],
-      nodeIntegration: false, webSecurity: true,
+      nodeIntegration: false, webSecurity: true, devTools: !app.isPackaged,
     } })
     this.view = view
     // External payment and documentation pages open without the embedded session or token.
     view.webContents.setWindowOpenHandler(({ url }) => {
-      const destination = new URL(url)
-      if (destination.protocol === 'https:' && !destination.username && !destination.password) {
-        void shell.openExternal(url).catch(() => {
-          // An OS browser-launch failure leaves the embedded page available for retry.
-        })
-      }
+      if (URL.parse(url)?.protocol === 'https:') void openExternalUrl(url)
       return { action: 'deny' }
     })
     const allowNavigation = (url: string): boolean => {

@@ -1,4 +1,5 @@
 /** Local Web document and authenticated HTTP forwarding for the application window. */
+import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 
@@ -7,15 +8,36 @@ const MIME: Readonly<Record<string, string>> = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json',
   '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon',
 }
-const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
+const BASE_POLICY = "default-src 'self'; object-src 'none'; base-uri 'none'"
+const CONTENT_POLICY = 'Content-Security-Policy'
+
+function applicationPolicy(nonce: string, host?: string): string {
+  const socket = host === undefined ? '' : ` ${new URL(host).origin.replace(/^http/u, 'ws')}`
+  // Cordis constructs its expression evaluator at import time (vendor/loader/src/config/utils.ts:5).
+  return [BASE_POLICY, `script-src 'self' 'nonce-${nonce}' 'unsafe-eval'`, "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:", `connect-src 'self'${socket}`, "worker-src 'self' blob:", "frame-src 'self' dsh-app://shell", "frame-ancestors 'none'"].join('; ')
+}
+
+/**
+ * @param request - Application index request before Host readiness.
+ * @returns Empty document that keeps the isolated update preload active while the Host starts.
+ */
+export function desktopStartupDocument(request: Request): Response {
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
+  return new Response(request.method === 'HEAD' ? null : '<!doctype html><meta charset="utf-8">', { headers: {
+    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+    [CONTENT_POLICY]: "default-src 'none'; style-src 'unsafe-inline'; frame-src dsh-app://shell; frame-ancestors 'none'; base-uri 'none'",
+  } })
+}
 
 /**
  * Read an application-owned static asset; the index waits for asynchronous Host injections.
  * @param request - Local application request.
  * @param root - Packaged Web dist directory.
+ * @param host - Desktop-owned Host URL whose WebSocket the application may connect to.
  * @returns Static response, or a missing/invalid path response.
  */
-export async function serveWebDocument(request: Request, root: string): Promise<Response> {
+export async function serveWebDocument(request: Request, root: string, host?: string): Promise<Response> {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   const url = new URL(request.url)
   let pathname: string
@@ -28,11 +50,19 @@ export async function serveWebDocument(request: Request, root: string): Promise<
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Response(null, { status: 404 })
     throw error
   }
-  const content = pathname === '/' || pathname === '/index.html'
-    ? body.toString().replace('<head>', '<head>' + BOOT) : new Uint8Array(body)
-  return new Response(request.method === 'HEAD' ? null : content, {
-    headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
-  })
+  const headers = new Headers({ 'content-type': MIME[extname(target)] ?? 'application/octet-stream' })
+  let content: string | Uint8Array<ArrayBuffer> = new Uint8Array(body)
+  if (url.hostname === 'app' && (pathname === '/' || pathname === '/index.html')) {
+    const nonce = randomBytes(24).toString('base64')
+    headers.set(CONTENT_POLICY, applicationPolicy(nonce, host))
+    headers.set('cache-control', 'no-store')
+    content = body.toString().replace('<head>', `<head><script id="dsh-desktop-boot" nonce="${nonce}">globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>`)
+  } else if (url.hostname === 'shell' && extname(target) === '.html') {
+    // Windows embeds the mandatory dialog in the application; other shell pages are never framed.
+    const ancestors = pathname === '/mandatory-update.html' ? 'dsh-app://app' : "'none'"
+    headers.set(CONTENT_POLICY, `${BASE_POLICY}; connect-src 'none'; frame-ancestors ${ancestors}`)
+  }
+  return new Response(request.method === 'HEAD' ? null : content, { headers })
 }
 
 /** Cookie store operations used to remove legacy Host authentication cookies. */

@@ -8,13 +8,13 @@ import { DocumentPreviewRegistry } from '../src/client/document/registry.ts'
 import { apply, HTML_BODY_ID, htmlBodyDefinition } from '../src/client/html/index.ts'
 import { HtmlBody } from '../src/client/html/HtmlBody.tsx'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/html/locales.ts'
-import type { HtmlBodyProps } from '../src/client/html/HtmlBody.tsx'
+import type { HtmlBodyInjected } from '../src/client/html/HtmlBody.tsx'
 
 type Registration = {
   name: string
   key: string
   locale: string
-  inject: () => Pick<HtmlBodyProps, 'readRelated'>
+  inject: () => HtmlBodyInjected
 }
 
 let dispose: (() => Promise<void>) | undefined
@@ -30,7 +30,7 @@ describe('HTML registration', () => {
     expect(htmlBodyDefinition(title).title()).toBe('localized HTML')
   })
 
-  it('registers its dictionary and matching keyed body, and removes all contributions on disposal', async () => {
+  it.each([true, false])('registers and disposes its contributions with interactiveHtml=%s', async (interactiveHtml) => {
     const ctx = new Context()
     ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) } } as never)
     // No Session or Tab services are mounted; the global callback must use its file address.
@@ -49,7 +49,7 @@ describe('HTML registration', () => {
       bind: () => (key: keyof typeof en) => en[key],
       register: (name: string, value: unknown) => { dictionaries.set(name, value); return () => { dictionaries.delete(name) } },
     } as never)
-    const fiber = ctx.plugin({ inject: ['configForms'], apply })
+    const fiber = ctx.plugin({ inject: ['configForms'], apply }, interactiveHtml)
     dispose = async () => { await fiber.dispose() }
     await fiber.await()
     expect(registry.candidates('INDEX.HTM').map(entry => entry.id)).toEqual([HTML_BODY_ID])
@@ -60,7 +60,7 @@ describe('HTML registration', () => {
     expect(registration).toMatchObject({ name: 'sidebar.right.tab.document', key: HTML_BODY_ID, locale: 'documentHtml' })
     expect(register.mock.calls[0]?.[1]).toBe(HtmlBody)
     const injected = registration?.inject()
-    expect(typeof injected?.readRelated).toBe('function')
+    expect(injected?.hooks.interactivePreview.getSnapshot()).toBe(interactiveHtml)
     const signal = new AbortController().signal
     await injected?.readRelated('dsh-resource://file/session/explicit-session/sub/index.html', '../app.js', signal)
     expect(readRelated).toHaveBeenLastCalledWith('explicit-session', '../app.js', { baseFile: 'sub/index.html' }, signal)

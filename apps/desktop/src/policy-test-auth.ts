@@ -1,6 +1,6 @@
 /** Isolated, process-lifetime Feishu cookies for explicitly configured test policy requests. */
 import { randomUUID } from 'node:crypto'
-import { BrowserWindow, session } from 'electron'
+import { app, BrowserWindow, session } from 'electron'
 import type { DesktopLocale } from './locale.ts'
 
 /** Packaged placeholder document; it is the window's first document and needs no network. */
@@ -70,10 +70,11 @@ export class DesktopPolicyTestAuth {
     if (this.pending !== undefined) { this.focus(); return this.pending }
     const result = Promise.withResolvers<DesktopPolicyLoginResult>()
     const parent = this.parent()
+    const devTools = !app.isPackaged
     const window = new BrowserWindow({ width: 720, height: 760, ...(parent === undefined ? {} : { parent }),
       title: this.locale.messages.policyLoginTitle, autoHideMenuBar: true,
       webPreferences: { session: this.browserSession, nodeIntegration: false, contextIsolation: true,
-        sandbox: true, webSecurity: true, webviewTag: false, devTools: true, spellcheck: false } })
+        sandbox: true, webSecurity: true, webviewTag: false, devTools, spellcheck: false } })
     this.pending = result.promise
     this.window = window
     let settled = false
@@ -92,7 +93,7 @@ export class DesktopPolicyTestAuth {
     window.on('closed', () => { finish('cancelled') })
     window.on('page-title-updated', (event) => { event.preventDefault() })
     const contents = window.webContents
-    contents.on('before-input-event', (event, input) => {
+    if (devTools) contents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.key !== 'F12' || input.isAutoRepeat) return
       event.preventDefault()
       contents.openDevTools({ mode: 'detach' })

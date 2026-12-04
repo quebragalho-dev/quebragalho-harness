@@ -14,10 +14,12 @@ function assertNever(row: never): never {
  * Execute every row in table order.
  * @param rows - Injection table from the boot payload.
  * @param loadScript - Executes one script-src row through the page owner's asset transport.
+ * @param nonce - CSP nonce for inline scripts when required by the page.
  */
 export async function applyIndexInjections(
   rows: readonly IndexInjection[],
   loadScript: (src: string) => Promise<void>,
+  nonce?: string,
 ): Promise<void> {
   for (const row of rows) {
     switch (row.kind) {
@@ -27,6 +29,7 @@ export async function applyIndexInjections(
       case 'script': {
         const el = document.createElement('script')
         el.textContent = row.text
+        if (nonce !== undefined) el.nonce = nonce
         ;(row.placement === 'head' ? document.head : document.body).append(el)
         break
       }

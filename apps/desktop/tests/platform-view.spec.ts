@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   loadFailure: undefined as Error | undefined, loadBarrier: undefined as Promise<void> | undefined,
 }))
 vi.mock('electron', () => ({
+  app: { isPackaged: false },
   shell: { openExternal: state.openExternal },
   session: { fromPartition: vi.fn((partition: string) => {
     const existing = state.sessions.find(value => (value as { partition: string }).partition === partition)

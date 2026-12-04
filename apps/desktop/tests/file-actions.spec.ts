@@ -35,10 +35,10 @@ function harness(root: string) {
       (event: IpcMainInvokeEvent, value: unknown) => Promise<unknown>
     return handler(event, value)
   }
-  const item = (mime = 'image/gif', url = owner.webContents.downloadURL.mock.lastCall![0]) => {
+  const item = (mime = 'image/gif', url = owner.webContents.downloadURL.mock.lastCall![0], redirects: string[] = []) => {
     let destination = ''
     const download = Object.assign(new EventEmitter(), {
-      getURLChain: () => [url],
+      getURLChain: () => [url, ...redirects],
       getFilename: () => 'original.gif', getMimeType: () => mime, getSavePath: () => destination,
       setSavePath: vi.fn((path: string) => { destination = path }),
       setSaveDialogOptions: vi.fn(), cancel: vi.fn(),
@@ -65,9 +65,28 @@ it('returns the completed destination and releases download listeners', async ()
   expect(f.owner.webContents.listenerCount('did-start-navigation')).toBe(0)
 })
 
-it.each(['file:///private/data', 'dsh-app://app/api/private', 'javascript:alert(1)'])('rejects unsupported URL %s', async (url) => {
+it.each(['file:///private/data', 'dsh-app://app/api/private', 'javascript:alert(1)', 'http://x/a.zip'])('rejects unsupported URL %s', async (url) => {
   const root = await directory(), f = harness(root)
   await expect(f.invoke(DESKTOP_IPC.fileSave, { url, mode: 'download' })).rejects.toThrow('Unsupported')
+  expect(await readdir(root)).toEqual([])
+})
+
+it.each(['https://x/a.zip', 'blob:dsh-app://app/file', 'data:text/plain,example',
+  'http://localhost/a.zip', 'http://127.0.0.1/a.zip', 'http://[::1]/a.zip'])('starts and can cancel a download from %s', async (url) => {
+  const f = harness(await directory())
+  const pending = f.invoke(DESKTOP_IPC.fileSave, { url, mode: 'download' })
+  expect(f.owner.webContents.downloadURL).toHaveBeenCalledWith(expect.stringMatching(/#dsh-download=/u))
+  f.owner.emit('closed')
+  await expect(pending).resolves.toEqual({ status: 'cancelled' })
+})
+
+it('does not save an HTTPS download that redirected to remote HTTP', async () => {
+  const root = await directory(), f = harness(root)
+  const pending = f.invoke(DESKTOP_IPC.fileSave, { url: 'https://images.example/a', mode: 'saveAs' })
+  const download = f.item('image/gif', undefined, ['http://images.example/a'])
+  await expect(pending).rejects.toThrow('Unsupported file source')
+  expect(download.cancel).toHaveBeenCalledOnce()
+  expect(download.setSaveDialogOptions).not.toHaveBeenCalled()
   expect(await readdir(root)).toEqual([])
 })
 

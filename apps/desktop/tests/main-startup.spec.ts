@@ -28,7 +28,8 @@ vi.mock('../src/shared-texture/main.ts', () => ({
   createDesktopSharedTextures: () => ({ channel: { attach: () => () => false }, reset: sharedTextures.reset, dispose: async () => {} }),
 }))
 
-vi.mock('../src/web-document.ts', () => ({
+vi.mock('../src/web-document.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/web-document.ts')>(),
   serveWebDocument: vi.fn(), forwardWebRequest: vi.fn(),
   removeLegacyHostCookies: harness.removeLegacyHostCookies,
 }))
@@ -837,6 +838,11 @@ describe('desktop main startup', () => {
         const response = await handler(new Request(`dsh-app://shell/${name}`))
         expect(response.status).toBe(200)
         expect(response.headers.get('content-type')).toContain(mime)
+        if (name === 'mandatory-update.html') {
+          expect(response.headers.get('content-security-policy')).toContain('frame-ancestors dsh-app://app')
+        } else if (name === 'update-dialog.html') {
+          expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+        }
         expect(await response.text()).toBe(readFileSync(join(root, 'renderer', name), 'utf8'))
       }
       const head = await handler(new Request('dsh-app://shell/update-dialog.html', { method: 'HEAD' }))
@@ -848,7 +854,7 @@ describe('desktop main startup', () => {
       expect((await handler(new Request('dsh-app://shell/missing.html'))).status).toBe(404)
       expect((await handler(new Request('dsh-app://other/update-dialog.html'))).status).toBe(404)
     } finally {
-      vi.mocked(web.serveWebDocument).mockReset()
+      vi.mocked(web.serveWebDocument).mockResolvedValue(new Response(null))
     }
   })
 
@@ -856,6 +862,7 @@ describe('desktop main startup', () => {
     await readyForUpdate()
     const { serveWebDocument, forwardWebRequest } = await import('../src/web-document.ts')
     const handler = harness.protocolHandle.mock.calls[0]![1]
+    vi.mocked(forwardWebRequest).mockClear()
     for (const file of ['update-dialog.html', 'update-dialog.js', 'update-dialog.css', 'update-close.svg', 'mandatory-update.html']) {
       const request = new Request(`dsh-app://shell/${file}`)
       await handler(request)
@@ -882,22 +889,21 @@ describe('desktop main startup', () => {
     const visible = menu.filter(item => item.visible !== false)
     expect(visible.map(item => item.role === 'quit' ? 'quit' : item.label ?? item.type)).toEqual([
       messages.aboutMenu, 'separator', messages.settingsMenu, 'separator', messages.checkUpdatesMenu,
-      'separator', ...packaged ? [] : [messages.reloadPageMenu, messages.restartAppHostMenu],
-      messages.toggleDevToolsMenu, 'separator',
+      'separator', ...packaged ? [] : [messages.reloadPageMenu, messages.restartAppHostMenu, messages.toggleDevToolsMenu, 'separator'],
       ...platform === 'darwin' ? [messages.hideApplication, messages.hideOtherApplications, messages.showAllApplications, 'separator'] : [],
       'quit',
     ])
-    expect(visible.filter(item => item.role === 'toggleDevTools')).toEqual([
+    expect(visible.filter(item => item.role === 'toggleDevTools')).toEqual(packaged ? [] : [
       { role: 'toggleDevTools', label: messages.toggleDevToolsMenu },
     ])
     if (platform === 'win32') {
-      expect(harness.menu.mock.calls[0]![0]).toEqual([
+      expect(harness.menu.mock.calls[0]![0]).toEqual(packaged ? [] : [
         { role: 'toggleDevTools', visible: false },
         { role: 'toggleDevTools', visible: false, accelerator: 'F12' },
       ])
       expect(menu.every(item => item.visible !== false)).toBe(true)
     } else {
-      expect(menu.filter(item => item.visible === false)).toEqual([
+      expect(menu.filter(item => item.visible === false)).toEqual(packaged ? [] : [
         { role: 'toggleDevTools', visible: false, accelerator: 'F12' },
       ])
     }
@@ -907,11 +913,11 @@ describe('desktop main startup', () => {
     )
     const refreshed = platform === 'win32' ? applicationMenuItems()
       : harness.menu.mock.lastCall![0][0]!.submenu as MenuItemConstructorOptions[]
-    expect(refreshed.filter(item => item.role === 'toggleDevTools' && item.visible !== false)).toEqual([
+    expect(refreshed.filter(item => item.role === 'toggleDevTools' && item.visible !== false)).toEqual(packaged ? [] : [
       { role: 'toggleDevTools', label: 'Ferramentas do desenvolvedor' },
     ])
     if (platform === 'darwin') expect(refreshed.find(item => item.role === 'hide')?.label).toBe('Ocultar o QG Code')
-    expect(harness.windows[0]!.options).toMatchObject({ webPreferences: { devTools: true } })
+    expect(harness.windows[0]!.options).toMatchObject({ webPreferences: { devTools: !packaged } })
   })
 
   it.each([
@@ -1235,10 +1241,7 @@ describe('desktop main startup', () => {
     } else if (platform === 'win32') {
       expect(window.options).toMatchObject({ titleBarStyle: 'hidden', titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT } })
       expect(window.options).not.toHaveProperty('vibrancy')
-      expect(harness.menu.mock.calls[0]![0]).toEqual([
-        { role: 'toggleDevTools', visible: false },
-        { role: 'toggleDevTools', visible: false, accelerator: 'F12' },
-      ])
+      expect(harness.menu.mock.calls[0]![0]).toEqual([])
     } else {
       expect(window.options).not.toHaveProperty('backgroundColor')
       expect(window.options).not.toHaveProperty('titleBarStyle')
@@ -1467,7 +1470,7 @@ describe('desktop main startup', () => {
     expect(() => handler(event, 'application', NaN, 34)).toThrow('invalid popup request')
     const application = handler(event, 'application', 48, 34)
     expect(harness.menu.buildFromTemplate.mock.lastCall![0].map(item => item.label ?? item.type)).toEqual([
-      '关于 QG Code', 'separator', '设置…', 'separator', '检查更新…', 'separator', zh.toggleDevToolsMenu, 'separator', '退出',
+      '关于 QG Code', 'separator', '设置…', 'separator', '检查更新…', 'separator', '退出',
     ])
     expect(harness.popup.mock.lastCall![0]).toMatchObject({ window, x: 48, y: 34 })
     expect(harness.popup.mock.lastCall![0].callback).toBeTypeOf('function')
@@ -1515,8 +1518,8 @@ describe('desktop main startup', () => {
       : undefined)
     const application = template[0]!.submenu as MenuItemConstructorOptions[]
     expect(application.filter(item => item.visible !== false).map(describeItem)).toEqual(platform === 'darwin'
-      ? ['about', 'separator', en.settingsMenu, 'separator', en.checkUpdatesMenu, 'separator', 'toggleDevTools', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit']
-      : ['about', 'separator', en.settingsMenu, 'separator', en.checkUpdatesMenu, 'separator', 'toggleDevTools', 'separator', 'quit'])
+      ? ['about', 'separator', en.settingsMenu, 'separator', en.checkUpdatesMenu, 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit']
+      : ['about', 'separator', en.settingsMenu, 'separator', en.checkUpdatesMenu, 'separator', 'quit'])
     expect(harness.menu.setApplicationMenu).toHaveBeenCalledOnce()
   })
 
@@ -1629,9 +1632,9 @@ describe('desktop main startup', () => {
     handler({ ...details, webContentsId: 43 }, callback)
     expect(callback).toHaveBeenLastCalledWith({})
     handler({ ...details, url: `${socketProtocol}//127.0.0.1:9999/api/remote.mux` }, callback)
-    expect(callback).toHaveBeenLastCalledWith({})
+    expect(callback).toHaveBeenLastCalledWith({ cancel: true })
     handler({ ...details, url: `${socketProtocol === 'wss:' ? 'ws:' : 'wss:'}//127.0.0.1:3080/api/remote.mux` }, callback)
-    expect(callback).toHaveBeenLastCalledWith({})
+    expect(callback).toHaveBeenLastCalledWith({ cancel: true })
   })
 
   it('logs a legacy Host cookie cleanup failure without blocking boot', async () => {
@@ -1704,12 +1707,18 @@ describe('desktop main startup', () => {
     await Promise.resolve()
     expect(settled).toBe(false)
     expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
+    const request = new Request('dsh-app://app/')
+    const route = harness.protocolHandle.mock.calls[0]![1]
+    expect(await (await route(request)).text()).not.toContain('dsh-desktop-boot')
     harness.prepared.resolve()
     await harness.hostStarted.promise
     expect(settled).toBe(false)
     harness.hosts[0]!.ready.resolve()
     await expect(boot).resolves.toEqual({ injections: [], streamBaseUrl: 'http://127.0.0.1:3080' })
-    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
+    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/', 'dsh-app://app/'])
+    await route(request)
+    const { serveWebDocument } = await import('../src/web-document.ts')
+    expect(serveWebDocument).toHaveBeenLastCalledWith(request, expect.any(String), 'http://127.0.0.1:3080/')
   })
 
   it('retains macOS native editing actions on right-click and only copy for selected read-only text', async () => {
@@ -1755,6 +1764,11 @@ describe('desktop main startup', () => {
     const internal = { preventDefault: vi.fn() }
     window.webContents.emit('will-navigate', internal, 'dsh-app://app/session/task-1')
     expect(internal.preventDefault).not.toHaveBeenCalled()
+    expect(harness.openExternal).not.toHaveBeenCalled()
+    expect(openWindow({ url: 'não é url' })).toEqual({ action: 'deny' })
+    const invalid = { preventDefault: vi.fn() }
+    window.webContents.emit('will-navigate', invalid, 'https://user:password@example.com/')
+    expect(invalid.preventDefault).toHaveBeenCalledOnce()
     expect(harness.openExternal).not.toHaveBeenCalled()
   })
 
@@ -3112,7 +3126,7 @@ describe('desktop main startup', () => {
       expect(console.info).not.toHaveBeenCalled()
     }
     expect(harness.dialog.showMessageBox).toHaveBeenCalledOnce()
-    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/'])
+    expect(harness.windows[0]!.urls).toEqual(['dsh-app://app/', 'dsh-app://app/'])
   })
 
   it('creates the Host only after the login-shell read and ends the read on quit', async () => {
@@ -3170,7 +3184,7 @@ describe('desktop main startup', () => {
     expect(harness.analytics).not.toHaveBeenCalled()
     expect(harness.hosts[0]!.start).toHaveBeenCalledExactlyOnceWith()
     expect(harness.windows).toHaveLength(1)
-    expect(window.urls).toEqual(['dsh-app://app/'])
+    expect(window.urls).toEqual(['dsh-app://app/', 'dsh-app://app/'])
   })
 
   it('prepares an independent plugin profile for the unpackaged Host', async () => {

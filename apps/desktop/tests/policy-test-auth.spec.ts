@@ -4,8 +4,10 @@ import { DesktopPolicyTestAuth } from '../src/policy-test-auth.ts'
 import { resolveDesktopLocale } from '../src/locale.ts'
 import type { BrowserWindowConstructorOptions } from 'electron'
 
-const native = vi.hoisted(() => ({ create: vi.fn<(options: BrowserWindowConstructorOptions) => object>(), partition: vi.fn() }))
-vi.mock('electron', () => ({ BrowserWindow: function (options: BrowserWindowConstructorOptions) { return native.create(options) },
+const native = vi.hoisted(() => ({
+  app: { isPackaged: false }, create: vi.fn<(options: BrowserWindowConstructorOptions) => object>(), partition: vi.fn(),
+}))
+vi.mock('electron', () => ({ app: native.app, BrowserWindow: function (options: BrowserWindowConstructorOptions) { return native.create(options) },
   session: { fromPartition: native.partition } }))
 
 let auth: DesktopPolicyTestAuth
@@ -33,6 +35,7 @@ function makeWindow() {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  native.app.isPackaged = false
   browserSession = makeSession(); window = makeWindow()
   native.partition.mockReturnValue(browserSession); native.create.mockReturnValue(window)
   auth = new DesktopPolicyTestAuth('https://policy.example.com', ['https://login.example.com'], resolveDesktopLocale('zh'), () => undefined, record)
@@ -86,6 +89,14 @@ it('opens only the Feishu login window DevTools on a single F12 keydown', () => 
   press('keyDown', 'F12')
   expect(preventDefault).toHaveBeenCalledOnce()
   expect(window.webContents.openDevTools).toHaveBeenCalledExactlyOnceWith({ mode: 'detach' })
+})
+
+it('does not register a DevTools action in the packaged login window', () => {
+  native.app.isPackaged = true
+  void auth.login()
+  expect(native.create.mock.calls[0]![0].webPreferences?.devTools).toBe(false)
+  window.webContents.emit('before-input-event', { preventDefault: vi.fn() }, { type: 'keyDown', key: 'F12' })
+  expect(window.webContents.openDevTools).not.toHaveBeenCalled()
 })
 
 it('shows the placeholder without letting it outlive the first remote document', async () => {
