@@ -194,7 +194,7 @@ macOS 和 Linux 从图形界面启动的程序只继承会话管理器提供的�
 
 Desktop 专用的 [`desktop-qg-device-login` 条目](../desktop-host/desktop.patch.yml) 先于用户的 profile 和主目录补丁应用。要更换客户端或端点，可在 `cordis.patch.yml` 中替换其配置。两个端点和浏览器验证页面必须使用配置的 HTTPS 源，默认为 `https://app.quebragalho.dev`。仅当完整验证链接属于该源时才使用它；用户码始终可见。请求不跟随重定向。
 
-Host 集成使用 `credentialKey('qg-account', 'default')`。发起每个账号或推理请求之前，用 `ctx.credentials.readRecord` 读取当前密钥。只在发往已配置 QG 源的 HTTPS 请求的 `Authorization` 请求头中使用密钥；不要跟随重定向，也不要序列化请求头或依赖的原始错误。不得改用环境密钥或一般凭据引用。客户端只接收 `describeRecord` 的 `configured`、`storage` 与 `error` 字段；有密钥且 `storage` 为 `file` 时，持续显示警告。Electron Main 和渲染进程均不接收凭据。Desktop 还禁止动态 Host 扩展直接访问凭据服务，作为纵深防御；`node:vm` 不是安全边界。
+[QG 账号服务](../../packages/account/qg-account/README.zh.md) 向 Desktop 客户端提供仅限所有者访问的读取与本地退出操作。Host 集成使用 `credentialKey('qg-account', 'default')`。发起每个账号或推理请求之前，用 `ctx.credentials.readRecord` 读取当前密钥。只在发往已配置 QG 源的 HTTPS 请求的 `Authorization` 请求头中使用密钥；不要跟随重定向，也不要序列化请求头或依赖的原始错误。不得改用环境密钥或一般凭据引用。客户端只接收 `describeRecord` 的 `configured`、`storage` 与 `error` 字段；有密钥且 `storage` 为 `file` 时，持续显示警告。Electron Main 和渲染进程均不接收凭据。Desktop 还禁止动态 Host 扩展直接访问凭据服务，作为纵深防御；`node:vm` 不是安全边界。
 
 退出账号时，先禁止新的账号请求并取消尚未结束的设备授权流程，再调用 `ctx.credentials.deleteRecord`。丢弃派生的账号状态并等待删除完成，才报告成功。删除失败时，继续禁止账号操作；提供重试入口，不要开始新的登录。这只会删除本地副本。密钥在用户前往 QG 网站删除之前仍有效。迁移与重试行为见[本地凭据事务](../../packages/credentials/credentials-local/README.zh.md#host-supplied-vault)。
 

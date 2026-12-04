@@ -848,7 +848,8 @@ function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Co
   const readService = (name: string, requireDeclaration: boolean): unknown => {
     // Defense in depth against direct access; node:vm is not a security boundary.
     if (protectsDesktopCredentials && (typeof name !== 'string'
-      || name === 'credentialVault' || name === 'credentials' || name === 'desktopDeviceLogin')) {
+      || name === 'credentialVault' || name === 'credentials' || name === 'desktopDeviceLogin'
+      || name === 'qgAccountLogin' || name === 'qgAccount')) {
       return rejectGuard(reportFailure, 'Desktop credentials are available only to trusted Host code.')
     }
     if (name === 'tools') return tools

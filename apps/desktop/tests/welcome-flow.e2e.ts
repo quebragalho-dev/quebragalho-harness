@@ -15,7 +15,7 @@ const secret = 'qg-sk-synthetic-desktop-composition'
 const privateCode = 'fixture-device-code-private'
 afterEach(() => { vi.unstubAllEnvs() })
 
-it.skipIf(!existsSync(builtHost))('approves only after the real Desktop profile commits into its vault adapter', async () => {
+it.skipIf(!existsSync(builtHost))('uses the verified Desktop credential through owner RPC and cancels device login on sign-out', async () => {
   const root = mkdtempSync(join(tmpdir(), 'qg-welcome-'))
   let host: DesktopHostProcess | undefined
   let origin = ''
@@ -28,6 +28,11 @@ it.skipIf(!existsSync(builtHost))('approves only after the real Desktop profile 
     let body = ''
     request.setEncoding('utf8').on('data', (chunk: string) => { body += chunk })
     request.on('end', () => {
+      if (request.url === '/v1/balance') {
+        const accepted = request.headers.authorization === `Bearer ${secret}`
+        response.writeHead(accepted ? 200 : 401).end(JSON.stringify({ currency: 'BRL', available: '1.0000001', default: '1.0000001', bonus: '0' }))
+        return
+      }
       forms.push(new URLSearchParams(body))
       response.setHeader('content-type', 'application/json')
       if (request.url === '/code') response.end(JSON.stringify({ device_code: privateCode, user_code: 'TEST-42',
@@ -77,6 +82,11 @@ it.skipIf(!existsSync(builtHost))('approves only after the real Desktop profile 
     trustedOrigin: ${origin}
     deviceCodeUrl: ${origin}/code
     deviceTokenUrl: ${origin}/token
+- id: desktop-qg-account
+  config:
+    baseUrl: ${origin}/v1
+    requestTimeoutMs: 5000
+    maxCooldownMs: 10000
 - id: webserver
   config:
     host: 127.0.0.1
@@ -89,6 +99,17 @@ it.skipIf(!existsSync(builtHost))('approves only after the real Desktop profile 
       onDeviceLogin: (state) => { updates.push(state) },
     })
     const { url, authenticationCookie } = await host.start()
+    const account = async (method: string, cookie?: string): Promise<globalThis.Response> => {
+      const endpoint = `qgAccount/${method}`
+      return fetch(new URL(`/api/${endpoint}`, url), { method: 'POST',
+        headers: { 'content-type': 'application/json', ...(cookie === undefined ? {} : { cookie }) },
+        body: JSON.stringify({ type: 'client-request', rpcId: method, method: endpoint, payload: { args: {} } }),
+      })
+    }
+    expect((await account('signOut')).status).toBe(401)
+    expect(await (await account('state', authenticationCookie)).json()).toMatchObject({
+      result: { ok: true, value: { status: 'signed-out' } },
+    })
     expect(await connectDesktopWelcome(url, authenticationCookie).read()).toMatchObject({ localePreference: null })
     expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
     await host.deviceLogin('start')
@@ -110,6 +131,22 @@ it.skipIf(!existsSync(builtHost))('approves only after the real Desktop profile 
     expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: true, fileStorage: false })
     expect(JSON.stringify(updates)).not.toContain(secret)
     expect(JSON.stringify(updates)).not.toContain(privateCode)
+    const balance: unknown = await (await account('balance', authenticationCookie)).json()
+    expect(balance).toMatchObject({
+      result: { ok: true, value: { status: 'ready', value: { currency: 'BRL', available: '1.0000001' } } },
+    })
+    expect(JSON.stringify(balance)).not.toContain(secret)
+    expect(await (await account('signOut', authenticationCookie)).json()).toMatchObject({
+      result: { ok: true, value: { status: 'signed-out', notice: 'key-still-valid' } },
+    })
+    expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
+    approval = 'pending'
+    await host.deviceLogin('start')
+    await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'waiting', challenge: { userCode: 'TEST-42' } }) })
+    expect(await (await account('signOut', authenticationCookie)).json()).toMatchObject({
+      result: { ok: true, value: { status: 'signed-out' } },
+    })
+    await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'cancelled', mayHaveIssued: true }) })
     const credentialsFile = join(home, '.credentials.yaml')
     if (existsSync(credentialsFile)) expect(readFileSync(credentialsFile, 'utf8')).not.toContain(secret)
     await host.stop(true)

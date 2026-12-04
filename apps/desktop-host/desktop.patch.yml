@@ -7,3 +7,9 @@
         deviceCodeUrl: https://app.quebragalho.dev/api/cli/v1/auth/device/code
         deviceTokenUrl: https://app.quebragalho.dev/api/cli/v1/auth/device/token
         requestTimeoutMs: 15000
+    - id: desktop-qg-account
+      name: '@deepseek-ai/dsh-qg-account'
+      config:
+        baseUrl: https://api.quebragalho.dev/v1
+        requestTimeoutMs: 15000
+        maxCooldownMs: 60000
