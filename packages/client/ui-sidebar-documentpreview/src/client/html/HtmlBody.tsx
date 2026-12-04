@@ -98,6 +98,17 @@ function BasicHtmlFrame({ data, frameName, t }: Pick<FrameInput, 'data' | 'frame
       return undefined
     }
   }, [data])
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    if (html === undefined) {
+      setUrl(undefined)
+      return
+    }
+    const next = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+    setUrl(next)
+    return () => { URL.revokeObjectURL(next) }
+  }, [html])
   if (html === undefined) return <p className={css.status} role="alert">{t('failed')}</p>
-  return <iframe name={frameName} className={css.frame} srcDoc={html} sandbox="" title={t('frame')} data-html-preview />
+  if (url === undefined) return <LoadingIndicator label={t('loading')} />
+  return <iframe name={frameName} className={css.frame} src={url} sandbox="" title={t('frame')} data-html-preview />
 }

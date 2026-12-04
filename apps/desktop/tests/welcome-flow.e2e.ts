@@ -99,18 +99,20 @@ it.skipIf(!existsSync(builtHost))('uses the verified Desktop credential through 
       onDeviceLogin: (state) => { updates.push(state) },
     })
     const { url, authenticationCookie } = await host.start()
-    const account = async (method: string, cookie?: string): Promise<globalThis.Response> => {
+    const binding = host.bindingProof(17)
+    const account = async (method: string, cookie?: string, proof?: string): Promise<globalThis.Response> => {
       const endpoint = `qgAccount/${method}`
       return fetch(new URL(`/api/${endpoint}`, url), { method: 'POST',
-        headers: { 'content-type': 'application/json', ...(cookie === undefined ? {} : { cookie }) },
+        headers: { 'content-type': 'application/json', ...(cookie === undefined ? {} : { cookie }), ...(proof === undefined ? {} : { 'x-dsh-desktop-binding': proof }) },
         body: JSON.stringify({ type: 'client-request', rpcId: method, method: endpoint, payload: { args: {} } }),
       })
     }
     expect((await account('signOut')).status).toBe(401)
-    expect(await (await account('state', authenticationCookie)).json()).toMatchObject({
+    expect((await account('state', authenticationCookie)).status).toBe(401)
+    expect(await (await account('state', authenticationCookie, binding)).json()).toMatchObject({
       result: { ok: true, value: { status: 'signed-out' } },
     })
-    expect(await connectDesktopWelcome(url, authenticationCookie).read()).toMatchObject({ localePreference: null })
+    expect(await connectDesktopWelcome(url, authenticationCookie, binding).read()).toMatchObject({ localePreference: null })
     expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
     await host.deviceLogin('start')
     await expect(host.deviceLogin('start')).rejects.toThrow('already running')
@@ -131,19 +133,19 @@ it.skipIf(!existsSync(builtHost))('uses the verified Desktop credential through 
     expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: true, fileStorage: false })
     expect(JSON.stringify(updates)).not.toContain(secret)
     expect(JSON.stringify(updates)).not.toContain(privateCode)
-    const balance: unknown = await (await account('balance', authenticationCookie)).json()
+    const balance: unknown = await (await account('balance', authenticationCookie, binding)).json()
     expect(balance).toMatchObject({
       result: { ok: true, value: { status: 'ready', value: { currency: 'BRL', available: '1.0000001' } } },
     })
     expect(JSON.stringify(balance)).not.toContain(secret)
-    expect(await (await account('signOut', authenticationCookie)).json()).toMatchObject({
+    expect(await (await account('signOut', authenticationCookie, binding)).json()).toMatchObject({
       result: { ok: true, value: { status: 'signed-out', notice: 'key-still-valid' } },
     })
     expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
     approval = 'pending'
     await host.deviceLogin('start')
     await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'waiting', challenge: { userCode: 'TEST-42' } }) })
-    expect(await (await account('signOut', authenticationCookie)).json()).toMatchObject({
+    expect(await (await account('signOut', authenticationCookie, binding)).json()).toMatchObject({
       result: { ok: true, value: { status: 'signed-out' } },
     })
     await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'cancelled', mayHaveIssued: true }) })

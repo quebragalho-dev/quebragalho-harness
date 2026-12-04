@@ -185,6 +185,7 @@ const harness = await vi.hoisted(async () => {
       this.ready.reject(new Error('child stopped'))
       return this.exited.promise
     })
+    readonly bindingProof = vi.fn((webContentsId: number) => `binding-${String(webContentsId)}`)
     constructor(
       readonly node: string, readonly runtime: string, readonly profile: string,
       readonly options: DesktopHostProcessOptions = {},
@@ -1589,9 +1590,9 @@ describe('desktop main startup', () => {
     harness.hosts[0]!.url = `${protocol}//127.0.0.1:3080/`
     harness.hosts[0]!.ready.resolve()
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
-    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/`, 'dsh-desktop-session=test-private')
+    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/`, 'dsh-desktop-session=test-private', 'binding-42')
     expect(harness.removeLegacyHostCookies).toHaveBeenCalledWith(harness.hostCookies, `${protocol}//127.0.0.1:3080/`)
-    const handler = harness.socketHeaders.mock.calls[0]![1] as (
+    const handler = harness.socketHeaders.mock.calls.find(([filter]) => (filter as { urls?: string[] }).urls?.[0] === 'ws://*/*')![1] as (
       details: { url: string; webContentsId: number; requestHeaders: Record<string, string> },
       callback: (result: unknown) => void,
     ) => void
@@ -1600,7 +1601,7 @@ describe('desktop main startup', () => {
     const details = { url: `${socketProtocol}//127.0.0.1:3080/api/remote.mux`, webContentsId: 42, requestHeaders: { Origin: 'dsh-app://app' } }
     handler(details, callback)
     expect(callback).toHaveBeenLastCalledWith({ requestHeaders: {
-      origin: `${protocol}//127.0.0.1:3080`, cookie: 'dsh-desktop-session=test-private', 'sec-fetch-site': 'same-origin',
+      origin: `${protocol}//127.0.0.1:3080`, cookie: 'dsh-desktop-session=test-private', 'x-dsh-desktop-binding': 'binding-42', 'sec-fetch-site': 'same-origin',
     } })
     handler({ ...details, requestHeaders: { Origin: 'https://other.example' } }, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
@@ -1609,6 +1610,31 @@ describe('desktop main startup', () => {
     handler({ ...details, url: `${socketProtocol}//127.0.0.1:9999/api/remote.mux` }, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
     handler({ ...details, url: `${socketProtocol === 'wss:' ? 'ws:' : 'wss:'}//127.0.0.1:3080/api/remote.mux` }, callback)
+    expect(callback).toHaveBeenLastCalledWith({ cancel: true })
+  })
+
+  it('binds proxied HTTP requests to the owned renderer and rejects other or destroyed webContents', async () => {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await Promise.resolve(invoke(DESKTOP_IPC.boot))
+    const call = harness.socketHeaders.mock.calls.find(([filter]) => (filter as { urls?: string[] }).urls?.[0] === 'dsh-app://app/*')
+    if (call === undefined) throw new Error('application request hook was not installed')
+    const handler = call[1] as (
+      details: { url: string; webContentsId: number; requestHeaders: Record<string, string> },
+      callback: (result: unknown) => void,
+    ) => void
+    const callback = vi.fn()
+    const details = { url: 'dsh-app://app/api/session', webContentsId: 42,
+      requestHeaders: { Origin: 'dsh-app://app', 'X-DSH-Desktop-Binding': 'forged', 'X-DSH-Desktop-Internal': 'forged' } }
+    handler(details, callback)
+    expect(callback).toHaveBeenLastCalledWith({ requestHeaders: { origin: 'dsh-app://app', 'x-dsh-desktop-binding': 'binding-42' } })
+    handler({ ...details, webContentsId: 43 }, callback)
+    expect(callback).toHaveBeenLastCalledWith({ cancel: true })
+    harness.windows[0]!.destroy()
+    handler(details, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
   })
 

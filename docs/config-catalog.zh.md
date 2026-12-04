@@ -2297,6 +2297,8 @@ export interface Config {
 export interface Config {
   /** Read the credential already validated on the private parent IPC channel. */
   readSecret: () => string
+  /** Read the per-Host generation delivered over the private parent IPC channel. */
+  readGeneration: () => string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-authentication-desktop -->

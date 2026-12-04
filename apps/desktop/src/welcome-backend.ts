@@ -14,10 +14,11 @@ function record(value: unknown): value is Record<string, unknown> {
  * Connect native preferences to the installed Host; the cookie stays in Main.
  * @param hostUrl - URL of the owned Desktop Host.
  * @param cookie - Main's private authentication header.
+ * @param binding - Main-process proof bound to the application renderer.
  * @param send - HTTP client for Host requests.
  * @returns Reader for native language and theme preferences.
  */
-export function connectDesktopWelcome(hostUrl: string, cookie: string, send: typeof fetch = fetch): {
+export function connectDesktopWelcome(hostUrl: string, cookie: string, binding: string, send: typeof fetch = fetch): {
   read(): Promise<WelcomePreferences>
   readLocalePreference(): Promise<string | null>
 } {
@@ -25,7 +26,7 @@ export function connectDesktopWelcome(hostUrl: string, cookie: string, send: typ
     const rpcId = randomUUID()
     const method = 'settings/describe'
     const response = await send(new URL(`/api/${method}`, hostUrl).href, {
-      method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', cookie },
+      method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', cookie, 'x-dsh-desktop-binding': binding },
       body: JSON.stringify({ type: 'client-request', rpcId, method, payload: { args: {} } }),
     })
     if (!response.ok) throw new Error('desktop welcome: Host settings request failed')

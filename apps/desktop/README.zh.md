@@ -37,9 +37,9 @@ Electron 在 `userData/desktop/locale-cache` 缓存最近确认的界面语言�
 
 QG Code 不上报桌面使用情况。
 
-桌面应用是完整 dsh Web 应用外的一层 Electron 壳。Electron RunAsNode 子进程启动共享 profile runner，Electron 立即从 `dsh-app://app/` 加载打包内的 Web 入口。共享加载页等待 Host 启动注入，然后在同一文档中启动客户端。Electron 将应用 HTTP 请求转发给已认证的 Web Host，转发时丢弃描述 Node fetch 连接而非资源本身的响应头（`transfer-encoding`、`connection`、`keep-alive`），并把插件 bundle 响应标记为 `no-store`，因为其每次启动都变化的 revision 只会在 Chromium 磁盘缓存中累积；WebSocket 流连接到该 Host，仅为归属的应用窗口附加凭据。Node IPC 承载启动注入、就绪与关闭。Desktop 默认监听系统分配的端口，因此不会与 Web 的 `3080` 或系统保留端口冲突；可通过 `webserver.config.port` patch 覆盖。原生 Host 请求通过 `dsh-desktop-session` Cookie 头显式发送 Desktop 凭据，任何 Electron session 都不保存它；每次启动 Host 时都会移除早期版本遗留在默认 session 中的 `dsh-auth-*` Cookie，因为 Cookie 不区分端口，否则这些 Cookie 会随每个发往 `127.0.0.1` 的请求一并发送。
+桌面应用是完整 dsh Web 应用外的一层 Electron 壳。Electron RunAsNode 子进程启动共享 profile runner，Electron 立即从 `dsh-app://app/` 加载打包内的 Web 入口。共享加载页等待 Host 启动注入，然后在同一文档中启动客户端。Electron 将应用 HTTP 请求转发给已认证的 Web Host，并要求绑定请求 renderer `webContentsId` 的主进程 proof；转发时丢弃描述 Node fetch 连接而非资源本身的响应头（`transfer-encoding`、`connection`、`keep-alive`），并把插件 bundle 响应标记为 `no-store`，因为其每次启动都变化的 revision 只会在 Chromium 磁盘缓存中累积；WebSocket 流连接到该 Host，仅为归属的应用窗口附加凭据。Node IPC 承载启动注入、就绪与关闭。Desktop 默认监听系统分配的端口，因此不会与 Web 的 `3080` 或系统保留端口冲突；可通过 `webserver.config.port` patch 覆盖。原生 Host 请求通过 `dsh-desktop-session` Cookie 头显式发送 Desktop 凭据，任何 Electron session 都不保存它；每次启动 Host 时都会移除早期版本遗留在默认 session 中的 `dsh-auth-*` Cookie，因为 Cookie 不区分端口，否则这些 Cookie 会随每个发往 `127.0.0.1` 的请求一并发送。
 
-Electron 为每个自行启动的 Host 进程生成新的随机凭据。收到子进程的 `starting` 消息后，主进程通过私有 `desktop-auth` IPC 消息交付凭据。Host 创建 owner Peer 并注册 Desktop 认证 Provider，然后发送唯一的 `ready` 消息，携带普通 Host URL 和该 Peer 的启动注入。Electron 将凭据保存在主进程内存中，为发往该 Host 的 HTTP 和 WebSocket 请求附加凭据；渲染进程只接收启动数据。Desktop 在就绪后直接继续启动，无需浏览器 Token URL 换 Cookie 的步骤。等待凭据期间收到 shutdown 时，Host 回复 `shutdown-complete` 并以状态0退出；父通道断开时以状态0退出，不启动 profile。非法或重复凭据交付仍作为认证失败处理。
+Electron 为每个自行启动的 Host 进程生成新的随机凭据和绑定代次。收到子进程的 `starting` 消息后，主进程通过私有 `desktop-auth` IPC 消息交付它们。Host 创建 owner Peer 并注册 Desktop 认证 Provider，然后发送唯一的 `ready` 消息，携带普通 Host URL 和该 Peer 的启动注入。Electron 将凭据保存在主进程内存中，为发往该 Host 的 HTTP 和 WebSocket 请求附加凭据；主进程在 Electron 识别 renderer `webContentsId` 后追加 HMAC proof，渲染进程只接收启动数据。Desktop 在就绪后直接继续启动，无需浏览器 Token URL 换 Cookie 的步骤。等待凭据期间收到 shutdown 时，Host 回复 `shutdown-complete` 并以状态0退出；父通道断开时以状态0退出，不启动 profile。非法或重复凭据交付仍作为认证失败处理。
 
 Desktop 绑定 `127.0.0.1`，即 Electron 为就绪 URL 与 WebSocket 凭据过滤器拨号的地址。WebSocket 流按 Host 监听器使用 `ws:` 或 `wss:`；附加凭据要求 authority 与 scheme 均匹配。
 
@@ -61,7 +61,7 @@ Desktop Host 的 Platform API 请求与更新策略请求用相同的 Platform �
 
 Desktop 仅将不含凭据的 HTTP 或 HTTPS URL 交给系统浏览器。保存原始文件支持 HTTPS、Blob 和 data URL；HTTP 仅支持 `localhost`、`127.0.0.1` 和 `[::1]`。如果下载重定向至不允许的来源，则不保存。
 
-开发和打包版本均从 `dsh-app://app/` 加载工作区。内容安全策略允许同源脚本，并使用每次加载生成的 nonce 授权启动脚本。策略仍允许 `unsafe-eval`：[Cordis loader](../../vendor/loader/src/config/utils.ts#L5) 在浏览器 bundle 导入时创建表达式求值器。组件和静态 HTML 预览可使用行内 CSS。策略允许 HTTPS、data 和 Blob 图片，并允许上传、PDF 和电子表格预览使用 Blob worker。连接仅允许应用自身的源和当前 Host 的确切 WebSocket 源。`dsh-app://shell/` 上的更新文档仅允许本地资源，禁止连接。只有强制更新文档允许由 `dsh-app://app/` 嵌入，供 Windows 更新遮罩使用。
+开发和打包版本均从 `dsh-app://app/` 加载工作区。内容安全策略允许同源脚本，并使用每次加载生成的 nonce 授权启动脚本。策略仍允许 `unsafe-eval`，等待对 renderer 求值器的调查：[Cordis loader](../../vendor/loader/src/config/utils.ts#L5) 在浏览器 bundle 导入时创建表达式求值器。组件和 Blob 形式的静态 HTML 预览可使用行内 CSS，并运行在 opaque sandbox frame 中。策略允许 HTTPS、data 和 Blob 图片，并允许上传、PDF 和电子表格预览使用 Blob worker。连接仅允许应用自身的源和当前 Host 的确切 WebSocket 源。`dsh-app://shell/` 上的更新文档仅允许本地资源，禁止连接。只有强制更新文档允许由 `dsh-app://app/` 嵌入，供 Windows 更新遮罩使用。
 
 <a id="terminal-command"></a>
 
