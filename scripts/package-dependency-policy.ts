@@ -96,6 +96,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   // Stateless; a safe classification would turn the forge panel's forge and worktree peers into dependencies.
   '@deepseek-ai/dsh-experimental-forge': ['changeRequestKey'],
   '@deepseek-ai/dsh-experimental-worktree': ['generatedWorktreeName', 'CREATED_RECORD', 'createdWorktreeSchema'],
+  // Share the installed runtime's home directory defaults and environment precedence.
+  '@deepseek-ai/dsh-home-paths': ['resolveDshHome'],
   // Stateless; the injected WebServer remains a peer.
   '@deepseek-ai/dsh-host-webserver': ['normalizeBindAddress'],
   // A server saved from the Connectors form must match the installed MCP manager's server row schema.
