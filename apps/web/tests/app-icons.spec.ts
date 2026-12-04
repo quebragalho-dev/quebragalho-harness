@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
 import {
   APP_ICON_VARIANTS, ICON_OUTPUT_DIRECTORY, MASKABLE_ARTWORK_SCALE, TILE_SOURCE,
-  maskableDocument, roundedDocument, tileDocument,
+  faviconDocument, maskableDocument, roundedDocument, tileDocument,
 } from '../scripts/render-app-icons.ts'
 import { pngSize } from './png-size.ts'
 
@@ -22,7 +22,7 @@ describe('web install icons', () => {
   })
 
   it('ships both favicons from the rounded source tile', async () => {
-    const expected = `${roundedDocument(await readFile(TILE_SOURCE, 'utf8'))}\n`
+    const expected = `${await faviconDocument(await readFile(TILE_SOURCE, 'utf8'))}\n`
     for (const file of ['favicon.svg', 'favicon-dark.svg']) {
       expect(await readFile(join(ICON_OUTPUT_DIRECTORY, file), 'utf8')).toBe(expected)
     }

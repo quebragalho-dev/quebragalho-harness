@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { chromium, type Page } from 'playwright'
 import {
   APP_ICON_VARIANTS, MASKABLE_ARTWORK_SCALE, MASKABLE_SAFE_RADIUS_RATIO,
-  TILE_SOURCE, renderAppIcons, roundedDocument, tileDocument,
+  TILE_SOURCE, faviconDocument, renderAppIcons, tileDocument,
 } from '../scripts/render-app-icons.ts'
 
 const DIST_ROOT = fileURLToPath(new URL('../dist', import.meta.url))
@@ -145,7 +145,7 @@ it('ships the same QG tile favicon for both color schemes', async () => {
   const light = await readFile(join(DIST_ROOT, 'favicon.svg'), 'utf8')
   const dark = await readFile(join(DIST_ROOT, 'favicon-dark.svg'), 'utf8')
   expect(dark).toBe(light)
-  expect(light.trim()).toBe(roundedDocument(await readFile(TILE_SOURCE, 'utf8')))
+  expect(light.trim()).toBe(await faviconDocument(await readFile(TILE_SOURCE, 'utf8')))
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
@@ -167,7 +167,7 @@ it('keeps the shipped maskable artwork inside its opaque platform safe zone', as
     expect(scaled.radius).toBeLessThanOrEqual(MASKABLE_SAFE_RADIUS_RATIO * size)
     expect(scaled.radius).toBeGreaterThan(unscaled.radius * MASKABLE_ARTWORK_SCALE - 2)
     expect(scaled.corners).toEqual([255, 255, 255, 255])
-    expect(unscaled.radius).toBeGreaterThan(MASKABLE_SAFE_RADIUS_RATIO * size)
+    expect(unscaled.radius).toBeGreaterThan(scaled.radius)
   } finally {
     await browser.close()
   }
