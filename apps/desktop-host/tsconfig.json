@@ -8,6 +8,8 @@
     "src"
   ],
   "references": [
+    { "path": "../../packages/credentials/credentials" },
+    { "path": "../../packages/credentials/credentials-local" },
     { "path": "../../packages/host/authentication-desktop" },
     { "path": "../../vendor/cordis" },
     { "path": "../../packages/core/agent" },

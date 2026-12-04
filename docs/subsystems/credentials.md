@@ -173,8 +173,9 @@ abstract set(ref: CredentialRef, value: string): Promise<void>
 abstract unset(ref: CredentialRef): Promise<void>
 
 /**
- * Read one stored record. The value is returned as its owner wrote it; a
- * {@link GrantRecord} payload is not interpreted on the way out.
+ * Read one stored record in the Host. Resolve again for each request; never
+ * cache or serialize a returned record. A {@link GrantRecord} payload is
+ * not interpreted on the way out.
  * @param key - the record to read.
  * @returns the record, or `undefined` while none is stored.
  */
@@ -193,7 +194,7 @@ abstract describeRecord(key: CredentialKey): Promise<CredentialRecordInfo>
  * references exist from settings schemas, records have no such discovery
  * path: a surface that cannot list them cannot show what a user is
  * authorized for, nor find an orphan left by an uninstalled plugin.
- * @returns every stored record, values excluded.
+ * @returns accessible stored records, values excluded. Use {@link describeRecord} for a known key's failure state.
  */
 abstract listRecords(): Promise<readonly CredentialRecordEntry[]>
 

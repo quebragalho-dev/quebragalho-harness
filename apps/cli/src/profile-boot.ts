@@ -240,6 +240,8 @@ export interface ResolvedProfileRuntime {
   profile: Profile
   /** Absolute package.json path of the application's dsh installation. */
   installAnchor: string
+  /** Provides application-owned Host services before the profile's plugins mount. */
+  prepareHost?: (ctx: Context) => void
 }
 
 /** Options for {@link runProfile}. */
@@ -338,6 +340,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       // Before any config-tree entry mounts, so plugins resolve all launch-time
       // environment values from the same immutable launch snapshot.
       hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.environment)
+      options.resolvedProfile?.prepareHost?.(hostCtx)
       await hostCtx.plugin(PluginPackages, {
         resolution: composed.resolution,
       })

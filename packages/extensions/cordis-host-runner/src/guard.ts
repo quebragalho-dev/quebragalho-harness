@@ -14,7 +14,7 @@
  */
 
 import { Context } from '@deepseek-ai/cordis'
-import type { Plugin } from '@deepseek-ai/cordis'
+import type { Effect, Plugin } from '@deepseek-ai/cordis'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { assertSupportedJsonSchema, defineTool, projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { toolErrorMessage } from '@deepseek-ai/dsh-tools/pipeline'
@@ -709,6 +709,9 @@ export function sandboxRegisterTool(ctx: Context, tool: unknown): () => void {
 const CTX_VERBS = new Set(['effect', 'on', 'once', 'provide', 'timeout', 'interval', 'setTimeout', 'setInterval', 'throttle', 'debounce'])
 const TIMER_VERBS = new Set(['timeout', 'interval', 'setTimeout', 'setInterval', 'throttle', 'debounce'])
 
+// The dynamic listener example observes tool registration changes without a payload.
+const DESKTOP_HOST_EVENTS = new Set<string>(['tools/change'])
+
 /**
  * The tool-registry façade: `register` (marker-guarded) plus READ-ONLY
  * metadata (`schemas`, and `get` returning a schema view, never the live
@@ -794,6 +797,7 @@ function declaredInjects(ctx: Context): Set<string> {
 function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Context {
   const tools = sandboxTools(ctx)
   const declared = declaredInjects(ctx)
+  const protectsDesktopCredentials = ctx.get('credentialVault') !== undefined
   // A framework member or an undeclared service — distinguish the two so the
   // error teaches the right fix (declare it in inject vs it is withheld).
   const denyRead = (prop: string): never => {
@@ -812,6 +816,10 @@ function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Co
   // `get` is optional lookup; property access requires a declaration. `tools`
   // is the façade's own API on either path.
   const readService = (name: string, requireDeclaration: boolean): unknown => {
+    // Defense in depth against direct access; node:vm is not a security boundary.
+    if (protectsDesktopCredentials && (typeof name !== 'string' || name === 'credentialVault' || name === 'credentials')) {
+      return rejectGuard(reportFailure, 'Desktop credentials are available only to trusted Host code.')
+    }
     if (name === 'tools') return tools
     if (requireDeclaration && !declared.has(name)) return denyRead(name)
     const service = denyContext(ctx.get(name), name, reportFailure)
@@ -820,11 +828,9 @@ function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Co
   }
   const get = (name: string): unknown => readService(name, false)
   // The browser half builds the same façade over its own Context
-  // (`@deepseek-ai/dsh-cordis-client-runner`, whose CTX_VERBS names this one its
-  // twin), and the sameness is the point: a package author meets ONE contract on
-  // both halves. Folding them together is not available — the two halves compile
-  // in separate programs where `Context` merges different service keys — so the
-  // duplication is declared here instead of hidden behind a config exception.
+  // (`@deepseek-ai/dsh-cordis-client-runner`) exposes the same verbs; Desktop's
+  // restrictions below apply only to the Host. The two halves compile in
+  // separate programs where `Context` merges different service keys.
   /* jscpd:ignore-start */
   return new Proxy({}, {
     get(_target, prop) {
@@ -836,6 +842,27 @@ function sandboxContext(ctx: Context, reportFailure: (error: Error) => void): Co
       if (CTX_VERBS.has(prop)) {
         return (...args: unknown[]): unknown => {
           if (TIMER_VERBS.has(prop) && !declared.has('timer')) return denyRead('timer')
+          if (protectsDesktopCredentials && (prop === 'on' || prop === 'once')) {
+            const [event, listener, options] = args
+            if (typeof event !== 'string' || !DESKTOP_HOST_EVENTS.has(event)) {
+              return rejectGuard(reportFailure, `Desktop dynamic extensions can only subscribe to ${[...DESKTOP_HOST_EVENTS].join(', ')}.`)
+            }
+            if (typeof listener !== 'function') return rejectGuard(reportFailure, 'Expected an event listener function.')
+            // Do not forward a Host receiver, event arguments, or extra Cordis hook fields.
+            const notify = listener as () => void
+            const hooks = isPlainRecord(options) ? options : {}
+            return Reflect.apply(ctx[prop], ctx, [event, () => { notify() }, {
+              prepend: options === true || hooks['prepend'] === true,
+              global: hooks['global'] === true,
+            }])
+          }
+          if (protectsDesktopCredentials && prop === 'effect') {
+            const [execute, label] = args
+            if (typeof execute !== 'function') return rejectGuard(reportFailure, 'Expected an effect function.')
+            // Cordis calls its effect body with the live Fiber as `this`.
+            const run = execute as () => Effect
+            return ctx.effect(() => run(), typeof label === 'string' ? label : undefined)
+          }
           const method = ctx[prop as keyof Context]
           return Reflect.apply(method as (...a: unknown[]) => unknown, ctx, args)
         }

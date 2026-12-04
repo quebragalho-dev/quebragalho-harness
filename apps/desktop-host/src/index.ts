@@ -18,6 +18,8 @@ import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOperationDiagnostics } from './operation-diagnostics.ts'
 import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
+import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
+import { qgCredentialVault } from './qg-vault.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 
 async function main(): Promise<void> {
@@ -57,7 +59,11 @@ async function main(): Promise<void> {
   const application = runProfile({
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',
-    resolvedProfile: { profile, installAnchor },
+    resolvedProfile: {
+      profile,
+      installAnchor,
+      prepareHost: (ctx) => { LocalCredentialProvider.provideVault(ctx, qgCredentialVault) },
+    },
     patchFiles: [],
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
     ...(pnpm === undefined ? {} : {

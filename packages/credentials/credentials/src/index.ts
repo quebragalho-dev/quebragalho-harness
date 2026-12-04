@@ -124,6 +124,15 @@ export interface ResolvedCredential {
   source: string
 }
 
+/** Why a protected record cannot currently be used or changed. */
+export type CredentialRecordErrorCode =
+  | 'CREDENTIAL_FILE_UNAVAILABLE'
+  | 'CREDENTIAL_INVALID_RECORD'
+  | 'CREDENTIAL_LOGOUT_PENDING'
+  | 'CREDENTIAL_MIGRATION_PENDING'
+  | 'CREDENTIAL_VAULT_CONFLICT'
+  | 'CREDENTIAL_VAULT_UNAVAILABLE'
+
 /** Presence and writability facts for one record, safe for configuration UIs — never the value. */
 export interface CredentialRecordInfo {
   /**
@@ -137,6 +146,10 @@ export interface CredentialRecordInfo {
   kind?: CredentialRecord['kind']
   /** Whether {@link CredentialProvider.modifyRecord} would currently succeed. */
   writable: boolean
+  /** Active storage for a protected record; absent on failure or for unmanaged modes. */
+  storage?: 'file' | 'vault'
+  /** Safe failure code. When set, `configured: false` does not assert that storage is empty. */
+  error?: CredentialRecordErrorCode
 }
 
 /** One stored record's address and tag, for enumeration — never its value. */
@@ -243,8 +256,9 @@ export abstract class CredentialProvider extends Service {
   abstract unset(ref: CredentialRef): Promise<void>
 
   /**
-   * Read one stored record. The value is returned as its owner wrote it; a
-   * {@link GrantRecord} payload is not interpreted on the way out.
+   * Read one stored record in the Host. Resolve again for each request; never
+   * cache or serialize a returned record. A {@link GrantRecord} payload is
+   * not interpreted on the way out.
    * @param key - the record to read.
    * @returns the record, or `undefined` while none is stored.
    */
@@ -263,7 +277,7 @@ export abstract class CredentialProvider extends Service {
    * references exist from settings schemas, records have no such discovery
    * path: a surface that cannot list them cannot show what a user is
    * authorized for, nor find an orphan left by an uninstalled plugin.
-   * @returns every stored record, values excluded.
+   * @returns accessible stored records, values excluded. Use {@link describeRecord} for a known key's failure state.
    */
   abstract listRecords(): Promise<readonly CredentialRecordEntry[]>
 

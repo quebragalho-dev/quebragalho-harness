@@ -986,7 +986,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>',
-        description: 'Read one stored record. The value is returned as its owner wrote it; a GrantRecord payload is not interpreted on the way out.',
+        description: 'Read one stored record in the Host. Resolve again for each request; never cache or serialize a returned record. A GrantRecord payload is not interpreted on the way out.',
         parameters: [{ name: 'key', description: 'the record to read.' }],
         returns: 'the record, or `undefined` while none is stored.',
       },
@@ -1000,7 +1000,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'abstract listRecords(): Promise<readonly CredentialRecordEntry[]>',
         description: 'Enumerate every stored record\'s address and tag. Unlike the reference half, which has no enumeration because configuration surfaces learn which references exist from settings schemas, records have no such discovery path: a surface that cannot list them cannot show what a user is authorized for, nor find an orphan left by an uninstalled plugin.',
         parameters: [],
-        returns: 'every stored record, values excluded.',
+        returns: 'accessible stored records, values excluded. Use {@link describeRecord} for a known key\'s failure state.',
       },
       {
         signature: 'abstract modifyRecord( key: CredentialKey, mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>, ): Promise<CredentialRecord | undefined>',
@@ -7845,8 +7845,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CredentialRecordEntry {\n    key: CredentialKey;\n    kind: CredentialRecord[\'kind\'];\n}',
   },
   {
+    name: 'CredentialRecordErrorCode',
+    declaration: 'export type CredentialRecordErrorCode = \'CREDENTIAL_FILE_UNAVAILABLE\' | \'CREDENTIAL_INVALID_RECORD\' | \'CREDENTIAL_LOGOUT_PENDING\' | \'CREDENTIAL_MIGRATION_PENDING\' | \'CREDENTIAL_VAULT_CONFLICT\' | \'CREDENTIAL_VAULT_UNAVAILABLE\';',
+  },
+  {
     name: 'CredentialRecordInfo',
-    declaration: 'export interface CredentialRecordInfo {\n    configured: boolean;\n    kind?: CredentialRecord[\'kind\'];\n    writable: boolean;\n}',
+    declaration: 'export interface CredentialRecordInfo {\n    configured: boolean;\n    kind?: CredentialRecord[\'kind\'];\n    writable: boolean;\n    storage?: \'file\' | \'vault\';\n    error?: CredentialRecordErrorCode;\n}',
   },
   {
     name: 'CredentialRef',
