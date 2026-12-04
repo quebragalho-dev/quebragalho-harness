@@ -62,6 +62,7 @@ const FIRST_PARTY = new Set([
 export const CLAUDE_AGENT_SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk'
 const CLAUDE_PLATFORM_PACKAGE_PREFIX = `${CLAUDE_AGENT_SDK_PACKAGE}-`
 const CLAUDE_PLATFORM_DECLARED_LICENSE = 'SEE LICENSE IN LICENSE.md'
+const FONT_PACKAGES = new Set(['@fontsource-variable/onest', '@fontsource-variable/jetbrains-mono'])
 const LIBREOFFICE_KIT_PACKAGE = '@deepseek-ai/libreoffice-kit'
 const LIBREOFFICE_PACKAGES = new Set([
   LIBREOFFICE_KIT_PACKAGE,
@@ -724,7 +725,8 @@ export function isPermissive(license: string): boolean {
 export function assertRuntimeLicenses(dependencies: readonly { name: string; license: string }[]): void {
   const rejected = dependencies.filter(dep => !isPermissive(dep.license)
     && !isOwnerAuthorizedRuntime(dep.name)
-    && !(LIBREOFFICE_PACKAGES.has(dep.name) && dep.license === 'MPL-2.0'))
+    && !(LIBREOFFICE_PACKAGES.has(dep.name) && dep.license === 'MPL-2.0')
+    && !(FONT_PACKAGES.has(dep.name) && dep.license === 'OFL-1.1'))
   if (rejected.length > 0) {
     throw new Error(`gen-third-party-notices: runtime ${rejected.map(dep => `${dep.name} (${dep.license})`).join(', ')} is not a permissive license; review the distribution terms and record the decision before regenerating.`)
   }
@@ -841,6 +843,12 @@ ${[...LIBREOFFICE_PACKAGES].map(name => `\`${name}\``).join(', ')} declare MPL-2
 
 The [kit repository](https://github.com/deepseek-ai/dsh-libreoffice-kit) supplies the corresponding LibreOffice source pin, modifications, build instructions, Node API, and artifact validation. Its engine packages retain their license and third-party notices; the Node API retains its MPL-2.0 declaration and NOTICE. Recipients must have access to those corresponding sources and notices.
 ` : ''}
+
+## Bundled fonts
+
+Onest and JetBrains Mono are distributed under OFL-1.1. The [font distribution decision](.agents/notes/implemented/architecture/2026-12-04-qg-font-distribution.md) records the accepted package identities and obligations.
+
+${[...FONT_PACKAGES].map(name => `### ${name}\n\n\`\`\`text\n${readFileSync(resolve(root, 'packages/client/ui-theme/node_modules', name, 'LICENSE'), 'utf8').trimEnd()}\n\`\`\``).join('\n\n')}
 
 ## Development-only npm dependencies
 
