@@ -3,7 +3,7 @@
 import { existsSync, globSync, statSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -94,10 +94,10 @@ it('hot-reloads a real client-plugin source edit without refreshing the page', a
     .map(async path => [path, await readFile(path)] as const))
   const originalClientArtifactPaths = new Set(originalClientArtifacts.map(([path]) => path))
   const originalSource = await readFile(sourcePath)
-  const oldText = 'Into the Unknown'
-  const sourceNeedle = "'hero.headline': 'Into the Unknown'"
+  const oldText = 'More actions'
+  const sourceNeedle = "'header.more': 'More actions'"
   const newText = `HMR UPDATED ${'x'.repeat(80)}`
-  const updatedSource = originalSource.toString().replace(sourceNeedle, `'hero.headline': '${newText}'`)
+  const updatedSource = originalSource.toString().replace(sourceNeedle, `'header.more': '${newText}'`)
   if (updatedSource === originalSource.toString()) throw new Error(`HMR source lacks ${JSON.stringify(sourceNeedle)}`)
 
   const subprocessCtx = new Context()
@@ -117,7 +117,7 @@ it('hot-reloads a real client-plugin source edit without refreshing the page', a
     ))
     await waitForOutput(watcher, /dev-web: watching/, 'pnpm run dev:web --skip-build --no-serve')
     host = subprocessCtx.subprocess.spawn(spawnSpec(
-      [process.execPath, binPath, 'web', '--no-open', '--port', '0'],
+      [process.execPath, binPath, 'web', '--patch', join(REPO_ROOT, 'apps/web/tests/pin-browse-picker.overlay.yml'), '--no-open', '--port', '0'],
       world,
       {
         DEEPSEEK_API_KEY: 'keyless-hmr-no-call',
@@ -130,7 +130,21 @@ it('hot-reloads a real client-plugin source edit without refreshing the page', a
     const pageErrors: string[] = []
     page.on('pageerror', error => pageErrors.push(String(error)))
     await page.goto(baseUrl, { waitUntil: 'load' })
-    await page.getByText(oldText, { exact: true }).waitFor({ timeout: 15_000 })
+    await page.getByRole('dialog', { name: 'Preview Notice' }).getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Add workspace', exact: true }).click()
+    const picker = page.getByRole('dialog', { name: 'Select Workspace Directory' })
+    await picker.getByRole('button', { name: 'Edit path' }).click()
+    await picker.getByRole('textbox', { name: 'Edit path' }).fill(REPO_ROOT)
+    await picker.getByRole('textbox', { name: 'Edit path' }).press('Enter')
+    await picker.getByRole('navigation').getByRole('button', { name: basename(REPO_ROOT), exact: true }).waitFor()
+    await picker.getByRole('button', { name: 'Open', exact: true }).click()
+    const input = page.locator('[data-composer-input][contenteditable="true"]').first()
+    await expect.poll(() => input.getAttribute('data-placeholder')).toContain('Describe what you want to build')
+    await input.click()
+    await page.keyboard.type('/goal ')
+    await expect.poll(() => input.textContent()).toBe('/goal ')
+    await input.press('Enter')
+    await page.getByRole('button', { name: oldText, exact: true }).waitFor({ timeout: 15_000 })
     const pageIdentity = await page.evaluate(() => {
       // In-page code: an import would not survive serialization, and the page
       // entropy source available in every context is getRandomValues.
@@ -140,7 +154,7 @@ it('hot-reloads a real client-plugin source edit without refreshing the page', a
     })
 
     await writeFile(sourcePath, updatedSource)
-    await page.getByText(newText, { exact: true }).waitFor({ timeout: 30_000 })
+    await page.getByRole('button', { name: newText, exact: true }).waitFor({ timeout: 30_000 })
     expect(await page.evaluate(() => (window as Window & { __dshHmrPageIdentity?: string }).__dshHmrPageIdentity))
       .toBe(pageIdentity)
     expect(pageErrors).toEqual([])

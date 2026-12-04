@@ -34,13 +34,13 @@
 }
 
 .primary {
-  background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-label-primary-foreground);
+  background: var(--dsw-alias-qg-action-fill);
+  color: var(--dsw-alias-qg-action-label);
 }
 
 @media (hover: hover) {
   .primary:hover:not(:disabled) {
-    background: var(--dsw-alias-button-primary-hover);
+    background: var(--dsw-alias-qg-action-hover);
   }
 
   .ghost:hover:not(:disabled) {
