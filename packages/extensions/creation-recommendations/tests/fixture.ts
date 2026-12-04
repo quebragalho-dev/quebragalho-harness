@@ -43,7 +43,7 @@ export async function writeBundle(directory: string, name: string): Promise<void
   await writeFile(join(directory, 'index.js'), 'export function apply(ctx) { ctx.provide("createdCounter", true) }\n')
 }
 
-export async function fixture(initial?: PageCardState) {
+export async function fixture(initial?: PageCardState, desktop = false) {
   const directory = await mkdtemp(join(tmpdir(), 'dsh-creation-'))
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(directory, { recursive: true, force: true }) })
@@ -76,7 +76,7 @@ export async function fixture(initial?: PageCardState) {
   ctx.provide('subagents', { startActivation })
   const workspace = join(directory, 'workspace')
   await mkdir(workspace)
-  ctx.provide('profileContext', { dir: directory, cwd: workspace })
+  ctx.provide('profileContext', { dir: directory, cwd: workspace, ...desktop && { guidance: { kind: 'qg-desktop', issueUrl: 'https://example.test/issues' } } })
   const agentHandle = await ctx.agents.create({ sessionId: brandString<SessionId>('creation-root'), meta: { cwd: workspace } })
   const agent = agentHandle.agent
   const events: SessionEvent[] = []

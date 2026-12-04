@@ -25,6 +25,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+An application that has no public CLI can pass `guidance: { kind: 'qg-desktop', issueUrl }` to `loadProfileDirectory` before boot. Missing or incompatible bundles then report in-app recovery actions. The loaded profile carries this choice into compatibility checks and reloads; ordinary CLI profiles retain their command-line instructions.
+
 Starting an app with this package is a small, explicit entry point: you give it a config file and it runs the whole boot. This section covers what you can do and what you get; the helper calls behind each outcome are documented in the folded implementation section.
 
 Profile loading removes retired installation-bundle selections from `dsh.profile.bundles` and rewrites the manifest only when needed, preserving other fields. [Team migration](../../../docs/upgrade-guide/v0.2.1-rc.2/session-team-mode/guide.md) describes the default composition and retained row overrides.

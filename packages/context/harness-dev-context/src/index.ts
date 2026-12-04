@@ -31,12 +31,15 @@ export interface Config {
   productName?: string
   /** Application name in GUI guidance and runtime context. Defaults to DeepSeek Harness Web GUI. */
   surfaceName?: string
+  /** Explain which application supplies the Web shell instead of suggesting a public CLI. */
+  desktopHost?: boolean
 }
 
 /** Schemastery validation for {@link Config}. */
 export const Config = zod.object({
   productName: zod.string().min(1).optional(),
   surfaceName: zod.string().min(1).optional(),
+  desktopHost: zod.boolean().optional(),
 }).default({})
 
 /** This installation's root, four directories above this package's source or built entry. */
@@ -54,16 +57,17 @@ const HARNESS_SOURCE_GUIDANCE = (productName: string): string => 'The checkout l
 
 const HARNESS_SOURCE_PROMPT = (productName: string, productIdentifier: string): string => `The runtime context names the ${productName} implementation checkout. ${HARNESS_SOURCE_GUIDANCE(productIdentifier)}`
 
-const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
+const WEB_SURFACE_GUIDANCE = (desktopHost: boolean): string => 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
   + 'The browser provides no implicit DOM, route, or screenshot context. '
   + 'The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while '
   + '`pnpm run dev:web` is also running from this same checkout to rebuild their bundles; verify that watcher before promising automatic updates. '
   + 'Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh. '
   + 'Starting another server does not update this GUI. '
-  + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
+  + (desktopHost ? 'The QG Code desktop host supplies window.__DSH_BOOT__; a standalone Vite server does not update this app. '
+    : 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. ')
   + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
 
-const WEB_SURFACE_PROMPT = (productName: string): string => `You are interacting with the user through the ${productName} whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
+const WEB_SURFACE_PROMPT = (productName: string, desktopHost: boolean): string => `You are interacting with the user through the ${productName} whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE(desktopHost)}`
 
 /**
  * Fixed text around the value in each paragraph that embedded it, frozen as
@@ -179,7 +183,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
     name: WEB_SURFACE,
     order: ctx.systemPrompt.getSectionOrder('WEB_SURFACE'),
     interpolate: false,
-    text: context => admitted(context).web ?? WEB_SURFACE_PROMPT(surfaceName),
+    text: context => admitted(context).web ?? WEB_SURFACE_PROMPT(surfaceName, config.desktopHost ?? false),
     retirement: 'The Web-client development instructions no longer apply.',
   })
   ctx.systemPrompt.context({

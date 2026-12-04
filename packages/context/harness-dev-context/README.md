@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-The shipped Web bundle mounts this plugin as its `harness-dev-context` row. Disable that row in a profile patch when the agent should not learn the harness checkout or GUI URL. The optional `productName` and `surfaceName` settings replace the product and application labels in new guidance; they default to the existing DeepSeek Harness and DeepSeek Harness Web GUI labels. The plugin activates only where every injected service exists: `systemPrompt`, `sessionProjections`, and the `webApp` service of the Web runtime, so `--help` and non-Web compositions never mount it.
+The shipped Web bundle mounts this plugin as its `harness-dev-context` row. Disable that row in a profile patch when the agent should not learn the harness checkout or GUI URL. The optional `productName` and `surfaceName` settings replace the product and application labels in new guidance; they default to the existing DeepSeek Harness and DeepSeek Harness Web GUI labels. Set `desktopHost: true` to describe the Desktop host rather than a public CLI as the source of the Web shell. The plugin activates only where every injected service exists: `systemPrompt`, `sessionProjections`, and the `webApp` service of the Web runtime, so `--help` and non-Web compositions never mount it.
 
 ### What the model gets
 

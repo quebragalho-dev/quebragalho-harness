@@ -25,6 +25,8 @@ kind: "package-library"
 <a id="use-this-package"></a>
 ## 使用本包
 
+没有公共 CLI 的应用可以在启动前向 `loadProfileDirectory` 传入 `guidance: { kind: 'qg-desktop', issueUrl }`。组合包缺失或不兼容时，诊断会给出应用内的处理方式。加载后的 profile 在兼容性检查和重载时保留此选择；普通 CLI profile 仍提供命令行说明。
+
 用此包启动应用是一个小而显式的入口：你给它一个配置文件，它运行整个启动过程。本节说明你能做什么、能得到什么；每个结果背后的 helper 调用记录在下方可折叠的实现章节中。
 
 profile 加载时会从 `dsh.profile.bundles` 移除已停用的安装方 bundle 选项，仅在需要时重写 manifest，保留其他字段。[Team 迁移](../../../docs/upgrade-guide/v0.2.1-rc.2/session-team-mode/guide.zh.md)说明默认组合与保留的行覆盖。

@@ -2158,6 +2158,8 @@ export interface Config {
   productName?: string
   /** Application name in GUI guidance and runtime context. Defaults to DeepSeek Harness Web GUI. */
   surfaceName?: string
+  /** Explain which application supplies the Web shell instead of suggesting a public CLI. */
+  desktopHost?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-harness-dev-context -->
@@ -6013,6 +6015,8 @@ export interface Config {
    * non-interactive layer can turn it off when its user is not in the GUI.
    */
   surfaceContext: boolean
+  /** Application label in the DSH_WEB_URL variable description. */
+  surfaceName?: string
   /**
    * Canonical HTTP(S) root to advertise in the printed and opened URL,
    * `DSH_WEB_URL`, and `webApp.getAdvertisedUrl()`, which supplies the Web GUI

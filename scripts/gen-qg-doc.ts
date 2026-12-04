@@ -52,12 +52,22 @@ export function generateQGDoc(root: string, check: boolean): void {
   const source = join(root, PACKAGE, 'skills/dsh-doc')
   if (!existsSync(join(source, 'SKILL.md'))) throw new Error(`Missing skill: ${source}`)
   const target = join(root, PACKAGE, 'desktop-skills/qg-doc')
+  const references = join(root, 'packages/extensions/creation-recommendations/references')
+  const desktopReferences = join(references, 'desktop')
   const expected = new Map<string, Buffer>()
+  for (const file of globSync('*.md', { cwd: references })) {
+    expected.set(join(desktopReferences, file), Buffer.from(readFileSync(join(references, file), 'utf8').replaceAll('`dsh-doc`', '`qg-doc`')))
+  }
   for (const path of files(source)) {
     const original = readFileSync(join(source, path))
     let content = original
     if (path.endsWith('.md')) {
-      const prose = brandProse(original.toString('utf8'))
+      let prose = brandProse(original.toString('utf8'))
+      if (path === join('references', 'plugin-development.md')) {
+        const cli = 'With `dsh` on the PATH, `dsh --profile "$DSH_PROFILE" --dump-config` prints the composed profile.'
+        if (!prose.includes(cli)) throw new Error(`Review Desktop profile inspection guidance in ${path}`)
+        prose = prose.replace(cli, 'In QG Code, use `cordis_inspect` to inspect the running configuration and Plugins for installed bundles and their enabled state. Do not assume a `dsh` command is installed.')
+      }
       content = Buffer.from(path === 'SKILL.md' ? prose.replace(/^---\nname: dsh-doc\n/u, '---\nname: qg-doc\n') : prose)
     }
     expected.set(join(target, path), content)
@@ -75,7 +85,7 @@ export function generateQGDoc(root: string, check: boolean): void {
     stale.push(path)
     if (!check) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes) }
   }
-  for (const path of files(target).map(file => join(target, file))) {
+  for (const path of [target, desktopReferences].flatMap(dir => files(dir).map(file => join(dir, file)))) {
     if (expected.has(path)) continue
     stale.push(path)
     if (!check) rmSync(path)

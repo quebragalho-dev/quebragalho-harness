@@ -14,7 +14,7 @@ it('brands prose but preserves commands, paths, URLs, expressions and example co
 it('reports the stale reference without overwriting it in check mode', () => {
   const root = mkdtempSync(join(tmpdir(), 'qg-doc-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
-  for (const path of ['packages/preset/agent-preset/skills', 'packages/bundle/web-app/presets', 'apps/desktop-host/desktop.patch.yml']) {
+  for (const path of ['packages/preset/agent-preset/skills', 'packages/bundle/web-app/presets', 'packages/extensions/creation-recommendations/references', 'apps/desktop-host/desktop.patch.yml']) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     cpSync(resolve(import.meta.dirname, '..', path), join(root, path), { recursive: true })
   }

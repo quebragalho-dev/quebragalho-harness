@@ -13,6 +13,15 @@
   config:
     productName: QG Code
     surfaceName: QG Code desktop app
+    desktopHost: true
+
+- id: web-runtime
+  config:
+    publicUrl: !!js ctx.webStartup.publicUrl
+    surfaceContext: true
+    surfaceName: QG Code desktop app
+    openBrowser: !!js ctx.webStartup.openBrowser
+    printUrl: true
 
 - insert:
     - id: desktop-qg-device-login
