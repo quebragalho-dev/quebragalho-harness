@@ -34,6 +34,8 @@ description: "在本地或 Windows／macOS Actions 中生成 Desktop 安装包�
 
 将 `DSH_DESKTOP_PACKAGE_CACHE_DIR` 设为绝对构建缓存目录以跨 checkout 复用；详见[缓存配置与生命周期](#desktop-runtime-preparation)。
 
+替换吉祥物时，更新 `apps/desktop/resources/icon.svg`、`icon-macos.svg` 和 `icon-windows.svg` 中嵌入的图片，然后在仓库根目录运行 `pnpm --dir apps/desktop run render:icons` 和 `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons`。
+
 <a id="release-versions"></a>
 
 ## 发布版本

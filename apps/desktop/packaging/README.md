@@ -34,6 +34,8 @@ Run local commands from the repository root after installing locked dependencies
 
 Set `DSH_DESKTOP_PACKAGE_CACHE_DIR` to an absolute build-cache directory for reuse across checkouts; see [cache configuration and lifecycle](#desktop-runtime-preparation).
 
+To replace the mascot, update the embedded image in `apps/desktop/resources/icon.svg`, `icon-macos.svg`, and `icon-windows.svg`, then run `pnpm --dir apps/desktop run render:icons` and `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons` from the repository root.
+
 <a id="release-versions"></a>
 
 ## Release versions

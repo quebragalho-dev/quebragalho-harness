@@ -1,11 +1,11 @@
 /**
- * Render the Windows tray icon with an enlarged whale from `resources/icon-windows.svg`.
+ * Render the Desktop application and Windows tray icons from their SVG sources.
  *
  * The tray shows the icon at 16 logical pixels, so Windows picks one of the
  * bundled bitmaps by display scale. Each size is rasterized from the vector
  * source separately instead of downscaling one large bitmap, which keeps edges
- * crisp at every scale. The committed `resources/tray-windows.ico` is the output;
- * rerun `pnpm run render:tray-icon` in `apps/desktop` after changing the vector source.
+ * crisp at every scale. Run `pnpm run render:icons` in `apps/desktop`
+ * after changing the SVG sources.
  */
 
 import { readFile, writeFile } from 'node:fs/promises'
@@ -101,12 +101,19 @@ export async function renderTrayIconEntries(svg: Buffer, sizes: readonly number[
   const source = svg.toString('utf8')
   const glyph = '<g id="tray-glyph"'
   if (!source.includes(glyph)) throw new Error('tray icon: SVG requires a tray-glyph group')
-  // Scale around the application tile center, retaining its background and the whale's aspect ratio.
-  const tray = Buffer.from(source.replace(glyph, `${glyph} transform="translate(552 544) scale(1.2) translate(-552 -544)"`))
   return Promise.all(sizes.map(async size => ({
     size,
-    png: await sharp(tray, { density: SOURCE_DENSITY * size / SOURCE_EDGE }).resize(size, size).png().toBuffer(),
+    png: await sharp(svg, { density: SOURCE_DENSITY * size / SOURCE_EDGE }).resize(size, size).png().toBuffer(),
   })))
+}
+
+/**
+ * Rasterize an application icon at the packaged 1024-pixel size.
+ * @param svg - Application icon SVG bytes.
+ * @returns PNG bytes.
+ */
+export async function renderDesktopIcon(svg: Buffer): Promise<Buffer> {
+  return sharp(svg).resize(1024, 1024).png().toBuffer()
 }
 
 function pngDimensions(png: Buffer): { width: number; height: number } {
@@ -117,7 +124,12 @@ function pngDimensions(png: Buffer): { width: number; height: number } {
 async function main(): Promise<void> {
   const entries = await renderTrayIconEntries(await readFile(TRAY_ICON_PATHS.source))
   await writeFile(TRAY_ICON_PATHS.output, packIco(entries))
-  console.info(`tray icon: wrote ${TRAY_ICON_PATHS.output} with ${entries.map(entry => String(entry.size)).join(', ')} px bitmaps`)
+  for (const name of ['icon', 'icon-macos', 'icon-windows']) {
+    const source = new URL(`../resources/${name}.svg`, import.meta.url)
+    const output = new URL(`../resources/${name}.png`, import.meta.url)
+    await writeFile(output, await renderDesktopIcon(await readFile(source)))
+  }
+  console.info(`desktop icons: wrote PNGs and ${TRAY_ICON_PATHS.output}`)
 }
 
 if (process.argv[1] !== undefined && import.meta.filename === resolve(process.argv[1])) await main()
