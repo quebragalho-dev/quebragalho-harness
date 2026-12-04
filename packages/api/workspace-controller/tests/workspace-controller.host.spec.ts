@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -52,7 +52,7 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve }
 }
 
-async function harness(options: { systemDocuments?: boolean } = {}) {
+async function harness(options: { systemDocuments?: boolean; defaultWorkspaceLocation?: 'home' | 'documents' } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-workspace-controller-')))
   tempDirs.push(root)
   const ctx = new Context()
@@ -72,7 +72,10 @@ async function harness(options: { systemDocuments?: boolean } = {}) {
     resources: { register: vi.fn(() => dispose) },
   } as never)
   new RemoteAccessService(ctx)
-  const controller = new WorkspaceController(ctx, options.systemDocuments === true ? {} : { documentsDirectory: root })
+  const controller = new WorkspaceController(ctx, {
+    defaultWorkspaceLocation: options.defaultWorkspaceLocation ?? 'home',
+    ...(options.systemDocuments === true ? {} : { documentsDirectory: root }),
+  })
   return { controller, ctx, root, storageDomain }
 }
 
@@ -585,21 +588,32 @@ describe('WorkspaceController follow', () => {
 describe('first-use Remote', () => {
   it('reuses an initialized Workspace without looking up system Documents', async () => {
     const { controller, ctx, root } = await harness({ systemDocuments: true })
-    const workspace = await ctx.workspaceRegistry.initializeDefault(async () => root)
+    const workspace = await ctx.workspaceRegistry.initializeDefault(async () => ({ path: root, create: false }))
     const signal = AbortSignal.abort()
     await expect(controller.initializeDefault(signal))
       .resolves.toMatchObject({ workspace: { workspaceId: workspace!.id, path: root, title: basename(root) } })
   })
 
-  it('returns a durable Workspace named after its fixed directory without allocating a Session', async () => {
-    const { controller, ctx, root } = await harness()
+  it('uses the existing home directory without creating a child or allocating a Session', async () => {
+    const { controller, ctx } = await harness()
     const signal = new AbortController().signal
     const result = await controller.initializeDefault(signal)
-    expect(result!.workspace.path).toBe(join(root, 'deepseek-harness', DEFAULT_WORKSPACE_DIRECTORY))
-    expect(result!.workspace.title).toBe(DEFAULT_WORKSPACE_DIRECTORY)
-    expect(existsSync(result!.workspace.path)).toBe(true)
+    expect(result!.workspace.path).toBe(homedir())
+    expect(result!.workspace.title).toBe(basename(homedir()))
     expect(ctx.sessions.list()).toEqual([])
     expect(await controller.initializeDefault(signal)).toEqual(result)
+  })
+
+  it('creates the default Workspace under Documents when explicitly configured', async () => {
+    const { controller, root } = await harness({ defaultWorkspaceLocation: 'documents' })
+    const path = join(root, DEFAULT_WORKSPACE_DIRECTORY)
+    await expect(controller.initializeDefault(new AbortController().signal)).resolves.toMatchObject({ workspace: { path } })
+    expect(existsSync(path)).toBe(true)
+  })
+
+  it('rejects a missing location at load', () => {
+    expect(() => WorkspaceController.Config({ documentsDirectory: '/documents' } as never))
+      .toThrow('defaultWorkspaceLocation')
   })
 
   it('skips ineligible first use and propagates preparation failures', async () => {
