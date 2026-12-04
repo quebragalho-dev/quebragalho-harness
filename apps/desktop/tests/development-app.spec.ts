@@ -28,8 +28,9 @@ it.skipIf(process.platform !== 'darwin')('declares the QG Code dev bundle identi
     mainPort: 9229, rendererPort: 9222, hostPort: 9230, openDevtools: '0' })
   const plist = join(executable, '..', '..', 'Info.plist')
   const json = execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', plist], { encoding: 'utf8' })
-  expect(JSON.parse(json)).toMatchObject({
-    CFBundleIdentifier: expect.stringMatching(/^dev\.quebragalho\.code\.dev\.[a-f0-9]{12}$/u),
+  const metadata: unknown = JSON.parse(json)
+  expect(metadata).toHaveProperty('CFBundleIdentifier', expect.stringMatching(/^dev\.quebragalho\.code\.dev\.[a-f0-9]{12}$/u))
+  expect(metadata).toMatchObject({
     CFBundleName: 'QG Code Dev',
     CFBundleDisplayName: 'QG Code Dev',
     CFBundleURLTypes: [{ CFBundleURLName: 'QG Code', CFBundleURLSchemes: ['qg-code'], CFBundleTypeRole: 'Viewer' }],
