@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
+import { readFileSync } from 'node:fs'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
@@ -56,7 +57,12 @@ async function main(): Promise<void> {
   // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
   process.env.DSH_PRIMARY_RUNTIME = process.argv[4] || join(runtimeDir, '..', 'runtime', 'primary-runtime')
   const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'package.json')
-  const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
+  const manifest = JSON.parse(readFileSync(installAnchor, 'utf8')) as { bugs: { url: string } }
+  const issueUrl = new URL(manifest.bugs.url)
+  if (issueUrl.protocol !== 'https:') throw new Error('Desktop package bugs.url must be an HTTPS URL')
+  const profile = loadProfileDirectory('dsh', projectDir, installAnchor, {
+    guidance: { kind: 'qg-desktop', issueUrl: issueUrl.href },
+  })
   reportSkippedBundles('dsh', profile)
   const application = runProfile({
     environment: loadLayeredEnv('dsh'),
