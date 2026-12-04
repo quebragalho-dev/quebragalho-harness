@@ -26,7 +26,7 @@ describe('desktop package target', () => {
   })
 
   it('rejects unsupported targets and hosts before building', () => {
-    expect(() => resolveDesktopPackageTarget('linux-x64', 'linux', 'x64')).toThrow(/unsupported target/u)
+    expect(resolveDesktopPackageTarget('linux-x64', 'linux', 'x64').name).toBe('linux-x64')
     expect(() => resolveDesktopPackageTarget('win-x64', 'darwin', 'arm64')).toThrow(/Windows x64/u)
     expect(() => resolveDesktopPackageTarget('mac-arm64', 'darwin', 'x64')).toThrow(/Apple Silicon/u)
     expect(() => resolveDesktopPackageTarget('mac-arm64', 'linux', 'arm64')).toThrow(/macOS/u)
@@ -147,6 +147,11 @@ describe('desktop package target', () => {
       DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
     })
   })
+})
+
+it.each(['--unsigned', '--skip-notarization', '--dir', '--prepare-only'])('rejects a signed preview with %s', (flag) => {
+  expect(() => parseDesktopPackageInvocation(['mac-arm64', '--preview', flag], 'darwin', 'arm64'))
+    .toThrow('--preview requires a signed and notarized macOS DMG build')
 })
 
 it('allows skipping notarization only for signed macOS packages', () => {

@@ -12,8 +12,8 @@
   en: e98e516b9e1bd0f4
   zh: 1a2abd7d89ef78a1
 /desktop-packaging/table-of-contents:
-  en: a6203dc2e690c7e1
-  zh: 07b516549b8e3328
+  en: 6e8df2e32004e177
+  zh: 2d02b989630b8772
 /desktop-packaging/choose-a-build-path:
   en: 1e3a9b7a437b467f
   zh: 76906791abcefeb9
@@ -21,20 +21,29 @@
   en: 12dcd94e8d332b08
   zh: ba304a623902c9be
 /desktop-packaging/configuration-and-local-builds:
-  en: 5b4f0f80a117f202
-  zh: ff05be196c181087
+  en: a6543b4d85c22f8b
+  zh: 2901a2aa81dfd571
+/desktop-packaging/github-actions-previews-and-releases:
+  en: 931e4b9aa7c01a34
+  zh: dfdd109d5ba8a16f
 /desktop-packaging/windows-actions-packaging:
-  en: b39449c2f945cab9
-  zh: a742ba9efa282be8
-/desktop-packaging/macos-self-hosted-packaging:
-  en: b7c6668f451d2e16
-  zh: d3125c2bb6cf8e7b
+  en: b3ad8a81638a55e4
+  zh: 750a8ade55680ef7
+/desktop-packaging/macos-actions-packaging:
+  en: b575372575b0dc5d
+  zh: ec4a5fc71e2a48fe
 /desktop-packaging/unsigned-windows-test-installer:
-  en: f429bc0c280e2dfa
-  zh: 4adbcc9e906bdf80
+  en: 63a34d41ebdfcf05
+  zh: 5f9a83d7f7dfb572
 /desktop-packaging/local-macos-dmg-without-release-signing:
-  en: 1d82cd4f5e1b0277
-  zh: c35a4ec4f8f0619b
+  en: fdf1b972e96a17c4
+  zh: ac0707d8668bd43d
+/desktop-packaging/signed-macos-preview:
+  en: 3e407e7d5699e5dc
+  zh: 3e4755dd70bf6bed
+/desktop-packaging/signed-macos-preview/windows-and-linux-update-manifests:
+  en: 8148d9a7258a99ac
+  zh: 93750a98f4468a65
 /desktop-packaging/macos-release-signing-and-diagnostics:
   en: a0b4aa1080ecf6fb
   zh: 37d4b8934f89bee8

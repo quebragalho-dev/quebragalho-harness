@@ -88,7 +88,7 @@ describe('desktop macOS release signature', () => {
       },
       publish: [{
         provider: 'generic',
-        url: 'https://desktop-updates.example.com/dsh-desk/0123456789abcdef0123456789abcdef/feeds/mac-arm64/',
+        url: 'https://github.com/quebragalho-dev/quebragalho-harness/releases/download/',
         channel: 'stable',
       }],
     })
