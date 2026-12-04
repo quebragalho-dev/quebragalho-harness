@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-04-qg-font-distribution.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-04-qg-font-distribution.md
+/agent-note-qg-font-distribution:
+  en: da168eb28126dc37
+  zh: 4339f40c8752cf8e
+/agent-note-qg-font-distribution/problem:
+  en: fd6f03a56cb81b58
+  zh: 1b0292552ba7ccd4
+/agent-note-qg-font-distribution/decision:
+  en: cfd6c33fd52494ab
+  zh: 1064a6761aba1546
+/agent-note-qg-font-distribution/alternatives-considered:
+  en: f8c7c31d2286a55f
+  zh: e8141d61f4bd8942
+/agent-note-qg-font-distribution/consequences:
+  en: 39ec4a036ae4ec02
+  zh: d8f7a6ee1f083c12

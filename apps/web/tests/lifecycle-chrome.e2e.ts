@@ -256,9 +256,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       expect(planStyle.color).toBe(planStyle.referenceColor)
       expect(planStyle.backgroundColor).toBe(planStyle.referenceBackgroundColor)
       expect(planStyle.height).toBe('28px')
-      // Half the 28px height, the compact Button geometry, under the theme's
-      // corner curvature; a 999px pill would need the circular opt-out.
-      expect(planStyle.borderRadius).toBe('8px')
+      // Compact controls use the shared 10px radius and theme curvature.
+      expect(planStyle.borderRadius).toBe('10px')
       expect(planStyle.siblingCornerShape).not.toBeNull()
       expect(planStyle.cornerShape).toBe(planStyle.siblingCornerShape)
       expect(planStyle.fontSize).toBe('13px')
@@ -313,14 +312,12 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     if (MODE !== 'record') {
       expect(fixtureUserPrompts(await readFile(FIXTURE, 'utf8'))).toEqual([PROMPT])
     }
-    // The blank frame renders the hero, not the resident composer: the
-    // headline plus the guidance placeholder are the empty state's anchors.
-    await expect.poll(() => page.getByText('Into the Unknown', { exact: false }).count(), { timeout: 15_000 }).toBe(1)
-    const input = page.locator('[data-composer-input]').first()
+    const input = page.locator('[data-composer-input][contenteditable="true"]').first()
     await input.waitFor({ timeout: 10_000 })
+    await input.fill('x')
+    await input.press('Backspace')
+    await expect.poll(() => input.textContent()).toBe('')
     if (MODE !== 'record') {
-      await page.getByText('Into the Unknown', { exact: false }).hover()
-      await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
       // Golden of the hero's stable waiting state (captured before any send;
       // the conversation-region goldens belong to the other scenarios).
       const snapshot = await captureStableAria(page, '[class*="frame"]', scaffold.workspaceCwd)

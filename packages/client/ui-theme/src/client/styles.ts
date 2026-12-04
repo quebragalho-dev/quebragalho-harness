@@ -1,5 +1,7 @@
 /** Theme CSS is compiled into module resources; DPR presentation follows the plugin lifetime. */
 import type { Context } from '@deepseek-ai/cordis'
+import '@fontsource-variable/onest/index.css'
+import '@fontsource-variable/jetbrains-mono/index.css'
 import '../styles/base.css'
 import '../styles/corner-shape.css'
 import '../styles/design-platform.css'
