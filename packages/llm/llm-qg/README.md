@@ -39,7 +39,7 @@ Desktop configures the initial selection through the `agent-default-model` row (
 
 Every request resolves `credentialKey('qg-account', 'default')` from `ctx.credentials` in the Host. The only credential header is `Authorization: Bearer`. Environment keys and pi-ai login records are not consulted. Missing credentials fail with `MISSING_CREDENTIAL` and tell the user to log in. QG 401, 403, 429, and 503 responses become structured `LlmError` values; 429 preserves `Retry-After` as a positive delay in milliseconds.
 
-The raw catalog keeps absent and `null` capacities and capabilities unknown. USD and BRL prices remain decimal strings; unknown response fields are ignored. The pi-ai transport receives explicit configured fallback capacities only where its request model requires a positive value; model-facing catalog metadata continues to omit unknown values.
+The raw catalog keeps absent and `null` capacities and capabilities unknown. `capabilities.reasoning: true` indicates support, not selectable effort levels. Reasoning returned in the stream is retained. USD and BRL prices remain decimal strings; unknown response fields are ignored. The pi-ai transport receives explicit configured fallback capacities only where its request model requires a positive value; model-facing catalog metadata continues to omit unknown values.
 
 ### Scope
 

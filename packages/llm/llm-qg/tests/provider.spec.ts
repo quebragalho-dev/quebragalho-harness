@@ -80,6 +80,21 @@ it('uses only the current vault Bearer for both endpoints and streams content be
   expect(received).toEqual([['/v1/models', true], ['/v1/models', true], ['/v1/chat/completions', true]])
 })
 
+it('streams reasoning without offering effort levels that the catalog did not disclose', async () => {
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') { res.end(JSON.stringify({ data: [{ id: request.model, capabilities: { reasoning: true } }] })); return }
+    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(404); res.end(); return }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"reasoning_content":"thinking","content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  expect((await ctx.llm.resolveModelInfo('qg', request.model)).reasoning).toBeUndefined()
+  const chunks = await collect(ctx.llm.stream(request))
+  expect(chunks).toContainEqual(expect.objectContaining({ type: 'reasoning-delta', text: 'thinking' }))
+  expect(chunks).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'hello' }))
+  expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
+})
+
 it.each([[401, 'INVALID_CREDENTIAL'], [403, 'AUTH'], [429, 'RATE_LIMIT'], [503, 'SERVER']] as const)(
   'retains HTTP %i facts for both catalog and inference', async (status, code) => {
     let catalogError = true

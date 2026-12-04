@@ -40,7 +40,7 @@ Desktop 通过 `agent-default-model` 配置初始选择（`qg` / `muse-spark-1.3
 
 每次请求都在 Host 中从 `ctx.credentials` 解析 `credentialKey('qg-account', 'default')`。唯一的凭据头为 `Authorization: Bearer`。不会读取环境密钥或 pi-ai 登录记录。缺少凭据时返回 `MISSING_CREDENTIAL`。QG 的 401、403、429 和 503 响应会转换为结构化 `LlmError`；429 的 `Retry-After` 会转换为正数毫秒延迟。
 
-原始目录会把缺失和 `null` 容量及能力保留为未知。美元和巴西雷亚尔价格保留为十进制字符串；未知字段会被忽略。只有 pi-ai 请求模型需要正数时才使用显式配置的容量回退值；模型目录元数据不会把未知值改成零。
+原始目录会把缺失和 `null` 容量及能力保留为未知。`capabilities.reasoning: true` 表示模型支持推理，不代表可选择推理强度。流中返回的推理内容会被保留。美元和巴西雷亚尔价格保留为十进制字符串；未知字段会被忽略。只有 pi-ai 请求模型需要正数时才使用显式配置的容量回退值；模型目录元数据不会把未知值改成零。
 
 ### 范围
 
