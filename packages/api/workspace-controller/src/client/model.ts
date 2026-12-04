@@ -10,6 +10,7 @@ import type {
   WorkspaceBaseline,
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
+  WorkspaceDefaultDirectoryValue,
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
   WorkspaceOrderValue,
@@ -109,6 +110,26 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
   async initializeDefault(signal?: AbortSignal): Promise<RemoteResult<WorkspaceValue | undefined>> {
     const result = await this.remote.initializeDefault(signal)
     if (result.ok && result.value !== undefined) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * Read the effective default Workspace directory without creating anything.
+   * @param signal - caller lifetime.
+   * @returns generated Remote result.
+   */
+  async resolveDefaultDirectory(signal?: AbortSignal): Promise<RemoteResult<WorkspaceDefaultDirectoryValue>> {
+    return await this.remote.resolveDefaultDirectory(signal)
+  }
+
+  /**
+   * Mark the Workspace owning an existing directory as the default and merge its authoritative row.
+   * @param path - existing directory to mark as the default Workspace.
+   * @returns generated Remote result.
+   */
+  async setDefaultDirectory(path: string): Promise<RemoteResult<WorkspaceValue>> {
+    const result = await this.remote.setDefaultDirectory({ path })
+    if (result.ok) this.upsert(result.value.workspace)
     return result
   }
 

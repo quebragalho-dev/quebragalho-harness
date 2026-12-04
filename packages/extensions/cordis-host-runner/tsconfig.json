@@ -27,6 +27,15 @@
       "path": "../../core/agent"
     },
     {
+      "path": "../../credentials/authorization"
+    },
+    {
+      "path": "../../credentials/credentials"
+    },
+    {
+      "path": "../../credentials/credentials-local"
+    },
+    {
       "path": "../../api/gateway/tsconfig.host.json"
     },
     {

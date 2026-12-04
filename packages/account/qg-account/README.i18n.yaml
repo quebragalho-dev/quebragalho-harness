@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/qg-account/README.md
+/:
+  en: 0ce9c6952d218e8c
+  zh: 35260a290af34c99
+/dsh-qg-account:
+  en: d0e3051dc5b69710
+  zh: 81dc3598aa0b72bb
+/dsh-qg-account/summary:
+  en: 59a41fcc264519c3
+  zh: 4f9652cd4b9d6e04
+/dsh-qg-account/table-of-contents:
+  en: 4622d6e51240077e
+  zh: d5784e7e0aaa71a2
+/dsh-qg-account/remote-operations:
+  en: af041de731e231a5
+  zh: 96b42d3aae1bf6da
+/dsh-qg-account/configuration-and-request-limits:
+  en: 7c87ce15b2b684d2
+  zh: e4091fa44586ce4d
+/dsh-qg-account/model-experience:
+  en: 4cdd927b168d3980
+  zh: a765764a45b3bf4e
+/dsh-qg-account/model-experience/kv-cache-effect:
+  en: ca3015e252db0114
+  zh: 20853faa41f3851c
+/dsh-qg-account/known-limitations-and-deferred-work:
+  en: 8140d191e557f730
+  zh: b65493f7bf601a41
+/dsh-qg-account/known-limitations-and-deferred-work/dev-note:
+  en: 2b8b344635f2124b
+  zh: e872be1ab0a57603

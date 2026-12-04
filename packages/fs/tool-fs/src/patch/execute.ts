@@ -1,12 +1,13 @@
 /** Sequential provider commits with truthful partial results and uncertainty checks. */
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError } from '@deepseek-ai/dsh-fs'
-import type { FsInfo, FsTarget } from '@deepseek-ai/dsh-fs'
+import type { FsInfo, FsTarget, FsTargetKey } from '@deepseek-ai/dsh-fs'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { FsSandboxController } from '../sandbox.ts'
-import { destinationIntent, mutationTargets, patchFailure, sourceIntent } from './plan.ts'
+import { sessionResolveOptions } from '../session-cwd.ts'
+import { destinationIntent, patchFailure, sourceIntent } from './plan.ts'
 import type { PatchExecutionReport, PatchOperationOutcome, PlannedOperation } from './types.ts'
 
 interface BeforeTarget {
@@ -35,11 +36,12 @@ async function unchanged(ctx: Context, before: readonly BeforeTarget[]): Promise
  * @param exec - session actor and cancellation signal.
  * @param policy - request's resolved confinement policy.
  * @param operations - operations that all passed preflight.
+ * @param approvedTargets - targets already approved by the whole-patch admission pass.
  * @returns known changes, failed or unknown effects, and skipped successors in patch order.
  */
 export async function commitPatch(
   ctx: Context, sandbox: FsSandboxController, exec: ToolExecution, policy: SandboxExecutionPolicy | undefined,
-  operations: readonly PlannedOperation[],
+  operations: readonly PlannedOperation[], approvedTargets?: ReadonlySet<FsTargetKey>,
 ): Promise<PatchExecutionReport> {
   const outcomes: PatchOperationOutcome[] = operations.map(operation => ({ status: 'skipped', operation: operation.record }))
   let cancelled = false
@@ -48,11 +50,26 @@ export async function commitPatch(
     let started = false
     let before: BeforeTarget[] = []
     let failurePath = operation.target.displayPath
-    const target = operation.target
     const record = operation.record
     let outcome: PatchOperationOutcome
     try {
-      before = await Promise.all(mutationTargets(operation).map(async target => ({ target, info: await ctx.fs.stat(target, exec.signal) })))
+      const resolveOptions = await sessionResolveOptions(ctx, exec)
+      const target = await ctx.fs.resolve(operation.rawPath, resolveOptions)
+      const destination = operation.kind === 'move'
+        ? await ctx.fs.resolve(operation.rawDestination, resolveOptions)
+        : undefined
+      const targets = destination === undefined ? [target] : [destination, target]
+      for (const current of targets) {
+        if (approvedTargets !== undefined) {
+          if (!approvedTargets.has(current.targetKey)) {
+            throw new FsError(`cannot commit "${current.displayPath}": target identity changed after approval`, 'FS_SANDBOX_DENIED')
+          }
+        } else {
+          await sandbox.approveProtectedMutation('apply_patch', current, policy, exec)
+        }
+      }
+      failurePath = target.displayPath
+      before = await Promise.all(targets.map(async current => ({ target: current, info: await ctx.fs.stat(current, exec.signal) })))
       switch (operation.kind) {
         case 'add': {
           const intent = await destinationIntent(ctx, exec, target)
@@ -79,18 +96,19 @@ export async function commitPatch(
           break
         }
         case 'move': {
+          if (destination === undefined) throw new Error('patch commit lost its move destination')
           const expectedSource = await sourceIntent(ctx, exec, target, 'edit')
-          failurePath = operation.destination.displayPath
-          const expectedDestination = await destinationIntent(ctx, exec, operation.destination)
+          failurePath = destination.displayPath
+          const expectedDestination = await destinationIntent(ctx, exec, destination)
           started = true
-          const result = await ctx.fs.moveFile(target, operation.destination, {
+          const result = await ctx.fs.moveFile(target, destination, {
             hunks: operation.hunks,
             ...(expectedSource === undefined ? {} : { expectedSource }),
             ...(expectedDestination === undefined ? {} : { expectedDestination }),
           }, exec.signal, policy)
-          const changes = [{ path: ctx.fs.processPath(operation.destination),
+          const changes = [{ path: ctx.fs.processPath(destination),
             before: result.destination.before, after: result.destination.after }]
-          ctx.emit('fs/observed', operation.destination, { kind: 'present', version: result.destination.version }, exec)
+          ctx.emit('fs/observed', destination, { kind: 'present', version: result.destination.version }, exec)
           if (result.sourceDeleted) {
             ctx.emit('fs/observed', target, { kind: 'absent' }, exec)
             outcome = { status: 'completed', operation: record, changes: [...changes, { path: ctx.fs.processPath(target), before: result.sourceBefore, after: null }] }

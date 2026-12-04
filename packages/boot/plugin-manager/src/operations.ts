@@ -9,7 +9,7 @@ import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import {
   assertBundlePlatform, UnsupportedBundlePlatformError, bundlePatchPaths, initProfile, readProfileManifest,
   resolveBundleDir, resolveProfileDir, loadOverlayPatches, composeEntries, readProfileVersionExemptions,
-  evaluatePluginCompatibility, pluginCompatibilityWarning, type ProfileManifest,
+  evaluatePluginCompatibility, pluginCompatibilityWarning, type ProfileGuidance, type ProfileManifest,
 } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, DEFAULT_PROFILE_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
@@ -21,6 +21,8 @@ export { setProfileVersionExemption, readProfileVersionExemptions } from '@deeps
 
 /** Profile and invocation locations supplied by the launcher. */
 export interface PackageOperationContext {
+  /** Recovery actions available to the user when a package transaction fails. */
+  guidance?: ProfileGuidance | undefined
   profile: string
   /** Explicit directory for an application-owned profile; named CLI profiles resolve under home. */
   dir?: string
@@ -76,10 +78,11 @@ export function anchorPathSpec(argument: string, cwd: string): string {
  * @param name Installed dependency or installation-owned package name.
  * @param dir Profile directory.
  * @param anchor Installation manifest.
+ * @param guidance Recovery instructions for an unresolved bundle.
  * @returns Resolved metadata, or undefined for packages without bundle metadata.
  */
-export function bundleManifest(name: string, dir: string, anchor: string): ProfileManifest | undefined {
-  const packageDir = resolveBundleDir('dsh', name, anchor, dir)
+export function bundleManifest(name: string, dir: string, anchor: string, guidance?: ProfileGuidance): ProfileManifest | undefined {
+  const packageDir = resolveBundleDir('dsh', name, anchor, dir, guidance)
   const manifest = readProfileManifest('dsh', packageDir)
   return manifest.dsh?.bundle?.patch === undefined ? undefined : manifest
 }
@@ -93,7 +96,9 @@ export async function saveManifest(dir: string, manifest: ProfileManifest): Prom
 }
 
 /** Reconcile bundle selection, returning platform denials without saving any selection changes. */
-async function reconcile(before: ProfileManifest, dir: string, anchor: string, options: PackageOperationOptions): Promise<string[]> {
+async function reconcile(
+  before: ProfileManifest, dir: string, { installAnchor: anchor, guidance }: PackageOperationContext, options: PackageOperationOptions,
+): Promise<string[]> {
   const after = readProfileManifest('dsh', dir)
   const dependencies = Object.keys(after.dependencies ?? {})
   const beforeDeps = new Set(Object.keys(before.dependencies ?? {}))
@@ -101,21 +106,21 @@ async function reconcile(before: ProfileManifest, dir: string, anchor: string, o
   const unsupported: string[] = []
   const bundles = previous.filter((name) => {
     if (!beforeDeps.has(name) && !dependencies.includes(name)) return true
-    return dependencies.includes(name) && bundleManifest(name, dir, anchor) !== undefined
+    return dependencies.includes(name) && bundleManifest(name, dir, anchor, guidance) !== undefined
   })
   for (const name of dependencies) {
     if (beforeDeps.has(name)) continue
-    const metadata = bundleManifest(name, dir, anchor)
+    const metadata = bundleManifest(name, dir, anchor, guidance)
     if (metadata?.dsh?.bundle === undefined) {
       options.onOutput?.(`dsh: warning: ${name} declares no dsh.bundle — installed as a plain dependency, not a profile layer\n`, 'stderr')
       continue
     }
-    try { assertBundlePlatform(metadata.dsh.bundle.platforms, process.platform) } catch (error) {
+    try { assertBundlePlatform(metadata.dsh.bundle.platforms, process.platform, {}, guidance) } catch (error) {
       if (!(error instanceof UnsupportedBundlePlatformError)) throw error
       unsupported.push(`${name}: ${error.message}`)
       continue
     }
-    for (const file of bundlePatchPaths(resolveBundleDir('dsh', name, anchor, dir), metadata.dsh.bundle)) loadOverlayPatches('dsh', file)
+    for (const file of bundlePatchPaths(resolveBundleDir('dsh', name, anchor, dir, guidance), metadata.dsh.bundle)) loadOverlayPatches('dsh', file)
     if (!bundles.includes(name)) {
       bundles.push(name)
     }
@@ -350,8 +355,11 @@ export async function runProfilePnpm(
     if (unmet !== 'unexpected-package') unmet = code
     warnings.push(warning)
   }
+  const prefix = context.guidance?.kind === 'qg-desktop' ? 'QG Code:' : 'dsh:'
+  const installationRejected = (reasons: readonly string[], restoration: string) =>
+    `\n${prefix} installation rejected: ${reasons.join('\n')}\n${prefix} ${restoration}.\n`
   const rejected = async (warnings: readonly string[], restoration: string): Promise<PackageResult> => {
-    const diagnostic = `\ndsh: installation rejected: ${warnings.join('\n')}\ndsh: ${restoration}.\n`
+    const diagnostic = installationRejected(warnings, restoration)
     await log.write(diagnostic)
     options.onOutput?.(diagnostic, 'stderr')
     append(Buffer.from(diagnostic))
@@ -372,7 +380,7 @@ export async function runProfilePnpm(
       if (manifest === undefined) continue
       const issue = evaluatePluginCompatibility(manifest, exemptions)
       if (issue !== undefined && !issue.exempted) {
-        preflight.push(pluginCompatibilityWarning(issue))
+        preflight.push(pluginCompatibilityWarning(issue, context.guidance))
         incompatible.push(incompatiblePlugin(issue))
       }
     } catch (error) { void error; continue }
@@ -522,7 +530,7 @@ export async function runProfilePnpm(
           for (const candidate of [manifest, ...bundleComponentManifests(manifest, packageDir, context.installAnchor)]) {
             const issue = evaluatePluginCompatibility(candidate, readProfileVersionExemptions(dir))
             if (issue !== undefined && !issue.exempted) {
-              found.push(pluginCompatibilityWarning(issue))
+              found.push(pluginCompatibilityWarning(issue, context.guidance))
               issues.push(incompatiblePlugin(issue))
             }
           }
@@ -558,16 +566,21 @@ export async function runProfilePnpm(
         exitCode = 1
         const restoration = repaired.exitCode === 0
           ? 'restored package.json, pnpm-lock.yaml, and node_modules'
-          : "restored package.json and pnpm-lock.yaml, but node_modules could not be reinstalled; run 'dsh plugin install'"
-        const diagnostic = `\ndsh: installation rejected: ${warnings.join('\n')}\ndsh: ${restoration}.\n`
+          : context.guidance?.kind === 'qg-desktop'
+            ? `restored the profile manifest and lockfile, but not its installed dependencies. Stop changing plugins. Keep the installation log and report it at ${context.guidance.issueUrl}`
+            : "restored package.json and pnpm-lock.yaml, but node_modules could not be reinstalled; run 'dsh plugin install'"
+        const diagnostic = installationRejected(warnings, restoration)
         await log.write(diagnostic)
         options.onOutput?.(diagnostic, 'stderr')
         append(Buffer.from(diagnostic))
       } else if (options.activateNewBundles !== false) {
-        const unsupported = await reconcile(before, dir, context.installAnchor, options)
+        const unsupported = await reconcile(before, dir, context, options)
         if (unsupported.length > 0) {
           exitCode = 1
-          const diagnostic = `\ndsh: bundle activation rejected: ${unsupported.join('\n')}\ndsh: installed dependencies remain; bundle selection is unchanged. Use a supported Host or remove the unwanted dependencies with 'dsh plugin remove <package>'.\n`
+          const remedy = context.guidance?.kind === 'qg-desktop'
+            ? 'Use a supported platform or remove the bundle if Plugin Manager lists it as removable.'
+            : "Use a supported Host or remove the unwanted dependencies with 'dsh plugin remove <package>'."
+          const diagnostic = `\n${prefix} bundle activation rejected: ${unsupported.join('\n')}\n${prefix} installed dependencies remain; bundle selection is unchanged. ${remedy}\n`
           await log.write(diagnostic)
           options.onOutput?.(diagnostic, 'stderr')
           append(Buffer.from(diagnostic))

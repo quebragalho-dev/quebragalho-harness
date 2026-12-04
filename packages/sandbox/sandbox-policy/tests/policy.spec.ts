@@ -4,8 +4,8 @@
  * override kit (fold + write path) every enforcing capability reads.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -16,7 +16,14 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt, { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-async function mounted(config: { mode?: 'read-only' | 'workspace-write' | 'danger-full-access'; workspaceRoot?: string; additionalWritableRoots?: string[] } = {}) {
+async function mounted(config: {
+  mode?: 'read-only' | 'workspace-write' | 'danger-full-access'
+  workspaceRoot?: string
+  additionalWritableRoots?: string[]
+  protectedFiles?: string[]
+  protectedDirectories?: string[]
+  protectedHomeDirectories?: string[]
+} = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SandboxPolicyService, config)
@@ -88,6 +95,87 @@ describe('SandboxPolicyService', () => {
       mode: 'workspace-write',
       workspaceRoot: '/fallback',
     })
+  })
+
+  it('includes the Claude Code protected project and QG home defaults', async () => {
+    const ctx = await mounted({ mode: 'workspace-write', workspaceRoot: '/workspace' })
+    const protectedPaths = ctx.sandboxPolicy.resolve().protectedPaths ?? []
+    expect(protectedPaths).toContain('/workspace/cordis.yml')
+    expect(protectedPaths).toContain('/workspace/skills')
+    expect(protectedPaths).toContain(join(homedir(), '.qg-code'))
+  })
+
+  it.skipIf(process.platform !== 'darwin')('matches protected paths without case sensitivity on macOS', async () => {
+    const ctx = await mounted({ mode: 'workspace-write', workspaceRoot: '/workspace' })
+    const policy = ctx.sandboxPolicy.resolve()
+    expect(ctx.sandboxPolicy.isProtectedPath('/WORKSPACE/.GIT/CONFIG', policy)).toBe(true)
+  })
+
+  it('recognizes configured protected files and directories without widening reads', async () => {
+    const ctx = await mounted({
+      mode: 'workspace-write', workspaceRoot: '/workspace',
+      protectedFiles: ['.secret'], protectedDirectories: ['.hooks'], protectedHomeDirectories: ['.private'],
+    })
+    const policy = ctx.sandboxPolicy.resolve()
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.secret', policy)).toBe(true)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.hooks/script', policy)).toBe(true)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/src/main.ts', policy)).toBe(false)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.private/file', policy)).toBe(false)
+    expect(ctx.sandboxPolicy.isProtectedPath(join(homedir(), '.private/file'), policy)).toBe(true)
+  })
+
+  it('matches a symlinked target through its canonical protected directory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-policy-protected-'))
+    try {
+      const workspace = join(root, 'workspace')
+      const protectedDirectory = join(workspace, '.hooks')
+      mkdirSync(protectedDirectory, { recursive: true })
+      writeFileSync(join(protectedDirectory, 'script'), 'echo')
+      symlinkSync(protectedDirectory, join(workspace, 'link'), 'dir')
+      const ctx = await mounted({
+        mode: 'workspace-write', workspaceRoot: workspace,
+        protectedFiles: [], protectedDirectories: ['.hooks'], protectedHomeDirectories: [],
+      })
+      try {
+        const policy = ctx.sandboxPolicy.resolve()
+        expect(ctx.sandboxPolicy.isProtectedPath(join(workspace, 'link', 'script'), policy)).toBe(true)
+        expect(ctx.sandboxPolicy.isProtectedPath(join(workspace, 'link', 'new-script'), policy)).toBe(true)
+      } finally {
+        await ctx.fiber.dispose()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['../secret', '/absolute', 'bad\0path'])('rejects an invalid protected path at load: %j', async (entry) => {
+    const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
+    await expect(ctx.plugin(SandboxPolicyService, { protectedFiles: [entry] })).rejects.toThrow('protectedFiles')
+  })
+
+  it('recognizes critical rm and rmdir targets without parsing arbitrary shell code', async () => {
+    const ctx = await mounted({ mode: 'danger-full-access', workspaceRoot: '/workspace' })
+    const policy = ctx.sandboxPolicy.resolve()
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('rm -rf /', policy)).toBe('filesystem root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('rm -rf /workspace', policy)).toBe('workspace root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('rmdir --ignore-fail-on-non-empty "$HOME"', policy)).toBe('expanded removal target')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget(`rm -rf "${homedir()}"`, policy)).toBe('user home')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('/bin/rm -rf /', policy)).toBe('filesystem root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('sudo /usr/bin/rmdir "${PWD}"', policy)).toBe('expanded removal target')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('if true; then rm -rf .; fi', policy)).toBe('workspace root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('echo ok\nrm -rf /', policy)).toBe('filesystem root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('rm -rf "$TARGET"', policy)).toBe('expanded removal target')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget("bash -c 'rm -rf /'", policy)).toBe('filesystem root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget("sh -c 'find / -delete'", policy)).toBe('filesystem root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('eval "rm -rf ."', policy)).toBe('workspace root')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('find /workspace -exec rm {} \\;', policy)).toBe('indirect removal target')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('printf x | xargs rm', policy)).toBe('indirect removal target')
+    expect(ctx.sandboxPolicy.criticalRemovalTarget('rm -rf /tmp/other', policy)).toBeUndefined()
+    expect(ctx.sandboxPolicy.criticalPowerShellRemovalTarget('ri -LiteralPath /', policy)).toBe('filesystem root')
+    expect(ctx.sandboxPolicy.criticalPowerShellRemovalTarget('erase $HOME', policy)).toBe('expanded removal target')
+    expect(ctx.sandboxPolicy.criticalPowerShellRemovalTarget('iex "Remove-Item /workspace"', policy)).toBe('workspace root')
+    expect(ctx.sandboxPolicy.criticalPowerShellRemovalTarget('Invoke-Expression $command', policy)).toBe('indirect removal target')
   })
 
   it('carries a frozen detached copy of the configured extra writable roots in execution-world spelling', async () => {

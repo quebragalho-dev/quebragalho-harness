@@ -22,16 +22,25 @@ function run(html: string) {
 const utf8 = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
 
 describe('HTML bootstrap', () => {
-  it('carries UTF-8 and script-ending text as data, then writes the unchanged complete HTML', () => {
+  it('carries UTF-8 and script-ending text as data, then applies the isolated frame CSP', () => {
     const source = '<!doctype html><html lang="zh"><body>你好<script>window.value="</script><p>文本</p>"</script></body></html>'
     const html = createHtmlDocument({ data: utf8(source), assets: [] })
     expect(html.match(/<\/script>/gu)).toHaveLength(1)
     expect(html).not.toContain('你好')
     const result = run(html)
-    expect(result.write).toHaveBeenCalledExactlyOnceWith(source)
+    expect(result.write).toHaveBeenCalledOnce()
+    expect(result.document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toBe(
+      "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline' blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'")
+    expect(result.document.documentElement.lang).toBe('zh')
     expect(result.open).toHaveBeenCalledOnce()
     expect(result.close).toHaveBeenCalledOnce()
     expect(result.createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('removes all authored refresh directives regardless of case', () => {
+    const source = '<head><meta http-equiv="refresh" content="0"></head><body><meta HTTP-EQUIV="ReFrEsH" content="1"></body>'
+    const result = run(createHtmlDocument({ data: utf8(source), assets: [] }))
+    expect(result.document.querySelectorAll('meta[http-equiv="refresh" i]')).toHaveLength(0)
   })
 
   it('creates local resources in the frame and preserves base, inline code and script order attributes', () => {
@@ -50,6 +59,7 @@ describe('HTML bootstrap', () => {
     expect(result.document.querySelector('link')?.getAttribute('href')).toBe('blob:null/resource-2')
     expect(result.document.querySelector('base')?.getAttribute('href')).toBe('https://example.invalid/assets/')
     expect(result.document.documentElement.lang).toBe('en')
+    expect(result.document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toContain("connect-src 'none'")
   })
 
   it('rejects non-UTF-8 root and asset bytes before creating an iframe document', () => {

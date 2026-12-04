@@ -319,6 +319,17 @@ it('verifies archived bytes against the preparation descriptor', async () => {
   await expect(verifyRuntimeArchive(archive, expected)).rejects.toThrow('ASAR integrity')
 })
 
+it('requires the keyring addon outside ASAR even when all runtime bytes match', async () => {
+  const input = await fixture(false)
+  const addon = join(input.source, 'node_modules/@napi-rs/keyring-win32-x64-msvc/keyring.win32-x64-msvc.node')
+  await mkdir(dirname(addon), { recursive: true })
+  await writeFile(addon, 'native payload fixture')
+  const expected = await seal(input)
+  input.config.asarUnpack = ['**/foo/native.node']
+  await packageFixture(input)
+  await expect(verifyRuntimeArchive(join(input.resources, 'app.asar'), expected)).rejects.toThrow('native keyring must be unpacked')
+})
+
 it.each(['sharedPackages', 'release', 'files'] as const)('rejects changed archived descriptor %s', async (field) => {
   const input = await fixture(false)
   const expected = await seal(input)

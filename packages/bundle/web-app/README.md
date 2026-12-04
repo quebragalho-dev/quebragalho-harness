@@ -56,6 +56,7 @@ The `minimal` agent preset uses a persistent shell, the `read_image` tool, and a
 |---|---|---|
 | `printUrl` | `true` | Print contributed entry URLs after startup settles |
 | `openBrowser` | `true` | Open the first eligible entry after startup, except under SSH |
+| `surfaceName` | `DeepSeek Harness Web GUI` | Application name in the shell variable description; does not change the URL |
 | `surfaceContext` | `true` | Expose `DSH_WEB_URL` to the agent's shell commands |
 | `publicUrl` | Unset | Advertised HTTP(S) application root; otherwise announce the bind-address URL |
 

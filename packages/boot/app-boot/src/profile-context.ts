@@ -11,9 +11,18 @@ export interface ProfilePnpmInvocation {
   readonly env: Readonly<Record<string, string>>
 }
 
+/** Launcher-selected recovery instructions. Without this option a profile uses the public CLI. */
+export interface ProfileGuidance {
+  readonly kind: 'qg-desktop'
+  /** Where users can report a profile that the app cannot repair. */
+  readonly issueUrl: string
+}
+
 /** Current profile facts; scheduling and mutation belong to their callers. */
 export interface ProfileContext {
   readonly name: string
+  /** Recovery actions available on the launching application. */
+  readonly guidance?: ProfileGuidance | undefined
   /** Packaged applications supply their bundled runtime instead of a PATH executable. */
   readonly packageManager?: ProfilePnpmInvocation
   readonly dir: string
@@ -25,6 +34,8 @@ export interface ProfileContext {
   readonly startedBundles: readonly string[]
   /** Absolute command-line overlay files in argv order, read on every composition and applied above profile and home patches. */
   readonly overlayPaths: readonly string[]
+  /** Application-owned patch files read on boot and reload, below user patches. */
+  readonly defaultPatchFiles?: readonly string[]
   /** Launch-time DSH_TELEMETRY_DISABLED value; any non-empty value opts out. */
   readonly telemetryDisabledEnv: string | undefined
 }
@@ -61,7 +72,9 @@ export function resolveTelemetryPatch(disabledEnv: string | undefined, hasRow: b
  * @returns Bundle patches in application order.
  */
 export function readBundlePatches(binName: string, context: ProfileContext, initialProfile?: Profile): PatchOptions[] {
-  const profile = initialProfile ?? loadProfileDirectory(binName, context.dir, context.installAnchor, { userLayer: false })
+  const profile = initialProfile ?? loadProfileDirectory(binName, context.dir, context.installAnchor, {
+    userLayer: false, guidance: context.guidance,
+  })
   return profile.layers.flatMap(layer => layer.patches)
 }
 
@@ -75,6 +88,7 @@ export function readBundlePatches(binName: string, context: ProfileContext, init
 export function readProfilePatches(binName: string, context: ProfileContext, initialProfile?: Profile): PatchOptions[] {
   const patches = structuredClone([
     ...readBundlePatches(binName, context, initialProfile),
+    ...context.defaultPatchFiles?.flatMap(path => loadOverlayPatches(binName, path)) ?? [],
     ...(initialProfile?.patches ?? loadOptionalPatches(binName, context.patchPath) ?? []),
     ...(loadOptionalPatches(binName, join(context.home, PROFILE_PATCH_FILENAME)) ?? []),
     ...context.overlayPaths.flatMap(path => loadOverlayPatches(binName, path)),

@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import semver from 'semver'
+import type { ProfileGuidance } from './profile-context.ts'
 
 /** Unmet dsh requirements and the exact plugin/runtime exemption decision. */
 export interface PluginCompatibility {
@@ -105,10 +106,15 @@ export function evaluatePluginCompatibility(
  * Describe unmet requirements, their risk, and the exact-version remedy.
  * Surfaces with their own grant mechanism or locale render the structured result themselves.
  * @param issue - incompatible plugin/runtime result, including exempted mismatches.
+ * @param guidance - recovery actions available in the launching application.
  * @returns an English diagnostic for logs and stderr.
  */
-export function pluginCompatibilityWarning(issue: PluginCompatibility): string {
+export function pluginCompatibilityWarning(issue: PluginCompatibility, guidance?: ProfileGuidance): string {
   const key = `${issue.name}@${issue.version}`
+  if (guidance?.kind === 'qg-desktop') return `Plugin ${key} is incompatible with QG Code ${issue.runtimeVersion}: requirements ${JSON.stringify(issue.requirements)}. `
+    + 'Install a compatible version. Running this version may cause crashes or data loss. '
+    + `If the app opens, Creator can grant an exemption only with your explicit permission for ${key} on ${issue.runtimeVersion}; then retry the installation or reopen QG Code. `
+    + `If the app cannot start, report it at ${guidance.issueUrl}. Exact-version exemption: ${issue.exempted ? 'active' : 'not active'}.`
   return `Plugin ${key} is incompatible with dsh ${issue.runtimeVersion}: requirements ${JSON.stringify(issue.requirements)}. `
     + 'Running it may cause crashes or data loss. '
     + 'Update the plugin or install a plugin version compatible with this dsh runtime. '

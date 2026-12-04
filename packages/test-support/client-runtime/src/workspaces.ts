@@ -1,7 +1,7 @@
 /** Test-owned workspaces face: the renderer standard-kit observable plus recorded actions. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+  IWorkspaces, WorkspaceDefaultDirectoryValue, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -89,6 +89,37 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'initializeDefault', args: [signal] })
     const stub = this.stubs.get('initializeDefault')
     return await (stub?.(signal) as Promise<WorkspaceView | undefined> | undefined)
+  }
+
+  /**
+   * Read the effective default directory through a test stub; defaults to the personal folder.
+   * @param signal - caller lifetime.
+   * @returns the stubbed effective path, system default, and override flag.
+   */
+  async resolveDefaultDirectory(signal?: AbortSignal): Promise<WorkspaceDefaultDirectoryValue> {
+    this.calls.push({ method: 'resolveDefaultDirectory', args: [signal] })
+    const stub = this.stubs.get('resolveDefaultDirectory')
+    if (stub !== undefined) return await (stub(signal) as Promise<WorkspaceDefaultDirectoryValue>)
+    return { path: '/home/test', systemDefault: '/home/test', userOverridden: false }
+  }
+
+  /**
+   * Mark a Workspace as the default (recorded). The default echoes a minimal view.
+   * @param path - existing directory to mark as the default Workspace.
+   * @returns the updated view.
+   */
+  async setDefaultDirectory(path: string): Promise<WorkspaceView> {
+    this.calls.push({ method: 'setDefaultDirectory', args: [path] })
+    const stub = this.stubs.get('setDefaultDirectory')
+    if (stub !== undefined) return await (stub(path) as Promise<WorkspaceView>)
+    return {
+      workspaceId: `ws-${path}` as WorkspaceId,
+      title: path,
+      path,
+      sessionIds: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
   }
 
   /**

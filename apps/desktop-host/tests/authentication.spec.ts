@@ -1,6 +1,6 @@
 /** Desktop credential delivery and provider lifetime through the private IPC channel. */
 import { EventEmitter, once } from 'node:events'
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
@@ -17,6 +17,11 @@ class Channel extends EventEmitter {
   connected = true
 }
 const secret = (): string => randomBytes(32).toString('base64url')
+const generation = (): string => randomBytes(16).toString('base64url')
+const binding = (value: string, current: string, id: number): string => {
+  const mac = createHmac('sha256', value).update(`${current}:${String(id)}`).digest('base64url')
+  return `${current}.${String(id)}.${mac}`
+}
 
 it('listens before delivery and accepts one exact desktop credential message', async () => {
   const channel = new Channel()
@@ -24,7 +29,7 @@ it('listens before delivery and accepts one exact desktop credential message', a
   onTestFinished(() => { received.dispose() })
   const value = secret()
   channel.emit('message', { type: 'unrelated' })
-  channel.emit('message', { type: 'desktop-auth', secret: value })
+  channel.emit('message', { type: 'desktop-auth', secret: value, generation: generation() })
   expect(await received.secret).toBe(value)
   expect(received.signal.aborted).toBe(false)
   expect(channel.listenerCount('message')).toBe(1)
@@ -59,7 +64,7 @@ it.each(['disconnected', 'shutdown'] as const)('distinguishes pending authentica
   expect(received.signal.aborted).toBe(true)
   expect(channel.listenerCount('message')).toBe(0)
   expect(channel.listenerCount('disconnect')).toBe(0)
-  channel.emit('message', { type: 'desktop-auth', secret: secret() })
+  channel.emit('message', { type: 'desktop-auth', secret: secret(), generation: generation() })
   await expect(received.secret).rejects.toBe(received.signal.reason)
 })
 
@@ -67,7 +72,7 @@ it.each(['disconnected', 'shutdown'] as const)('retains %s after credentials arr
   const channel = new Channel()
   const received = receiveDesktopSecret(channel)
   const value = secret()
-  channel.emit('message', { type: 'desktop-auth', secret: value })
+  channel.emit('message', { type: 'desktop-auth', secret: value, generation: generation() })
   if (kind === 'disconnected') channel.emit('disconnect')
   else channel.emit('message', { type: 'shutdown' })
   expect(await received.secret).toBe(value)
@@ -101,8 +106,8 @@ it.each([true, false])('rejects duplicate credentials before the receiver resume
   const channel = new Channel()
   const received = receiveDesktopSecret(channel)
   const value = secret()
-  channel.emit('message', { type: 'desktop-auth', secret: value })
-  channel.emit('message', { type: 'desktop-auth', secret: same ? value : secret() })
+  channel.emit('message', { type: 'desktop-auth', secret: value, generation: generation() })
+  channel.emit('message', { type: 'desktop-auth', secret: same ? value : secret(), generation: generation() })
   expect(await received.secret).toBe(value)
   expect(() => { received.signal.throwIfAborted() }).toThrow('Desktop authentication credential already received')
   expect(received.signal.reason).not.toBeInstanceOf(DesktopAuthenticationEnd)
@@ -114,9 +119,9 @@ it.each([true, false])('ends the channel on duplicate credentials (same: %s)', a
   const channel = new Channel()
   const received = receiveDesktopSecret(channel)
   const value = secret()
-  channel.emit('message', { type: 'desktop-auth', secret: value })
+  channel.emit('message', { type: 'desktop-auth', secret: value, generation: generation() })
   await received.secret
-  channel.emit('message', { type: 'desktop-auth', secret: same ? value : secret() })
+  channel.emit('message', { type: 'desktop-auth', secret: same ? value : secret(), generation: generation() })
   expect(received.signal.aborted).toBe(true)
   expect(String(received.signal.reason)).toContain('already received')
   expect(String(received.signal.reason)).not.toContain(value)
@@ -133,9 +138,12 @@ it('authenticates real HTTP requests using its own Peer and withdraws with its o
   await ctx.plugin(TypertGateway).await()
   await ctx.plugin(OperatorFixture).await()
   const value = secret()
-  const desktop = ctx.plugin(DesktopAuthentication, { readSecret: () => value })
+  const currentGeneration = generation()
+  const desktop = ctx.plugin(DesktopAuthentication, { readSecret: () => value, readGeneration: () => currentGeneration })
   await desktop.await()
-  const admitted = ctx.connection.authentication.authenticate({ headers: { cookie: `dsh-desktop-session=${value}` } })
+  const admitted = ctx.connection.authentication.authenticate({
+    headers: { cookie: `dsh-desktop-session=${value}`, 'x-dsh-desktop-binding': binding(value, currentGeneration, 17) },
+  })
   if ('rejection' in admitted) throw new Error('Desktop fixture did not register its provider')
   const desktopPeer = admitted.peer
   expect(desktopPeer).not.toBe(ctx.connection.browserPeer)
@@ -152,10 +160,26 @@ it('authenticates real HTTP requests using its own Peer and withdraws with its o
   expect((await request()).status).toBe(401)
   expect((await request(`dsh-desktop-session=${secret()}`)).status).toBe(401)
   expect((await request(`dsh-desktop-session=${value}; dsh-desktop-session=${value}`)).status).toBe(401)
-  expect(await request(`other=1; dsh-desktop-session=${value}`)).toEqual({ status: 200, body: desktopPeer.id })
-  expect(await request(`dsh-desktop-session=${value}`)).toEqual({ status: 200, body: desktopPeer.id })
+  expect((await request(`other=1; dsh-desktop-session=${value}`)).status).toBe(401)
+  expect((await request(`dsh-desktop-session=${value}`)).status).toBe(401)
+  const boundResponse = await fetch(`${origin}/identity`, {
+    headers: { cookie: `dsh-desktop-session=${value}`, 'x-dsh-desktop-binding': binding(value, currentGeneration, 17) },
+  })
+  expect({ status: boundResponse.status, body: await boundResponse.text() }).toEqual({ status: 200, body: desktopPeer.id })
+  const wrongWebContents = await fetch(`${origin}/identity`, {
+    headers: { cookie: `dsh-desktop-session=${value}`, 'x-dsh-desktop-binding': `${currentGeneration}.18.${binding(value, currentGeneration, 17).split('.').at(-1)}` },
+  })
+  expect(wrongWebContents.status).toBe(401)
+  const oldGeneration = await fetch(`${origin}/identity`, {
+    headers: { cookie: `dsh-desktop-session=${value}`, 'x-dsh-desktop-binding': binding(value, generation(), 17) },
+  })
+  expect(oldGeneration.status).toBe(401)
+  const forged = await fetch(`${origin}/identity`, {
+    headers: { cookie: `dsh-desktop-session=${value}`, 'x-dsh-desktop-binding': `${currentGeneration}.17.${'A'.repeat(43)}` },
+  })
+  expect(forged.status).toBe(401)
   const socket = new WebSocket(`${origin.replace('http:', 'ws:')}/api/remote.mux`, {
-    headers: { cookie: `dsh-desktop-session=${value}` },
+    headers: { cookie: `dsh-desktop-session=${value}`, 'x-dsh-desktop-binding': binding(value, currentGeneration, 17) },
   })
   const closed = once(socket, 'close')
   onTestFinished(async () => {

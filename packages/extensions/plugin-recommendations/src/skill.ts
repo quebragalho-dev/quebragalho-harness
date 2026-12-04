@@ -61,12 +61,14 @@ function offerable(target: Target | undefined): boolean {
  * order, only the apps whose connector a card could offer now, so a task that needs the app of an enabled or unusable
  * connector does not load the skill; without such a connector the entry names no app.
  */
-function skillDescription(bundles: readonly BundleInfo[]): string {
+function skillDescription(bundles: readonly BundleInfo[], desktop: boolean): string {
   const apps = OFFICIAL_CONNECTOR_CATALOG.filter(({ packageName }) => offerable(targetOf(bundles, packageName)))
     .map(connector => connector.meta.title.en)
   const last = apps.pop()
   const needs = last === undefined ? '' : `; or a task needs ${apps.length === 0 ? last : `${apps.join(', ')} or ${last}`}`
-  return `${DESCRIPTION_OPENING}${needs}${DESCRIPTION_CLOSING}`
+  const opening = desktop ? DESCRIPTION_OPENING.replace('Check DSH’s plugins', 'Check QG Code plugins') : DESCRIPTION_OPENING
+  const closing = desktop ? '. Not for QG Code development, even in its repo: load before reading files. Not for other tasks or quoted wishes.' : DESCRIPTION_CLOSING
+  return `${opening}${needs}${closing}`
 }
 
 /**
@@ -75,12 +77,13 @@ function skillDescription(bundles: readonly BundleInfo[]): string {
  * any working directory or scope, reuses it until a Plugin Manager change; a listing that fails leaves the skill out of
  * that lookup's catalog, and the next lookup reads it again.
  * @param ctx - Owning plugin context with skill, plugin and card registries.
+ * @param desktop - use Desktop product guidance in the catalog and instructions.
  */
-export function registerOfficialPluginsSkill(ctx: Context): void {
+export function registerOfficialPluginsSkill(ctx: Context, desktop: boolean): void {
   const candidate: SkillCandidate = {
     name: 'official-plugins',
     // Every lookup lists the entry its own listing composes; this one is that of a profile without any connector.
-    description: skillDescription([]),
+    description: skillDescription([], desktop),
     invocation: { modelInvocable: true, userInvocable: false },
     provider: 'dsh-official-plugins', source: 'bundled', rank: BUNDLED_SKILL_RANK, locator: null,
   }
@@ -94,18 +97,18 @@ export function registerOfficialPluginsSkill(ctx: Context): void {
       const installed = target.kind === 'enable'
       return [{ name, title: title.en, description: description.en, enabled: installed && target.bundle.enabled, installed }]
     })
-    const catalog = JSON.stringify([...bundles.filter(eligible).map(bundleCatalogEntry), ...connectors])
+    const catalog = JSON.stringify([...bundles.filter(eligible).map(bundle => bundleCatalogEntry(bundle, desktop)), ...connectors])
     signal?.throwIfAborted()
     // The definition carries the entry the catalog listed for this lookup.
     const { rank: _rank, locator: _locator, ...entry } = listed
-    return { ...entry, content: `${policy}\n## Official plugins\n\n${catalog}` }
+    return { ...entry, content: `${desktop ? policy.replace(/\bDSH\b/gu, 'QG Code') : policy}\n## Official plugins\n\n${catalog}` }
   })
   ctx.skills.registerProvider((control) => {
     const provider = cards(control)
     // One composed entry serves every lookup until a Plugin Manager change, since it does not depend on the cwd or scope.
     let composed: Promise<string> | undefined
     const compose = (): Promise<string> => {
-      const read = ctx.pluginManager.listBundles().then(skillDescription)
+      const read = ctx.pluginManager.listBundles().then(bundles => skillDescription(bundles, desktop))
       // A rejected listing is not kept, so the next lookup reads again; a newer entry a change started stays.
       void read.catch(() => { if (composed === read) composed = undefined })
       return read

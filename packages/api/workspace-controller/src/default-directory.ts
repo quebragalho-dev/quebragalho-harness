@@ -3,13 +3,21 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { runNativeCommand, type NativeCommandRunner } from '@deepseek-ai/dsh-native-command'
-import { DEFAULT_WORKSPACE_DIRECTORY } from './default-workspace.ts'
 
 /** Platform observations replaceable in directory-resolution tests. */
 interface DocumentsDirectoryInternals {
   readonly platform?: NodeJS.Platform
   readonly home?: string
   readonly run?: NativeCommandRunner
+}
+
+/** First-use location selected by the composed product profile. */
+export type DefaultWorkspaceLocation = 'home' | 'documents'
+
+/** Resolved first-use path and whether the registry may create it. */
+export interface DefaultWorkspaceDirectory {
+  readonly path: string
+  readonly create: boolean
 }
 
 /**
@@ -29,16 +37,22 @@ export function validateDocumentsDirectory(directory: string, platform: NodeJS.P
 
 /**
  * Resolve the first-use directory on the Host without creating files.
- * @param documentsDirectory - explicit deployment override for the system Documents directory.
+ * @param location - composed first-use location policy.
+ * @param documentsDirectory - explicit deployment override for Documents.
  * @param signal - caller lifetime and lookup deadline.
  * @param internals - platform facts and native command runner.
- * @returns the absolute candidate path.
+ * @returns the absolute candidate path and whether initialization may create it.
  */
 export async function defaultWorkspaceDirectory(
+  location: DefaultWorkspaceLocation,
   documentsDirectory: string | undefined,
   signal: AbortSignal,
   internals: DocumentsDirectoryInternals = {},
-): Promise<string> {
+): Promise<DefaultWorkspaceDirectory> {
+  if (location === 'home') {
+    signal.throwIfAborted()
+    return { path: internals.home ?? homedir(), create: false }
+  }
   const platform = internals.platform ?? process.platform
   const paths = platform === 'win32' ? win32 : posix
   signal.throwIfAborted()
@@ -74,5 +88,5 @@ export async function defaultWorkspaceDirectory(
   }
   directory = validateDocumentsDirectory(directory, platform)
   signal.throwIfAborted()
-  return paths.join(directory, 'deepseek-harness', DEFAULT_WORKSPACE_DIRECTORY)
+  return { path: paths.join(directory, 'default-workspace'), create: true }
 }

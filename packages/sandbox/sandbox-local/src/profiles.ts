@@ -4,6 +4,8 @@
  * @module @deepseek-ai/dsh-sandbox-local/profiles
  */
 
+import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { grantArgs as landlockGrantArgs } from '@deepseek-ai/node-addon-system/landlock-run'
 import { workspaceWritableRoots, writableRoots } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
@@ -18,6 +20,10 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
   if (policy.mode === 'workspace-write') {
     args.push('--tmpfs', '/tmp')
     for (const root of workspaceWritableRoots(policy)) args.push('--bind', root, root)
+    for (const protectedPath of policy.protectedPaths ?? []) {
+      if (!existsSync(dirname(protectedPath))) continue
+      args.push('--ro-bind', existsSync(protectedPath) ? protectedPath : '/dev/null', protectedPath)
+    }
   }
   return args
 }
@@ -55,6 +61,10 @@ export function seatbeltProfileArgs(policy: SandboxPolicy): string[] {
   const roots = writableRoots(policy)
   if (roots.length > 0) {
     forms.push(`(allow file-write* ${roots.map(root => `(subpath ${sbplString(root)})`).join(' ')})`)
+  }
+  const protectedPaths = policy.protectedPaths ?? []
+  if (protectedPaths.length > 0) {
+    forms.push(`(deny file-write* ${protectedPaths.map(path => `(subpath ${sbplString(path)})`).join(' ')})`)
   }
   return ['-p', forms.join(' ')]
 }
