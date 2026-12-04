@@ -35,6 +35,8 @@ export { DirectoryPickerController } from './directory-picker.ts'
 
 /** First-use directory policy for the Host account. */
 export interface Config {
+  /** Location policy for the automatic first-use Workspace. */
+  defaultWorkspaceLocation: 'home' | 'documents'
   /** Override the system Documents directory with a fully qualified path. */
   documentsDirectory?: string
   /** Maximum duration of the operating system's Documents lookup. */
@@ -42,7 +44,7 @@ export interface Config {
 }
 
 /** Directory policy after schema defaults have been applied. */
-type ResolvedConfig = Config & { documentsLookupTimeoutMs: number }
+type ResolvedConfig = Omit<Config, 'documentsLookupTimeoutMs'> & { documentsLookupTimeoutMs: number }
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -56,6 +58,7 @@ export class WorkspaceController extends TypertRemoteService {
   static inject = ['remoteAccess', 'typert', 'workspaceRegistry']
 
   static Config: z<Config, ResolvedConfig> = z.object({
+    defaultWorkspaceLocation: z.union(['home', 'documents'] as const).required(),
     documentsDirectory: z.string(),
     documentsLookupTimeoutMs: z.natural().min(1).default(10_000),
   })
@@ -68,7 +71,7 @@ export class WorkspaceController extends TypertRemoteService {
    * @param ctx - Host context containing the Workspace registry.
    * @param config - first-use directory policy.
    */
-  constructor(ctx: Context, config: Config = {}) {
+  constructor(ctx: Context, config: Config) {
     super(ctx, 'workspaceController', { namespace: 'workspace' })
     ctx.typert.resources.register('workspace', { field: 'workspaceId' })
     this.config = WorkspaceController.Config(config)
@@ -105,7 +108,9 @@ export class WorkspaceController extends TypertRemoteService {
     const workspace = await this.ctx.workspaceRegistry.initializeDefault(async () => {
       const timeout = AbortSignal.timeout(this.config.documentsLookupTimeoutMs)
       return await defaultWorkspaceDirectory(
-        this.config.documentsDirectory, AbortSignal.any([signal, timeout]),
+        this.config.defaultWorkspaceLocation,
+        this.config.documentsDirectory,
+        AbortSignal.any([signal, timeout]),
       )
     })
     return workspace === undefined ? undefined : { workspace: workspaceView(workspace) }

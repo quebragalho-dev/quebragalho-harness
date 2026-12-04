@@ -31,7 +31,7 @@ The Client entry provides `ClientWorkspaceModel` and `createWorkspaceStateStream
 <a id="first-use-workspace"></a>
 ### First-use Workspace
 
-`workspace.initializeDefault()` returns the durable default Workspace; the Client service exposes it as `workspaces.initializeDefault(signal?)`. It takes no request: the Host owns the fixed `default-workspace` directory name, and the registry derives the initial title from that same segment, so one installation keeps one on-disk path and one stored title in every language. The Host places the directory under its account's `<Documents>/deepseek-harness`, including on remote Web hosts. OS filename restrictions apply. Linux system lookup requires `xdg-user-dir` with an enabled Documents directory; hosts without it must configure `documentsDirectory` or use the folder picker.
+`workspace.initializeDefault()` returns the durable default Workspace; the Client service exposes it as `workspaces.initializeDefault(signal?)`. The composed Host chooses its location through the required `defaultWorkspaceLocation` setting. QG Code sets it to `home`, so the Workspace is the user's existing home directory and initialization does not create or modify a child there. A `documents` deployment uses the system Documents directory plus `default-workspace`; it creates that child only when first use is eligible. The stored automatic marker is rendered through the active locale as the home-folder label. Linux Documents lookup requires `xdg-user-dir` with an enabled Documents directory; hosts without it must configure `documentsDirectory` or use the home location.
 
 The [Workspace registry](../../workspace/workspace/README.md#first-use-workspace) owns eligibility, directory creation, and durable initialization. An existing default Workspace is returned without another Documents lookup and is never renamed or relocated. Ineligible first use returns `undefined`, so startup can leave directory selection to the user. Lookup and creation failures use standard Remote error handling. Initialization creates no Session and sends no message.
 
@@ -39,7 +39,8 @@ The [Workspace registry](../../workspace/workspace/README.md#first-use-workspace
 
 | Configuration | Default | Purpose |
 | --- | --- | --- |
-| `documentsDirectory` | System Documents directory | Fully qualified Host directory override |
+| `defaultWorkspaceLocation` | Composition-defined | `home` uses the existing user home; `documents` uses Documents/default-workspace |
+| `documentsDirectory` | System Documents directory | Fully qualified Documents override for the `documents` location |
 | `documentsLookupTimeoutMs` | `10000` | Positive maximum duration of OS directory lookup, in milliseconds |
 
 Documents lookup holds the registry mutation queue, so other Workspace mutations, including registration of a picked directory, can wait up to `documentsLookupTimeoutMs`. Cancellation can stop the lookup; after resolution succeeds, it does not roll back creation or registration.
