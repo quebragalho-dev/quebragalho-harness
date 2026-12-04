@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+在 QG Code 桌面端，生成的 Creator 任务会加载 `qg-doc` 和对应的位置参考。用户确认的任务说明与初始数据原样传入。
+
 Web 和桌面端组合（[`dsh-web-app`](../../bundle/web-app/README.zh.md)）会挂载本包、共享的[操作卡片服务](../../interaction/action-cards/README.zh.md)及其浏览器端。“设置 → 通用设置 → 个性化推荐”可以关闭新卡片。用户明确指定的位置优先；否则 Agent 根据作用范围和交互方式推荐：
 
 | 位置 | 用途 |

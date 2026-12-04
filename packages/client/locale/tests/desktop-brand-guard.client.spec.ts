@@ -42,7 +42,7 @@ it('has no Desktop brand residue in resolved strings', async ({ start, mock }) =
       }
     }
   }
-  expect(() => assertNoBrandResidue(resolved)).not.toThrow()
+  expect(() => { assertNoBrandResidue(resolved) }).not.toThrow()
 })
 
 it('rejects forbidden residues in injected dictionary values', () => {
@@ -50,5 +50,5 @@ it('rejects forbidden residues in injected dictionary values', () => {
     productDescription: 'DeepSeek Harness is the product.',
     providerDescription: 'DeepSeek API uses DSH compatibility metadata.',
   }
-  expect(() => assertNoBrandResidue(Object.values(injected))).toThrow(/DeepSeek Harness.*DeepSeek API uses DSH/iu)
+  expect(() => { assertNoBrandResidue(Object.values(injected)) }).toThrow(/DeepSeek Harness.*DeepSeek API uses DSH/iu)
 })

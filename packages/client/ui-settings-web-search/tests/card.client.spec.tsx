@@ -81,6 +81,17 @@ function legacy(key: Partial<NonNullable<WebSearchCardState['legacyKey']>> = {})
   }
 }
 
+/** Desktop without DeepSeek: no search provider registered, local fetch only. */
+function noDeepseek(): WebSearchCardState {
+  const base = shipped()
+  return {
+    ...base,
+    search: { selected: '', options: [], kind: 'none', auto: false },
+    fetch: { selected: 'http', options: [{ id: 'http', missing: false }], kind: 'local', auto: false },
+    searchBilling: undefined,
+  }
+}
+
 /** Search and Fetch providers that take no settings on this page. */
 function plugins(): WebSearchCardState {
   const base = shipped()
@@ -230,6 +241,15 @@ describe('WebSearchCard', () => {
     renderPage(shipped(), 'summary')
     expect(document.body.textContent).toBe(en.description)
     expect(screen.queryByLabelText(en.count)).toBeNull()
+  })
+
+  it('offers no search provider when none is registered, keeping local fetch', () => {
+    renderPage(noDeepseek())
+    fireEvent.click(searchMenu())
+    expect(screen.queryByRole('menuitem')).toBeNull()
+    fireEvent.click(document.body)
+    fireEvent.click(fetchMenu())
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Direct fetch'])
   })
 
   it('titles the page and its two sections by the provider each one picks', () => {

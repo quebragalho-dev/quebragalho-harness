@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/llm-qg/README.md
+/:
+  en: 543df6904c30f736
+  zh: 812f91238280dc43
+/deepseek-ai-dsh-llm-qg:
+  en: df1b6fe32580117d
+  zh: 11c3fd1275c51e96
+/deepseek-ai-dsh-llm-qg/summary:
+  en: 94236f514173a876
+  zh: be172fbdbe5a9fd5
+/deepseek-ai-dsh-llm-qg/table-of-contents:
+  en: 65663b0d5dfa1600
+  zh: 4cf93c4bf17b3da2
+/deepseek-ai-dsh-llm-qg/use-this-package:
+  en: 9f1829844a097be0
+  zh: c6c6f210301b3bc0
+/deepseek-ai-dsh-llm-qg/use-this-package/configuration:
+  en: cee723d7afe66687
+  zh: c0c5fff90609440c
+/deepseek-ai-dsh-llm-qg/use-this-package/credentials-and-failures:
+  en: 656087432688b5b6
+  zh: 2da4aa5ec46e6c0b
+/deepseek-ai-dsh-llm-qg/use-this-package/scope:
+  en: 1fabe57059c4878a
+  zh: f22c65f3e6c0cf6c
+/deepseek-ai-dsh-llm-qg/understand-the-implementation:
+  en: d1f73432690acf2f
+  zh: a30f8eb485537389
+/deepseek-ai-dsh-llm-qg/further-exploration:
+  en: 49a261168743c528
+  zh: ca6620a5a2008af8
+/deepseek-ai-dsh-llm-qg/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-llm-qg/model-experience/authenticated-completions:
+  en: 479c33c450e2becc
+  zh: c439803608992403
+/deepseek-ai-dsh-llm-qg/model-experience/authenticated-completions/what-the-model-sees:
+  en: 893551e3cb810a1f
+  zh: 8797e4faef3388c8
+/deepseek-ai-dsh-llm-qg/model-experience/authenticated-completions/token-effect:
+  en: 461511f51e9a47be
+  zh: 5a3dcf2000e44cd1
+/deepseek-ai-dsh-llm-qg/model-experience/authenticated-completions/kv-cache-effect:
+  en: bfbf0d82047f4c8d
+  zh: 42fdfe5c15cac5d6
+/deepseek-ai-dsh-llm-qg/known-limitations-and-deferred-work:
+  en: 31150b6438c60096
+  zh: b0b277ad54b55334
+/deepseek-ai-dsh-llm-qg/known-limitations-and-deferred-work/dev-note:
+  en: 4552c577c641c7fb
+  zh: 506ea9f94a0bcc2c

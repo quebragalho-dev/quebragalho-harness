@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import { cloneSandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-working-directory'
@@ -504,7 +505,7 @@ export class TerminalController extends TypertRemoteService {
     const sandbox = agent.ctx.get('sandbox')
     if (sandbox === undefined) throw new Error(`Agent terminals in sandbox mode "${policy.mode}" require a sandbox provider in the execution environment`)
     // Re-state the discriminant because object spread does not preserve its narrowed type.
-    return (await sandbox.confine(argv, { ...policy, mode: policy.mode }, signal)).argv
+    return (await sandbox.confine(argv, cloneSandboxPolicy(policy, { mode: policy.mode }), signal)).argv
   }
 
   private terminal(agent: Agent, id: WebTerminalId): BrowserTerminal {

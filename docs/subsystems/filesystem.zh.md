@@ -68,6 +68,8 @@ interface FsInfo {
   type: 'file' | 'directory' | 'other'
   /** Byte size of a regular file, when the backend can report it. */
   size?: number
+  /** Number of directory entries referencing the file, when the backend can report it. */
+  nlink?: number
 }
 ```
 

@@ -80,7 +80,7 @@ await ctx.credentials.modifyRecord(key, async () => ({ kind: 'grant', payload: {
 await ctx.credentials.deleteRecord(key)                  // no-op when absent
 ```
 
-`modifyRecord` is the only write path: it hands your mutation the record as it stands at the moment the write is exclusive, and returning `undefined` leaves the entry untouched. Records have no empty-value rule — a record carrying neither a key nor environment values states that its owner confirmed ambient authentication — and a configuration UI can enumerate every record to show what you are authorized for and find records a removed plugin left behind.
+`modifyRecord` is the only write path: it hands your mutation the record as it stands at the moment the write is exclusive, and returning `undefined` leaves the entry untouched. Records have no empty-value rule — a record carrying neither a key nor environment values states that its owner confirmed ambient authentication — and a configuration UI can enumerate accessible records to show what you are authorized for and find records a removed plugin left behind. Use `describeRecord` for a known record's storage mode or failure code. Read the value only in the Host and only for the operation that needs it.
 
 ### Using a key in configuration
 

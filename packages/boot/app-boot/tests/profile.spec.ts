@@ -479,6 +479,21 @@ describe('loadProfile', () => {
     expect(loadProfileDirectory('dsh', dir, anchor).layers.map(layer => layer.packageName)).toEqual(['guarded', 'kept'])
   })
 
+  it('reports missing and incompatible bundles before the Desktop Host mounts plugins', () => {
+    const anchor = stageInstallation({ guarded: { patch: '[]' } })
+    const manifest = join(anchor, '..', 'node_modules', 'guarded', 'package.json')
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')) as object, engines: { dsh: '999.0.0' } }))
+    const dir = resolveProfileDir('custom', tmp())
+    initProfile(dir, ['missing', 'guarded'])
+    const { skippedBundles } = loadProfileDirectory('test', dir, anchor, { guidance: { kind: 'qg-desktop', issueUrl: 'https://example.test/issues' } })
+    expect(skippedBundles[0]?.reason).toContain('check Plugins')
+    expect(skippedBundles[1]?.reason).toContain('crashes or data loss')
+    for (const { reason } of skippedBundles) {
+      expect(reason).toContain('https://example.test/issues')
+      expect(reason).not.toContain('dsh plugin')
+    }
+  })
+
   it('still rejects invalid profile manifests and user patches', () => {
     const anchor = stageInstallation({})
     const dir = tmp()

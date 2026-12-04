@@ -122,6 +122,7 @@ export interface PathInfo {
   mode: number
   type: 'file' | 'directory' | 'other'
   size: number
+  nlink: number
 }
 
 /** Result of probing a path without following the final symlink component. */
@@ -268,6 +269,7 @@ export async function probe(absolutePath: string): Promise<PathInfo | null> {
     mode: Number(info.mode & 0o777n),
     type: pathType(info),
     size: Number(info.size),
+    nlink: Number(info.nlink),
   }
 }
 

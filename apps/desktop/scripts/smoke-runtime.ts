@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { isDeepStrictEqual, promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { readPrimaryRuntime, workspaceDependencyPaths } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
 import { DesktopHostProcess } from '../src/host-process.ts'
@@ -26,7 +26,7 @@ export function assertOfficeSkillsLoadable(results: ReadonlyArray<{ readonly nam
 }
 
 /**
- * Check CLI package operations, Host startup, its frontend, external plugins, packaged Office skill loading,
+ * Check CLI package operations, Host startup, its frontend, the QG account RPC, external plugins, packaged Office skill loading,
  * and real Office rendering, conversion, and recalculation.
  * @param root - Materialized dsh resources.
  * @param node - Prepared target Electron executable.
@@ -190,6 +190,19 @@ export function apply(ctx) {
     const response = await fetch(new URL('/', ready.url), { headers: { cookie } })
     if (response.status !== 200 || !(await response.text()).includes('<html')) {
       throw new Error('desktop runtime: packaged frontend smoke failed')
+    }
+    const usageMethod = 'qgAccount/usage'
+    const account = await fetch(new URL(`/api/${usageMethod}`, ready.url), {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'client-request', rpcId: 'desktop-smoke-qg-account', method: usageMethod,
+        payload: { args: { query: { from: 'invalid' } } } }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!account.ok) throw new Error(`desktop runtime: packaged QG account RPC returned HTTP ${account.status}`)
+    const reply: unknown = await account.json()
+    if (typeof reply !== 'object' || reply === null || !('result' in reply)
+      || !isDeepStrictEqual(reply.result, { ok: true, value: { status: 'failed', code: 'invalid-range' } })) {
+      throw new Error('desktop runtime: packaged QG account RPC did not validate the usage query')
     }
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
     if (await pluginResponse.text() !== 'plugin route ready') throw new Error('desktop runtime: plugin HTTP route failed')

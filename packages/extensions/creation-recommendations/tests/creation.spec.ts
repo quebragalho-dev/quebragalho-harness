@@ -25,13 +25,27 @@ describe('interface creation', () => {
     expect(content).toContain('references/plugin-development.md')
     const guides = new URL('../references/', import.meta.url)
     const documents = [await readFile(new URL('references/plugin-development.md', skill), 'utf8')]
-    for (const file of await readdir(guides)) documents.push(await readFile(new URL(file, guides), 'utf8'))
+    for (const file of await readdir(guides, { withFileTypes: true })) {
+      if (file.isFile()) documents.push(await readFile(new URL(file.name, guides), 'utf8'))
+    }
     for (const document of documents) {
       expect(document).not.toContain('cordis-plugin-development')
       for (const match of document.matchAll(/`(references\/[^`]+)`/gu)) {
         expect(await readFile(new URL(match[1]!, skill), 'utf8')).toMatch(/^# /u)
       }
     }
+  })
+
+  it('hands the Desktop Creator its loadable guide and preserves the user’s brief', async () => {
+    const f = await fixture(undefined, true)
+    await f.propose(undefined, { ...proposal, brief: 'Display the literal DSH in my counter.' })
+    await f.act('create')
+    const spec = await f.complete()
+    const input = JSON.parse(spec.prompt.find(block => block.type === 'text')!.text) as { task: string; brief: string; lifecycle: string; uiReference: string }
+    expect(input.task).toContain('Load the qg-doc skill')
+    expect(input.lifecycle).toContain('qg-doc plugin-development guide')
+    expect(input.brief).toBe('Display the literal DSH in my counter.')
+    expect(await readFile(input.uiReference, 'utf8')).toContain('`qg-doc` skill')
   })
 
   it('loads page planning with a live duplicate-check catalog and withdraws the skill and card kind on unload', async () => {

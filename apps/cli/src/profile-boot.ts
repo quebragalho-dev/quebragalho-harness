@@ -240,6 +240,10 @@ export interface ResolvedProfileRuntime {
   profile: Profile
   /** Absolute package.json path of the application's dsh installation. */
   installAnchor: string
+  /** Provides application-owned Host services before the profile's plugins mount. */
+  prepareHost?: (ctx: Context) => void
+  /** Shipped application patches applied after bundles but before all user patches. */
+  defaultPatchFiles?: readonly string[]
 }
 
 /** Options for {@link runProfile}. */
@@ -325,12 +329,14 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     const rootConfig = join(composed.profile.dir, PROFILE_ROOT_FILENAME)
     const profileContext: ProfileContext = {
       name: options.profile,
+      ...(composed.profile.guidance ? { guidance: composed.profile.guidance } : {}),
       ...(options.packageManager === undefined ? {} : { packageManager: options.packageManager }),
       dir: composed.profile.dir, patchPath: composed.profile.patchPath,
       installAnchor: options.resolvedProfile?.installAnchor ?? INSTALL_ANCHOR,
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
       cwd: process.cwd(), home: resolveDshHome(),
       overlayPaths: composed.overlayPaths, telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED,
+      ...(options.resolvedProfile?.defaultPatchFiles === undefined ? {} : { defaultPatchFiles: options.resolvedProfile.defaultPatchFiles }),
     }
     const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
       app.current = hostCtx
@@ -338,6 +344,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       // Before any config-tree entry mounts, so plugins resolve all launch-time
       // environment values from the same immutable launch snapshot.
       hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.environment)
+      options.resolvedProfile?.prepareHost?.(hostCtx)
       await hostCtx.plugin(PluginPackages, {
         resolution: composed.resolution,
       })

@@ -136,6 +136,13 @@ export const zh = {
   'time.months': '{n}个月',
   'time.years': '{n}年',
   'time.ago': '{t}前',
+  'defaultDirectory.title': '默认文件夹',
+  'defaultDirectory.current': '当前文件夹：{path}',
+  'defaultDirectory.choose': '选择',
+  'defaultDirectory.restore': '恢复默认',
+  'defaultDirectory.note': '切换后，新的默认工作区将使用此文件夹；之前的工作区保留在列表中，文件不会移动。',
+  'defaultDirectory.error.save': '保存失败，请重试',
+  'defaultDirectory.error.invalid': '所选文件夹不可用，请选择其他文件夹',
 } satisfies Record<string, string>
 
 /** The workspace namespace key union. */
@@ -273,6 +280,13 @@ export const en = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': '{t} ago',
+  'defaultDirectory.title': 'Default folder',
+  'defaultDirectory.current': 'Current folder: {path}',
+  'defaultDirectory.choose': 'Choose',
+  'defaultDirectory.restore': 'Restore default',
+  'defaultDirectory.note': 'Switching applies to the default workspace; the previous workspace stays in the list and no files are moved.',
+  'defaultDirectory.error.save': 'Could not save. Please try again.',
+  'defaultDirectory.error.invalid': 'That folder is unavailable. Choose another folder.',
 } satisfies Record<WorkspaceKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -407,6 +421,13 @@ export const ja = {
   'time.months': '{n}か月',
   'time.years': '{n}年',
   'time.ago': '{t}前',
+  'defaultDirectory.title': '既定のフォルダー',
+  'defaultDirectory.current': '現在のフォルダー：{path}',
+  'defaultDirectory.choose': '選択',
+  'defaultDirectory.restore': '既定に戻す',
+  'defaultDirectory.note': '切り替えは既定のワークスペースに適用されます。以前のワークスペースは一覧に残り、ファイルは移動されません。',
+  'defaultDirectory.error.save': '保存できませんでした。再試行してください。',
+  'defaultDirectory.error.invalid': 'そのフォルダーは利用できません。別のフォルダーを選択してください。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -541,6 +562,13 @@ export const es = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': 'Hace {t}',
+  'defaultDirectory.title': 'Carpeta predeterminada',
+  'defaultDirectory.current': 'Carpeta actual: {path}',
+  'defaultDirectory.choose': 'Elegir',
+  'defaultDirectory.restore': 'Restaurar predeterminada',
+  'defaultDirectory.note': 'El cambio se aplica al espacio de trabajo predeterminado; el espacio anterior permanece en la lista y no se mueve ningún archivo.',
+  'defaultDirectory.error.save': 'No se pudo guardar. Inténtalo de nuevo.',
+  'defaultDirectory.error.invalid': 'Esa carpeta no está disponible. Elige otra carpeta.',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -675,6 +703,13 @@ export const fr = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': 'Il y a {t}',
+  'defaultDirectory.title': 'Dossier par défaut',
+  'defaultDirectory.current': 'Dossier actuel : {path}',
+  'defaultDirectory.choose': 'Choisir',
+  'defaultDirectory.restore': 'Restaurer le défaut',
+  'defaultDirectory.note': 'Le changement s’applique à l’espace de travail par défaut ; l’espace précédent reste dans la liste et aucun fichier n’est déplacé.',
+  'defaultDirectory.error.save': 'Échec de l’enregistrement. Veuillez réessayer.',
+  'defaultDirectory.error.invalid': 'Ce dossier est indisponible. Choisissez un autre dossier.',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -809,6 +844,13 @@ export const de = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': 'Vor {t}',
+  'defaultDirectory.title': 'Standardordner',
+  'defaultDirectory.current': 'Aktueller Ordner: {path}',
+  'defaultDirectory.choose': 'Wählen',
+  'defaultDirectory.restore': 'Standard wiederherstellen',
+  'defaultDirectory.note': 'Der Wechsel gilt für den Standard-Arbeitsbereich; der vorherige bleibt in der Liste und keine Dateien werden verschoben.',
+  'defaultDirectory.error.save': 'Speichern fehlgeschlagen. Bitte versuchen Sie es erneut.',
+  'defaultDirectory.error.invalid': 'Dieser Ordner ist nicht verfügbar. Wählen Sie einen anderen Ordner.',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -943,6 +985,13 @@ export const ru = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': '{t} назад',
+  'defaultDirectory.title': 'Папка по умолчанию',
+  'defaultDirectory.current': 'Текущая папка: {path}',
+  'defaultDirectory.choose': 'Выбрать',
+  'defaultDirectory.restore': 'Восстановить по умолчанию',
+  'defaultDirectory.note': 'Переключение применяется к рабочей области по умолчанию; предыдущая остаётся в списке, файлы не перемещаются.',
+  'defaultDirectory.error.save': 'Не удалось сохранить. Повторите попытку.',
+  'defaultDirectory.error.invalid': 'Эта папка недоступна. Выберите другую папку.',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1077,4 +1126,11 @@ export const pt = {
   'time.months': '{n} mês',
   'time.years': '{n}s',
   'time.ago': '{t} atrás',
+  'defaultDirectory.title': 'Pasta padrão',
+  'defaultDirectory.current': 'Pasta atual: {path}',
+  'defaultDirectory.choose': 'Escolher',
+  'defaultDirectory.restore': 'Restaurar padrão',
+  'defaultDirectory.note': 'A troca vale para o espaço padrão; o espaço anterior continua na lista e nenhum arquivo é movido.',
+  'defaultDirectory.error.save': 'Não foi possível salvar. Tente novamente.',
+  'defaultDirectory.error.invalid': 'Essa pasta não está disponível. Escolha outra pasta.',
 } satisfies Record<keyof typeof en, string>

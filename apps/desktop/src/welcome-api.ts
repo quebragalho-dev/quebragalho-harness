@@ -1,75 +1,31 @@
-/** Operations available to the isolated native welcome renderer. */
-
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/types'
+/** Operations available only to the isolated native welcome window. */
 import type { DesktopLocale } from './locale.ts'
 
 /** Private native welcome channels, installed only while its window exists. */
 export const WELCOME_IPC = {
-  saveApiKey: 'dsh-welcome:save-api-key',
-  analytics: 'dsh-welcome:analytics',
-  analyticsEnabled: 'dsh-welcome:analytics-enabled',
-  skip: 'dsh-welcome:skip',
-  start: 'dsh-welcome:start',
-  cancel: 'dsh-welcome:cancel',
-  copyLink: 'dsh-welcome:copy-link',
-  state: 'dsh-welcome:state',
-  takeNotice: 'dsh-welcome:take-notice',
+  start: 'dsh-welcome:start', cancel: 'dsh-welcome:cancel', openBrowser: 'dsh-welcome:open-browser', state: 'dsh-welcome:state',
 } as const
 
-/** Credential writes return a safe outcome without exposing Host diagnostics. */
-export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
+/** Public fields of a QG sign-in attempt; browser-launch metadata stays in Main. */
+export interface WelcomeState {
+  readonly phase: 'waiting' | 'approved' | 'denied' | 'expired' | 'error' | 'cancelled'
+  readonly userCode?: string
+  readonly verificationUri?: string
+  readonly mayHaveIssued?: boolean
+}
 
-/** One-time notification retained by the main process until Welcome receives it. */
-export type WelcomeNotice = 'session-expired'
-
-type WelcomeEventName = 'auth_page_view' | 'auth_page_click' | 'api_key_save_click'
-
-/** Host-owned operations used by the welcome window. */
+/** QG device sign-in controls; none accepts a credential or a URL. */
 export interface WelcomeOperations {
-  /** @param eventName - allowed welcome event. @param attributes - approved fields without credentials. */
-  analytics?<K extends WelcomeEventName>(eventName: K, attributes: ProductEventMap[K]): Promise<void>
-  /** @returns the Host's current effective collection policy. */
-  analyticsEnabled(): Promise<boolean>
-  /** @returns the pending notification, clearing it before another renderer can receive it. */
-  takeNotice(): Promise<WelcomeNotice | undefined>
-  /** @returns account state after starting a login attempt. */
-  startSignIn(): Promise<AccountView>
-  /** @param id - attempt to cancel. @returns the settled state. */
-  cancelSignIn(id: SignInAttemptId): Promise<AccountView>
-  /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */
-  copySignInLink(id: SignInAttemptId): Promise<void>
-
-  /**
-   * Store the official provider's key before entering the workspace.
-   * @param value - validated, trimmed API key.
-   * @returns whether the write completed, without private error details.
-   */
-  saveApiKey(value: string): Promise<WelcomeSaveResult>
-  /**
-   * Enter the workspace without writing an onboarding-completion setting.
-   * @returns completion after the workspace opens.
-   */
-  skip(): Promise<void>
+  /** @returns after the Host admits the start command. */
+  startSignIn(): Promise<void>
+  /** @returns after the Host settles the active attempt. */
+  cancelSignIn(): Promise<void>
+  /** @returns whether Main opened the current approved browser destination. */
+  openBrowser(): Promise<boolean>
 }
 
-/** The renderer receives localized copy, login operations, and safe account snapshots. */
+/** The renderer receives localized copy and the safe sign-in projection. */
 export type WelcomeApi = DesktopLocale & WelcomeOperations & {
-  /** @param listener - safe account snapshot recipient. @returns subscription disposer. */
-  onAccountState(listener: (state: AccountView) => void): () => void
-}
-
-/** Authentication facts supplied at cold start or after a completed sign-out. */
-export interface WelcomeAuthentication {
-  readonly loggedIn: boolean
-  readonly hasApiKey: boolean
-}
-
-/**
- * Decide whether a startup or sign-out requires the welcome entry.
- * @param authentication - current account and independently stored API-key facts.
- * @returns true only when neither authentication route is configured.
- */
-export function needsWelcome(authentication: WelcomeAuthentication): boolean {
-  return !authentication.loggedIn && !authentication.hasApiKey
+  /** @param listener - state recipient. @returns subscription disposer. */
+  onAccountState(listener: (state: WelcomeState) => void): () => void
 }

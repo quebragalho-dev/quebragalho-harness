@@ -19,6 +19,7 @@ export class DesktopAuthenticationEnd extends Error {
 /** One private credential receipt and the lifetime of its parent channel. */
 export interface DesktopSecretReceipt {
   readonly secret: Promise<string>
+  readonly generation: Promise<string>
   readonly signal: AbortSignal
   /** Remove private IPC listeners and end any pending receipt. */
   dispose(): void
@@ -31,7 +32,7 @@ export interface DesktopSecretReceipt {
  * Pending receipt rejects with DesktopAuthenticationEnd for normal parent termination; malformed or repeated credentials remain failures.
  */
 export function receiveDesktopSecret(channel: AuthenticationChannel): DesktopSecretReceipt {
-  const delivered = Promise.withResolvers<string>()
+  const delivered = Promise.withResolvers<{ readonly secret: string; readonly generation: string }>()
   const lifetime = new AbortController()
   let received = false
   const detach = (): void => {
@@ -50,20 +51,28 @@ export function receiveDesktopSecret(channel: AuthenticationChannel): DesktopSec
     if (message.type === 'shutdown') { end(new DesktopAuthenticationEnd('shutdown')); return }
     if (message.type !== 'desktop-auth') return
     if (received) { end(new Error('Desktop authentication credential already received')); return }
-    if (Array.isArray(message) || Object.keys(message).length !== 2 || !('secret' in message) || typeof message.secret !== 'string'
+    if (Array.isArray(message) || Object.keys(message).length !== 3 || !('secret' in message) || typeof message.secret !== 'string'
+      || !('generation' in message) || typeof message.generation !== 'string'
       || !/^[A-Za-z0-9_-]{43}$/u.test(message.secret)
-      || Buffer.from(message.secret, 'base64url').toString('base64url') !== message.secret) {
+      || Buffer.from(message.secret, 'base64url').toString('base64url') !== message.secret
+      || !/^[A-Za-z0-9_-]{22}$/u.test(message.generation)
+      || Buffer.from(message.generation, 'base64url').toString('base64url') !== message.generation) {
       end(new Error('Desktop authentication message is invalid'))
       return
     }
     received = true
-    delivered.resolve(message.secret)
+    delivered.resolve({ secret: message.secret, generation: message.generation })
   }
   channel.on('message', onMessage)
   channel.on('disconnect', onDisconnect)
   if (!channel.connected) onDisconnect()
+  const secret = delivered.promise.then(receipt => receipt.secret)
+  const generation = delivered.promise.then(receipt => receipt.generation)
+  void secret.catch(() => undefined)
+  void generation.catch(() => undefined)
   return {
-    secret: delivered.promise,
+    secret,
+    generation,
     signal: lifetime.signal,
     dispose() { end(new Error('Desktop authentication receiver disposed')) },
   }

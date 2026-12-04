@@ -4,10 +4,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { connectDesktopWelcome } from '../../desktop/src/welcome-backend.ts'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterEach, beforeEach, describe, expect, it, onTestFailed } from 'vitest'
-import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import { isDraggableAt } from '@deepseek-ai/dsh-client-web/src/window-drag/regions.ts'
 import {
@@ -19,6 +18,7 @@ import { collectWindowSurface, REPO_ROOT, saveFailureShot, ZH_BROWSER_LOCALE } f
 const MODE = webSnapshotMode()
 const EXPECTED = fileURLToPath(new URL('./expected/desktop-onboarding', import.meta.url))
 const NS = 'ui-settings-account'
+const qgKey = credentialKey('qg-account', 'default')
 const INITIAL = { version: 1, step: 'welcome', purpose: null, process: null, completion: null, usage: 'compact', developerTools: false }
 const ACCOUNT_ASSET = /\/plugins\/@deepseek-ai\/dsh-client-ui-settings-account\/assets\/onboarding-[a-z-]+-[0-9a-f]{12}\.(?:svg|webp)$/
 
@@ -108,11 +108,7 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
 
   async function desktopPage(locale = ZH_BROWSER_LOCALE): Promise<Page> {
     const opened = await browser.newPage({ viewport: { width: 1280, height: 840 }, locale, reducedMotion: 'reduce' })
-    const welcome = connectDesktopWelcome(scaffold.baseUrl, '', (input, init) => {
-      const target = new URL(input)
-      return scaffold.hostFetch(`${target.pathname}${target.search}`, init)
-    })
-    await opened.exposeFunction('__onboardingHasApiKey', async () => (await welcome.read()).hasApiKey)
+    await opened.exposeFunction('__onboardingHasApiKey', async () => (await scaffold.ctx.credentials.describeRecord(qgKey)).configured)
     await opened.addInitScript(() => {
       Object.defineProperty(globalThis, 'dshOnboarding', { value: {
         hasApiKey: () => (globalThis as typeof globalThis & { __onboardingHasApiKey(): Promise<boolean> }).__onboardingHasApiKey(),
@@ -489,7 +485,7 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
 
   it('applies API-key defaults without opening App onboarding or repeating after account login', async () => {
     await scaffold.ctx.credentials.deleteRecord(credentialKey('deepseek-account-platform', 'default'))
-    await scaffold.ctx.credentials.set(credentialRef('DEEPSEEK_API_KEY'), 'fixture-api-key')
+    await scaffold.ctx.credentials.modifyRecord(qgKey, async () => ({ kind: 'api-key', key: 'qg-sk-onboarding-fixture' }))
     await scaffold.ctx.settings.mutate(NS, Object.entries(INITIAL).map(([field, value]) => ({ op: 'set', path: [field], value })))
     page = await desktopPage()
     // Completion follows client activation, credential metadata, and three ordered Host writes.

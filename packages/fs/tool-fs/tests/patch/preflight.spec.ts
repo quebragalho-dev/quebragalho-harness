@@ -1,5 +1,5 @@
 /** Whole-patch admission rejects all writes while preserving prior observation state. */
-import { mkdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, symlink, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { FsError, type FsVersion } from '@deepseek-ai/dsh-fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -17,6 +17,74 @@ it('reports syntax errors before resolving paths', async () => {
   expect(t.observations).toEqual([])
   await expect(t.bytes('a')).rejects.toMatchObject({ code: 'ENOENT' })
   await expect(t.editIntent('a')).rejects.toMatchObject({ code: 'FS_NOT_OBSERVED' })
+})
+
+it('asks before every protected patch destination, including add and move destination', async () => {
+  const t = await setup({ mode: 'workspace-write' })
+  t.policy!.protectedPaths = [resolve(t.workspace, '.mcp.json'), resolve(t.workspace, 'skills')]
+  const reasons: string[] = []
+  t.ctx.provide('approval', { request: async (request: { reason: string }) => {
+    reasons.push(request.reason)
+    return 'allowed-once' as const
+  } } as never)
+  await mkdir(resolve(t.workspace, 'skills'))
+  await t.file('source', 'old\n')
+  const result = await t.run(patch(add('.mcp.json'), move('source', 'skills/moved')))
+  expect(result.phase).toBe('commit')
+  expect(reasons).toEqual([
+    `write protected path ${resolve(t.workspace, '.mcp.json')} for apply_patch`,
+    `write protected path ${resolve(t.workspace, 'skills/moved')} for apply_patch`,
+  ])
+})
+
+
+it('fails closed when a target identity changes after approval', async () => {
+  const t = await setup({ mode: 'workspace-write' })
+  const first = resolve(t.workspace, 'first')
+  const second = resolve(t.workspace, 'second')
+  const link = resolve(t.workspace, 'link')
+  await mkdir(first)
+  await mkdir(second)
+  await symlink(first, link, 'dir')
+  t.policy!.protectedPaths = [resolve(first, 'new.txt')]
+  let approvals = 0
+  t.ctx.provide('approval', { request: async () => {
+    approvals += 1
+    await unlink(link)
+    await symlink(second, link, 'dir')
+    return 'allowed-once' as const
+  } } as never)
+  const result = await t.run(patch(add('link/new.txt')))
+  expect(result.phase).toBe('commit')
+  expect((result.phase === 'commit' ? result.outcomes[0] : undefined)).toMatchObject({ status: 'failed' })
+  expect(approvals).toBe(1)
+  await expect(t.bytes('link/new.txt')).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('asks once for a protected path used by multiple patch operations', async () => {
+  const t = await setup({ mode: 'workspace-write' })
+  t.policy!.protectedPaths = [resolve(t.workspace, '.mcp.json')]
+  const reasons: string[] = []
+  t.ctx.provide('approval', { request: async (request: { reason: string }) => {
+    reasons.push(request.reason)
+    return 'allowed-once' as const
+  } } as never)
+  expect((await t.run(patch(add('.mcp.json'), remove('.mcp.json')))).phase).toBe('commit')
+  expect(reasons).toHaveLength(1)
+})
+
+it.each(['add', 'update', 'delete'] as const)('asks before a protected %s destination', async (kind) => {
+  const t = await setup({ mode: 'workspace-write' })
+  t.policy!.protectedPaths = [resolve(t.workspace, '.mcp.json')]
+  const reasons: string[] = []
+  t.ctx.provide('approval', { request: async (request: { reason: string }) => {
+    reasons.push(request.reason)
+    return 'allowed-once' as const
+  } } as never)
+  if (kind !== 'add') await t.file('.mcp.json', 'old\n')
+  const operation = kind === 'add' ? add('.mcp.json') : kind === 'update' ? update('.mcp.json') : remove('.mcp.json')
+  expect((await t.run(patch(operation))).phase).toBe('commit')
+  expect(reasons).toEqual([`write protected path ${resolve(t.workspace, '.mcp.json')} for apply_patch`])
 })
 
 it('collects independent unread and confirmed-absent failures and skips valid writes', async () => {

@@ -8,6 +8,10 @@
     "src"
   ],
   "references": [
+    { "path": "../../packages/account/qg-account" },
+    { "path": "../../packages/credentials/authorization" },
+    { "path": "../../packages/credentials/credentials" },
+    { "path": "../../packages/credentials/credentials-local" },
     { "path": "../../packages/host/authentication-desktop" },
     { "path": "../../vendor/cordis" },
     { "path": "../../packages/core/agent" },

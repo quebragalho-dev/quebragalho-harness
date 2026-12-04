@@ -1,152 +1,160 @@
-/** Built Desktop Host acceptance; run after the repository build, without provider credentials. */
-
-import { createHash } from 'node:crypto'
-import { createServer } from 'node:http'
+/** Built Desktop profile through the real Loader, Host IPC, and a local HTTPS issuer. */
+import { once } from 'node:events'
+import { createServer } from 'node:https'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { generate } from 'selfsigned'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { DesktopDeviceState } from '@deepseek-ai/dsh-desktop-host/types'
 import { DesktopHostProcess } from '../src/host-process.ts'
-import { desktopClientMetadata } from '../src/client-metadata.ts'
-import { connectDesktopWelcome, type DesktopWelcomeBackend } from '../src/welcome-backend.ts'
+import { connectDesktopWelcome } from '../src/welcome-backend.ts'
 import { builtHost, prepareDesktopHome } from './harness.ts'
 
+const secret = 'qg-sk-synthetic-desktop-composition'
+const privateCode = 'fixture-device-code-private'
 afterEach(() => { vi.unstubAllEnvs() })
 
-async function mockPlatform() {
+it.skipIf(!existsSync(builtHost))('uses the verified Desktop credential through owner RPC and cancels device login on sign-out', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'qg-welcome-'))
+  let host: DesktopHostProcess | undefined
   let origin = ''
-  let init: Record<string, string> = {}
-  let failExchange = false
-  const server = createServer((req, res) => {
-    // The real Host composition identifies every Platform request with the five client headers.
-    const expected = {
-      'x-client-bundle-id': '', 'x-client-platform': process.platform === 'win32' ? 'desktop-win' : 'desktop-mac',
-      'x-client-version': '1.2.3', 'x-client-locale': 'en_US',
-      'x-client-timezone-offset': String(-new Date().getTimezoneOffset() * 60),
-    }
-    for (const [name, value] of Object.entries(expected)) {
-      if (req.headers[name] !== value) { res.writeHead(400).end(); return }
-    }
-    if (req.headers.cookie !== 'test_gate=synthetic') { res.writeHead(403).end(); return }
-    if (req.url === '/auth-api/v0/users/logout' && req.method === 'POST') {
-      if (req.headers['x-dsh-auth-token'] !== 'dsh_mock_composition_test') { res.writeHead(401).end(); return }
-      res.writeHead(503).end()
-      return
-    }
-    req.setEncoding('utf8')
+  let approval: 'pending' | 'bad-storage' | 'approved' = 'pending'
+  const tls = generate([{ name: 'commonName', value: 'localhost' }], {
+    keySize: 2048, extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip: '127.0.0.1' }] }],
+  })
+  const forms: URLSearchParams[] = []
+  const server = createServer({ cert: tls.cert, key: tls.private }, (request, response) => {
     let body = ''
-    req.on('data', (chunk: string) => { body += chunk })
-    req.on('end', () => {
-      const input = JSON.parse(body) as Record<string, string>
-      let value: unknown
-      if (req.url?.endsWith('auth_init')) {
-        init = input
-        if (input.locale !== 'en_US') { res.writeHead(400).end(); return }
-        value = { authorize_url: `${origin}/dsh/authorize?authorize_id=test`, expires_in: 600, authorize_id: 'test' }
-      } else if (req.url?.endsWith('auth_cancel')) {
-        const challenge = createHash('sha256').update(input.code_verifier ?? '').digest('base64url')
-        if (input.authorize_id !== 'test' || challenge !== init.code_challenge) { res.writeHead(400).end(); return }
-        value = null
-      } else {
-        if (failExchange) { res.writeHead(503).end(); return }
-        const challenge = createHash('sha256').update(input.code_verifier ?? '').digest('base64url')
-        if (challenge !== init.code_challenge || input.redirect_uri !== init.redirect_uri) {
-          res.writeHead(400).end()
-          return
-        }
-        value = { user: null, token: 'dsh_mock_composition_test', authorized_url: `${origin}/dsh/authorized?result=test&locale=zh_CN` }
+    request.setEncoding('utf8').on('data', (chunk: string) => { body += chunk })
+    request.on('end', () => {
+      if (request.url === '/v1/balance') {
+        const accepted = request.headers.authorization === `Bearer ${secret}`
+        response.writeHead(accepted ? 200 : 401).end(JSON.stringify({ currency: 'BRL', available: '1.0000001', default: '1.0000001', bonus: '0' }))
+        return
       }
-      res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ code: 0, data: { biz_code: 0, biz_data: value } }))
+      forms.push(new URLSearchParams(body))
+      response.setHeader('content-type', 'application/json')
+      if (request.url === '/code') response.end(JSON.stringify({ device_code: privateCode, user_code: 'TEST-42',
+        verification_uri: `${origin}/connect`, verification_uri_complete: `${origin}/connect?code=TEST-42`, interval: 1, expires_in: 40 }))
+      else if (request.url === '/token' && approval !== 'pending') response.end(JSON.stringify({
+        access_token: approval === 'bad-storage' ? 'qg-sk-fixture-storage-rejection' : secret,
+      }))
+      else response.writeHead(400).end(JSON.stringify({ error: 'authorization_pending' }))
     })
-  })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  const address = server.address()
-  if (address === null || typeof address === 'string') throw new Error('missing mock listener')
-  origin = `http://127.0.0.1:${String(address.port)}`
-  return {
-    origin,
-    failExchange: (value: boolean) => { failExchange = value },
-    callback: () => `${init.redirect_uri}?code=test&state=${init.state}`,
-    close: () => new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }),
-  }
-}
-
-describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
-  it('persists explicit API keys and browser account login independently across Host restarts', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-desktop-welcome-'))
-    let host: DesktopHostProcess | undefined
-    const platform = await mockPlatform()
-    try {
-      const { home, project, paths } = await prepareDesktopHome(root)
-      const nodeBin = join(root, 'runtime/primary-runtime/dependencies/node/bin')
-      mkdirSync(nodeBin, { recursive: true })
-      cpSync(process.execPath, join(nodeBin, process.platform === 'win32' ? 'node.exe' : 'node'))
-      const desktopPlatform = process.platform === 'win32' ? 'win32' : 'darwin'
-      writeFileSync(join(paths.profile, 'cordis.patch.yml'), `- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: deepseek-account\n  config:\n    desktopPlatform: ${desktopPlatform}\n    platformOrigin: ${platform.origin}\n    harnessOrigin: ${platform.origin}\n    allowLoopbackHttp: true\n    requestHeaders:\n      Cookie: test_gate=synthetic\n`)
-      let backend: DesktopWelcomeBackend
-      let hostOrigin = ''
-      const restart = async (): Promise<void> => {
-        await host?.stop()
-        host = new DesktopHostProcess(process.execPath, project, paths.profile, {
-          primaryRuntime: join(root, 'runtime', 'primary-runtime'),
-        })
-        const { url, authenticationCookie } = await host.start()
-        hostOrigin = new URL(url).origin
-        backend = connectDesktopWelcome(url, authenticationCookie)
-      }
-      const status = async () => backend.read()
-      const fingerprint = (): string => createHash('sha256')
-        .update(readFileSync(join(home, '.credentials.yaml'))).digest('hex')
-      await restart()
-      expect(await status()).toMatchObject({ hasApiKey: false, localePreference: null })
-      const before = fingerprint()
-      await host!.stop()
-      writeFileSync(join(paths.profile, 'cordis.patch.yml'),
-        readFileSync(join(paths.profile, 'cordis.patch.yml'), 'utf8') + '- id: locale\n  config:\n    preference: zh\n')
-      await restart()
-      expect(await status()).toMatchObject({ hasApiKey: false, localePreference: 'zh' })
-      expect(fingerprint()).toBe(before)
-      expect(await backend!.save('sk-local-onboarding-test')).toEqual({ ok: true })
-      expect(await status()).toMatchObject({ hasApiKey: true, localePreference: 'zh' })
-      await restart()
-      expect(await status()).toMatchObject({ hasApiKey: true })
-      await backend!.account.start(desktopClientMetadata('en'))
-      await expect.poll(async () => (await backend!.account.state()).attempt?.phase).toBe('waiting-browser')
-      expect(new URL(platform.callback()).origin).toBe(hostOrigin)
-      platform.failExchange(true)
-      const failed = await fetch(platform.callback(), { redirect: 'manual' })
-      expect(failed.status).toBe(204)
-      expect(await backend!.account.state()).toMatchObject({ status: 'signed-out', attempt: { phase: 'failed' } })
-      expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: false })
-      platform.failExchange(false)
-      await backend!.account.start(desktopClientMetadata('en'))
-      await expect.poll(async () => (await backend!.account.state()).attempt?.phase).toBe('waiting-browser')
-      const response = await fetch(platform.callback(), { redirect: 'manual' })
-      expect(response.status).toBe(302)
-      expect(response.headers.get('location')).toBe(`${platform.origin}/dsh/authorized?result=test&locale=zh_CN&login_source=desktop`)
-      expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: true })
-      await restart()
-      expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: true })
-      // A failed remote logout must not block local sign-out through the real Host composition.
-      await backend!.account.signOut(desktopClientMetadata('en'))
-      expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: false })
-      await backend!.account.start(desktopClientMetadata('en'))
-      await expect.poll(async () => (await backend!.account.state()).attempt?.phase).toBe('waiting-browser')
-      const waiting = await backend!.account.state()
-      const late = platform.callback()
-      await backend!.account.cancel(waiting.attempt!.id)
-      expect((await fetch(late, { redirect: 'manual' })).status).not.toBe(302)
-      expect(await status()).toMatchObject({ loggedIn: false })
-      // A handle left open after acknowledged teardown must not fail the update handoff.
-      vi.stubEnv('NODE_OPTIONS', `--import=data:text/javascript,${encodeURIComponent(
-        "process.on('message', message => { if (message?.type === 'shutdown') setInterval(() => {}, 1000) })")}`)
-      await restart()
-      await host!.stop(true)
-    } finally {
-      await host?.stop()
-      await platform.close()
-      rmSync(root, { recursive: true, force: true })
+  }).listen(0, '127.0.0.1')
+  try {
+    await once(server, 'listening')
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('missing local issuer')
+    origin = `https://127.0.0.1:${String(address.port)}`
+    const { home, project, paths } = await prepareDesktopHome(root)
+    const nodeBin = join(root, 'runtime/primary-runtime/dependencies/node/bin')
+    mkdirSync(nodeBin, { recursive: true })
+    cpSync(process.execPath, join(nodeBin, process.platform === 'win32' ? 'node.exe' : 'node'))
+    const ca = join(root, 'ca.pem')
+    writeFileSync(ca, tls.cert)
+    const preload = join(root, 'fake-vault.mjs')
+    writeFileSync(preload, `import { registerHooks } from 'node:module';
+      const localFetch = globalThis.fetch;
+      globalThis.fetch = (input, options) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (url.hostname !== '127.0.0.1') return Promise.reject(new Error('External network is disabled in this fixture'));
+        return localFetch(input, options);
+      };
+      registerHooks({ resolve(specifier, context, next) {
+        if (specifier !== '@napi-rs/keyring') return next(specifier, context);
+        return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(\`
+          let value; export class AsyncEntry {
+            async getPassword() { return value ?? null }
+            async setPassword(next) {
+              if (next === 'qg-sk-fixture-storage-rejection') throw new Error(next)
+              value = next
+            }
+            async deleteCredential() { value = undefined; return true }
+          }\`) };
+      } });
+      process.env.DBUS_SESSION_BUS_ADDRESS = 'autolaunch:';
+    `)
+    writeFileSync(join(paths.profile, 'cordis.patch.yml'), `- id: desktop-qg-device-login
+  config:
+    clientId: fixture-client
+    trustedOrigin: ${origin}
+    deviceCodeUrl: ${origin}/code
+    deviceTokenUrl: ${origin}/token
+- id: desktop-qg-account
+  config:
+    baseUrl: ${origin}/v1
+    requestTimeoutMs: 5000
+    maxCooldownMs: 10000
+- id: webserver
+  config:
+    host: 127.0.0.1
+    port: 0
+`)
+    const updates: DesktopDeviceState[] = []
+    host = new DesktopHostProcess(process.execPath, project, paths.profile, {
+      primaryRuntime: join(root, 'runtime', 'primary-runtime'),
+      environment: { ...process.env, NODE_OPTIONS: '--import=' + JSON.stringify(preload), NODE_EXTRA_CA_CERTS: ca },
+      onDeviceLogin: (state) => { updates.push(state) },
+    })
+    const { url, authenticationCookie } = await host.start()
+    const binding = host.bindingProof(17)
+    const account = async (method: string, cookie?: string, proof?: string): Promise<globalThis.Response> => {
+      const endpoint = `qgAccount/${method}`
+      return fetch(new URL(`/api/${endpoint}`, url), { method: 'POST',
+        headers: { 'content-type': 'application/json', ...(cookie === undefined ? {} : { cookie }), ...(proof === undefined ? {} : { 'x-dsh-desktop-binding': proof }) },
+        body: JSON.stringify({ type: 'client-request', rpcId: method, method: endpoint, payload: { args: {} } }),
+      })
     }
-  })
-})
+    expect((await account('signOut')).status).toBe(401)
+    expect((await account('state', authenticationCookie)).status).toBe(401)
+    expect(await (await account('state', authenticationCookie, binding)).json()).toMatchObject({
+      result: { ok: true, value: { status: 'signed-out' } },
+    })
+    expect(await connectDesktopWelcome(url, authenticationCookie, binding).read()).toMatchObject({ localePreference: null })
+    expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
+    await host.deviceLogin('start')
+    await expect(host.deviceLogin('start')).rejects.toThrow('already running')
+    await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'waiting', challenge: { userCode: 'TEST-42' } }) })
+    await host.deviceLogin('cancel')
+    expect(updates.at(-1)).toMatchObject({ phase: 'cancelled', mayHaveIssued: true })
+    expect(forms).toHaveLength(1)
+    expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
+    approval = 'bad-storage'
+    await host.deviceLogin('start')
+    await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'error', mayHaveIssued: true }) }, { timeout: 5000 })
+    expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
+    expect(JSON.stringify(updates)).not.toContain('qg-sk-fixture-storage-rejection')
+    approval = 'approved'
+    await host.deviceLogin('start')
+    await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'approved', fileStorage: false }) }, { timeout: 5000 })
+    expect(forms.map(form => form.get('client_id'))).toEqual(Array<string>(5).fill('fixture-client'))
+    expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: true, fileStorage: false })
+    expect(JSON.stringify(updates)).not.toContain(secret)
+    expect(JSON.stringify(updates)).not.toContain(privateCode)
+    const balance: unknown = await (await account('balance', authenticationCookie, binding)).json()
+    expect(balance).toMatchObject({
+      result: { ok: true, value: { status: 'ready', value: { currency: 'BRL', available: '1.0000001' } } },
+    })
+    expect(JSON.stringify(balance)).not.toContain(secret)
+    expect(await (await account('signOut', authenticationCookie, binding)).json()).toMatchObject({
+      result: { ok: true, value: { status: 'signed-out', notice: 'key-still-valid' } },
+    })
+    expect(await host.deviceLogin('status')).toMatchObject({ phase: 'idle', configured: false })
+    approval = 'pending'
+    await host.deviceLogin('start')
+    await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'waiting', challenge: { userCode: 'TEST-42' } }) })
+    expect(await (await account('signOut', authenticationCookie, binding)).json()).toMatchObject({
+      result: { ok: true, value: { status: 'signed-out' } },
+    })
+    await vi.waitFor(() => { expect(updates.at(-1)).toMatchObject({ phase: 'cancelled', mayHaveIssued: true }) })
+    const credentialsFile = join(home, '.credentials.yaml')
+    if (existsSync(credentialsFile)) expect(readFileSync(credentialsFile, 'utf8')).not.toContain(secret)
+    await host.stop(true)
+  } finally {
+    await host?.stop()
+    await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() })
+    rmSync(root, { recursive: true, force: true })
+  }
+}, 30_000)

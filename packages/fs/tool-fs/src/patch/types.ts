@@ -76,7 +76,7 @@ export type PlannedOperation = {
   | { kind: 'add'; content: string }
   | { kind: 'update'; hunks: readonly PatchHunk[] }
   | { kind: 'delete' }
-  | { kind: 'move'; destination: FsTarget; hunks: readonly PatchHunk[] }
+  | { kind: 'move'; destination: FsTarget; rawDestination: string; hunks: readonly PatchHunk[] }
 )
 
 /** Resolved operations and path-resolution refusals in one parsed patch. */

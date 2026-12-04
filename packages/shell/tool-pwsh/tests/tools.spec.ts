@@ -648,6 +648,19 @@ describe('per-call sandbox policy resolution', () => {
 })
 
 describe('sandbox escalation through ctx.approval', () => {
+  it.each(['Remove-Item -LiteralPath .', 'rm /', 'del $HOME', 'rd .', 'ri /', 'erase $HOME', 'iex "Remove-Item ."'])('asks before critical PowerShell removal %s', async (command) => {
+    const { ctx, bash } = await setupSandboxed(true)
+    try {
+      ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('rejected'))
+      const result = await call(ctx, 'pwsh', { command, description: 'remove critical path' }, sandboxAgent('danger-full-access'))
+      expect(result.isError).toBe(true)
+      expect(text(result)).toContain('the user rejected remove critical path')
+      expect(bash.modes).toEqual([])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   const escalate = {
     command: 'Write-Output ok',
     description: 'test escalation',
