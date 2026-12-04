@@ -376,7 +376,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-border-l1: var(--dsw-static-qg-divider);
   --dsw-alias-border-l2-darkmode-thin: var(--dsw-static-qg-divider-strong);
   --dsw-alias-border-l2: var(--dsw-static-qg-border);
-  --dsw-alias-border-l3: var(--dsw-static-qg-border);
+  --dsw-alias-border-l3: rgba(255, 255, 255, 0.16);
   --dsw-alias-border-l4: rgba(255, 255, 255, 0.2);
   --dsw-alias-border-selected: var(--dsw-static-neutral-bluish-400);
   --dsw-alias-brand-primary-invert: var(--dsw-static-neutral-bluish-50);
