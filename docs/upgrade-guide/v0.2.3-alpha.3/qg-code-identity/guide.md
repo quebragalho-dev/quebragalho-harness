@@ -18,3 +18,4 @@ QG Code stores Electron user data in `~/Library/Application Support/QG Code` on 
 1. In shortcuts intended to open QG Code, replace `dsh://open` with `qg-code://open`. Keep `dsh://open` in shortcuts for DeepSeek Harness. Open the new shortcut to confirm it shows QG Code.
 2. For an unsigned Windows build, set `DSH_DESKTOP_APP_ID=dev.quebragalho.code` in `apps/desktop/.env.windows`. Check that the installer filename begins with `qg-code-`.
 3. Open QG Code to create its own Electron user-data directory. Reapply any local desktop preferences you need in QG Code and reopen it to confirm they persist. Leave the old directory in place for DeepSeek Harness Desktop.
+4. If a Windows support script collects uninstall reports by filename, change its pattern to `%TEMP%\QG-Code-uninstall-*.txt`. The uninstall dialog suggests `QG-Code-uninstall-report.txt` when saving a copy.
