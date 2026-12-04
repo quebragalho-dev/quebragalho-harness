@@ -355,7 +355,7 @@ describe('the shipped Web composition', () => {
     } finally { await configured.fiber.dispose() }
   })
 
-  it('composes the full agent from `standard`', async () => {
+  it.skipIf(!process.env.DEEPSEEK_API_KEY)('composes the full agent from `standard`', async () => {
     const handle = await ctx.agents.create({
       sessionId: brandString<SessionId>('preset-standard'),
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
@@ -906,8 +906,17 @@ describe('Desktop QG Code Creator composition', () => {
       const patched = composeEntries([web, loadOverlayPatches('Desktop defaults', DESKTOP_PATCH)])
       for (const id of ['preset-standard', 'preset-ptc', 'preset-cordis']) {
         const source = composeEntries([web]).find(row => row.id === id)!
+        // Mirrors the Desktop-only tool-web transform in scripts/gen-qg-doc.ts:
+        // no web search provider ships on Desktop, so the generated presets
+        // pin search off (fetch stays on).
         expect(JSON.stringify(patched.find(row => row.id === id)))
-          .toBe(JSON.stringify(source).replaceAll("'skills')", "'desktop-skills')").replace('DeepSeek Harness itself.', 'QG Code itself.'))
+          .toBe(JSON.stringify(source)
+            .replaceAll("'skills')", "'desktop-skills')")
+            .replace('DeepSeek Harness itself.', 'QG Code itself.')
+            .replace(
+              '"name":"@deepseek-ai/dsh-tool-web","config":{"fetch":true',
+              '"name":"@deepseek-ai/dsh-tool-web","config":{"fetch":true,"search":false',
+            ))
       }
 
       const handle = await desktop.agents.create({
