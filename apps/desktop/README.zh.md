@@ -190,7 +190,11 @@ macOS 和 Linux 从图形界面启动的程序只继承会话管理器提供的�
 
 只有 Desktop Host 会打开 macOS 钥匙串、Windows 凭据管理器或 Linux Secret Service 中的 `QG Code Desktop` 条目。该条目与 QG CLI 独立，并且只属于该 profile 的凭据文件。Linux 固定使用 Secret Service，而不是内核密钥环。只有在没有会话地址、显示服务器或运行时总线套接字，或者会话总线确认 Secret Service 既未运行也不可激活时，才允许使用仅属主可读写的文件。凭据库锁定、访问被拒绝、超时或无法确认服务缺失时，不允许使用文件。打包运行时会加载固定版本的原生插件，并检查它位于 ASAR 外部。
 
-Host 集成使用 `credentialKey('qg-account', 'default')`。设备授权完成后，用 `ctx.credentials.modifyRecord` 保存 `{ kind: 'api-key', key }`。发起每个账号或推理请求之前，用 `ctx.credentials.readRecord` 读取当前密钥。只在发往已配置 QG 源的 HTTPS 请求的 `Authorization` 请求头中使用密钥；不要跟随重定向，也不要序列化请求头或依赖的原始错误。不得改用环境密钥或一般凭据引用。客户端只接收 `describeRecord` 的 `configured`、`storage` 与 `error` 字段；有密钥且 `storage` 为 `file` 时，持续显示警告。Electron Main 和渲染进程均不接收凭据。Desktop 还禁止动态 Host 扩展直接访问凭据服务，作为纵深防御；`node:vm` 不是安全边界。
+原生欢迎窗口显示 QG 用户码，并在系统浏览器中打开已批准的验证页面。Desktop Host 每次只运行一个设备授权流程，在服务端指定的有效期内轮询，并通过 `ctx.authorization` 和 `ctx.credentials.modifyRecord` 把通过校验的密钥保存到 `qg-account/default`。关闭欢迎窗口或停止 Host 会取消尚未提交的尝试。如果用户可能已经批准，但登录失败或取消，请到 QG 网站删除已签发的密钥；应用不会自动撤销密钥。
+
+Desktop 专用的 [`desktop-qg-device-login` 条目](../desktop-host/desktop.patch.yml) 先于用户的 profile 和主目录补丁应用。要更换客户端或端点，可在 `cordis.patch.yml` 中替换其配置。两个端点和浏览器验证页面必须使用配置的 HTTPS 源，默认为 `https://app.quebragalho.dev`。仅当完整验证链接属于该源时才使用它；用户码始终可见。请求不跟随重定向。
+
+Host 集成使用 `credentialKey('qg-account', 'default')`。发起每个账号或推理请求之前，用 `ctx.credentials.readRecord` 读取当前密钥。只在发往已配置 QG 源的 HTTPS 请求的 `Authorization` 请求头中使用密钥；不要跟随重定向，也不要序列化请求头或依赖的原始错误。不得改用环境密钥或一般凭据引用。客户端只接收 `describeRecord` 的 `configured`、`storage` 与 `error` 字段；有密钥且 `storage` 为 `file` 时，持续显示警告。Electron Main 和渲染进程均不接收凭据。Desktop 还禁止动态 Host 扩展直接访问凭据服务，作为纵深防御；`node:vm` 不是安全边界。
 
 退出账号时，先禁止新的账号请求并取消尚未结束的设备授权流程，再调用 `ctx.credentials.deleteRecord`。丢弃派生的账号状态并等待删除完成，才报告成功。删除失败时，继续禁止账号操作；提供重试入口，不要开始新的登录。这只会删除本地副本。密钥在用户前往 QG 网站删除之前仍有效。迁移与重试行为见[本地凭据事务](../../packages/credentials/credentials-local/README.zh.md#host-supplied-vault)。
 
@@ -236,7 +240,7 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
 
 ### 欢迎窗口外观
 
-欢迎窗口使用设计稿的 Platform light/dark 颜色跟随系统外观，展示 600 × 700 的入口布局和 API Key 表单，包含原生窗口控件、可拖动标题区域、本地品牌 SVG、系统无衬线字体回退，以及非按钮文字使用的本地 Montserrat Light 字体。窗口使用 macOS menu vibrancy 或 Windows acrylic，叠加 onboarding 的窗口背景色：浅色模式为 40% 白色，深色模式为 50% rgb(24 25 28)。本地 React 欢迎入口将 React、公共 `StateDot` 加载指示器及其 CSS 一起打包；它通过隔离 preload 工作，不加载主 Web 应用。入口、登录状态和 API Key 页面共用固定的底部操作行；“返回登录”链接位于操作行下方。按钮共用平台的过渡时序，开启“减少动态效果”会禁用过渡。操作系统控制模糊强度和外部圆角。macOS 的“降低透明度”会抑制半透明效果，“增强对比度”会强制开启该设置。“保存并继续”写入开发环境的凭证存储；“稍后配置”打开真实工作区，不保存密钥或完成标记。生成的开发项目同时链接已声明的 workspace 依赖闭包和 pnpm 提升的包，因此未提升的配置插件仍能解析。[窗口记录](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.zh.md)负责材质与引导决策。
+600 × 700 的欢迎窗口保留原生控件、macOS menu vibrancy 或 Windows acrylic、可拖动标题区、本地品牌 SVG，以及非按钮文字使用的内置 Montserrat Light 字体。本地 React 入口通过隔离的 preload 和共享的 `StateDot` 加载指示器运行，不加载 Web 应用。入口与登录状态共用固定的底部操作行。“减少动态效果”会关闭按钮过渡。操作系统控制模糊效果和外部圆角；macOS 的“降低透明度”会关闭半透明效果。[窗口记录](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.zh.md)说明窗口材质。
 
 <a id="package"></a>
 
@@ -392,20 +396,14 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
 
 ## 已知限制
 
-- 账号登录尚未接入；登录按钮禁用。Windows 材质效果仍需平台验证。
+- Windows 材质效果仍需平台验证。
 
 - 发布签名、公证、更新托管和跨上一版本的已安装产物验证需要生产发布环境。
 - 依赖的生命周期脚本遵循 pnpm 的构建权限；Desktop 不提供单独的审批对话框。
 - 桌面壳与 CLI dsh 共享 `$DSH_HOME` 下的会话、设置、凭据、工作区和存储，但可执行包、插件激活和锁文件彼此隔离。
 - 在 Electron win32-arm64 宿主上，未打包启动现在可以成功，但载荷仍为 x64：`packages/skill/tool-workspace-dependencies/src/index.ts` 的架构校验会把载荷记录的架构与宿主 `process.arch` 比较，因此 `load_workspace_dependencies` 工具仍可能拒绝 primary runtime。
 
-仅向应用提供的 `dshOnboarding.hasApiKey()` preload 方法返回欢迎后端当前的 API Key 存在状态布尔值；原生登录与引导共用凭证发现逻辑，且只有受管理的应用主 frame 可以调用。
-
-登录会在系统浏览器中打开配置的平台页面。Host 负责 PKCE 和临时本机回调，在进入工作区前保存凭证，再将浏览器跳转到平台完成页。打开和复制的授权链接通过 `theme=light` 或 `theme=dark` 携带当前生效的 Desktop 主题；`system` 在执行操作时解析。即使平台页面随后批准，取消仍会撤销本地尝试。设置中的账号页面提供退出；没有独立 API Key 时，退出后返回欢迎窗。浏览器登录成功后，Welcome 切换到工作区但不激活应用。QG Code 注册 `qg-code://open` 将窗口置前，不传递凭证，也不依赖登录。macOS 开发启动器在 `.desktop-build/development` 下准备经临时签名的 `Harness Dev.app`，在 Info.plist 中声明 `qg-code` 并注册到 Launch Services。它加载当前工作区，并记录选定的开发 home、浏览器数据路径和调试设置，以供冷启动使用。启动此应用会将其设为 `qg-code://` 默认处理程序；启动打包应用会重新注册打包版处理程序。生成的应用包不包含账号 token，依赖工作区和已准备的运行环境继续存在。
-
-账号失效并返回 Welcome 时，主进程保留一次性通知，直到渲染器通过所属窗口的 IPC 领取。重新加载 Welcome 不会重复提示；主动退登和冷启动不会生成该通知。
-
-登录超时后显示超时标题，并提供重新登录和添加 API Key 按钮。打开 API Key 表单会关闭授权视图；后续账号状态通知不会覆盖正在填写的密钥。
+只有应用所属的主 frame 可以调用 `dshOnboarding.hasApiKey()`，它报告 Desktop QG 凭据是否可用。授权通过后，欢迎窗口切换到工作区，但不会抢占浏览器焦点。`qg-code://open` 将应用置前，不传递凭据，也不是登录回调。在 macOS 上，经临时签名的开发应用和打包应用在启动时分别注册该协议。
 
 内嵌 Platform 视图在文档加载完成前保持隐藏，让渲染层加载图标可见。关闭或替换待加载视图后，该视图不会再次出现。强更策略或普通更新提示阻止打开 Platform 视图；清理存储期间开始阻断时，待打开视图也不会挂载。 所属应用文档刷新或替换、渲染进程终止以及窗口关闭也会销毁原生视图，不依赖 React 清理。
 

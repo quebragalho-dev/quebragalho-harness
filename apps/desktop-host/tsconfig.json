@@ -8,6 +8,7 @@
     "src"
   ],
   "references": [
+    { "path": "../../packages/credentials/authorization" },
     { "path": "../../packages/credentials/credentials" },
     { "path": "../../packages/credentials/credentials-local" },
     { "path": "../../packages/host/authentication-desktop" },

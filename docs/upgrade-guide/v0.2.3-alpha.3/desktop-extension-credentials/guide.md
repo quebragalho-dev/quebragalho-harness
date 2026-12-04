@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-Dynamic Desktop extensions could access `ctx.credentials` and register listeners for arbitrary Host events. With the QG vault, the Host façade now denies direct access to `credentials` and `credentialVault` and only allows the `tools/change` subscription. Listener and effect callbacks receive no Host `this`. Web and CLI compositions are unchanged.
+Dynamic Desktop extensions could access `ctx.credentials` and register listeners for arbitrary Host events. With the QG vault, the Host façade now denies direct access to `credentials` and `credentialVault` and only allows the `tools/change` subscription. Listener and effect callbacks receive no Host `this`. Only trusted Host code can manage or inspect the vault key's authorization flow; dynamic extensions can still use `ctx.authorization` for other records. Web and CLI compositions are unchanged.
 
 This blocks those façade paths, not arbitrary code running in `node:vm`. The local `dsh-desktop-session` cookie can still be replayed if obtained another way; binding it to its originating `webContents` is deferred.
 

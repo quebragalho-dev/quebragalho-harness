@@ -1,3 +1,9 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import AuthorizationService, { type AuthorizationFlow } from '@deepseek-ai/dsh-authorization'
+import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AGENT_A, call, CONTENT_OUTPUT_CODE, dummyTool, mount, setup, text } from './helpers.ts'
 
@@ -179,6 +185,7 @@ describe('sandbox context façade — inject gate on services', () => {
     'ctx.get("credentials").modifyRecord("qg-account/default", () => undefined)',
     'ctx.get("credentials").deleteRecord("qg-account/default")',
     'ctx.get("credentialVault")',
+    'ctx.get("desktopDeviceLogin")',
     'ctx.get(null)',
   ])('withholds Desktop credentials at %s', async (expr) => {
     const harness = await setup()
@@ -253,6 +260,77 @@ describe('sandbox context façade — inject gate on services', () => {
     const called = await call(harness.ctx, 'greet_undeclared', { n: 'x' })
     expect(called.isError).toBe(true)
     expect(text(called)).toContain('service "greeter" is not injected')
+  })
+})
+
+const desktopKey = credentialKey('qg-account', 'default')
+
+async function authorizationHarness(desktop: boolean) {
+  const harness = await setup()
+  const directory = await mkdtemp(join(tmpdir(), 'desktop-authorize-'))
+  onTestFinished(async () => {
+    await harness.ctx.fiber.dispose()
+    await rm(directory, { recursive: true, force: true })
+  })
+  if (desktop) LocalCredentialProvider.provideVault(harness.ctx, {
+    key: desktopKey, accepts: () => false, open: () => Promise.resolve(undefined),
+  })
+  await harness.ctx.plugin(LocalCredentialProvider, { path: join(directory, 'credentials.yml'), watch: false })
+  await harness.ctx.plugin(AuthorizationService)
+  const reserved: AuthorizationFlow = {
+    key: desktopKey, label: 'Desktop test', methods: [{ id: 'device', label: 'Device' }],
+    run: () => Promise.reject(new Error('desktop fixture was unexpectedly started')),
+  }
+  harness.ctx.authorization.registerFlow(reserved)
+  return harness
+}
+
+describe('Desktop vault authorization', () => {
+  const key = '"qg-account/default"'
+  it.each([
+    `await ctx.authorization.begin({ key: ${key} })`,
+    `ctx.authorization.cancel(${key})`,
+    `ctx.get('authorization').describe(${key})`,
+    `ctx.authorization.registerFlow({ key: ${key} })`,
+  ])('refuses access through %s', async (expression) => {
+    const harness = await authorizationHarness(true)
+    await expect(mount(harness, `return { inject: ['authorization'], async apply(ctx) {
+      ${expression};
+    } }`)).rejects.toThrow('Desktop vault authorization is available only to trusted Host code')
+  })
+
+  it('leaves another flow usable and omits the reserved key from enumeration', async () => {
+    const harness = await authorizationHarness(true)
+    await expect(mount(harness, `return { inject: ['authorization'], async apply(ctx) {
+      const key = 'fixture/default';
+      const authorization = ctx.authorization;
+      const switchKey = () => {
+        let read = false;
+        return () => { if (read) return 'qg-account/default'; read = true; return key; };
+      };
+      const registrationKey = switchKey();
+      const dispose = authorization.registerFlow({ get key() { return registrationKey(); },
+        label: 'Fixture', methods: [{ id: 'fixture', label: 'Fixture' }],
+        run: session => session.commit({ kind: 'api-key', key: 'fixture-key' }) });
+      if (!authorization.describe(key) || authorization.list().map(entry => entry.key).join() !== key) {
+        throw new Error('unexpected authorization inventory');
+      }
+      const requestedKey = switchKey();
+      const result = await authorization.begin({ get key() { return requestedKey(); },
+        interaction: { notify() {}, prompt: async () => '' } });
+      if (result.status !== 'authorized') throw new Error('authorization did not commit');
+      authorization.cancel(key);
+      dispose();
+    } }`)).resolves.toBeTruthy()
+    expect(await harness.ctx.credentials.readRecord(credentialKey('fixture', 'default'))).toEqual({ kind: 'api-key', key: 'fixture-key' })
+    expect(harness.ctx.authorization.describe(desktopKey)?.label).toBe('Desktop test')
+  })
+
+  it('does not reserve the key when no Desktop vault is supplied', async () => {
+    const harness = await authorizationHarness(false)
+    await expect(mount(harness, `return { inject: ['authorization'], apply(ctx) {
+      if (!ctx.authorization.describe(${key})) throw new Error('authorization is not visible');
+    } }`)).resolves.toBeTruthy()
   })
 })
 

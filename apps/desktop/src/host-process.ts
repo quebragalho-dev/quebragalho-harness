@@ -5,6 +5,7 @@ import { DesktopParentAuthentication } from './parent-authentication.ts'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
+import type { DesktopDeviceState } from '@deepseek-ai/dsh-desktop-host/types'
 import { desktopNodeEnvironment } from './node-environment.ts'
 import { parsePluginOperationRecord, type PluginOperationRecord, type PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 
@@ -48,6 +49,14 @@ interface PlatformSessionEvent {
 }
 
 type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | {
+  readonly type: 'device-login-state'
+  readonly state: DesktopDeviceState
+} | {
+  readonly type: 'device-login'
+  readonly requestId: number
+  readonly state?: DesktopDeviceState
+  readonly error?: string
+} | {
   readonly type: 'starting'
   readonly runId: PluginOperationRunId
 } | { readonly type: 'shutdown-complete' } | {
@@ -82,6 +91,14 @@ export const QUIT_INSPECTION_DEADLINE_MS = 2_000
 
 const MAX_HOST_DIAGNOSTIC_CHARS = 64 * 1024
 const runIdSchema = z.uuid()
+const deviceChallenge = z.strictObject({ userCode: z.string().regex(/^[A-Za-z0-9-]{1,32}$/u),
+  verificationUri: z.string().max(2048), browserUrl: z.string().max(2048) })
+const deviceState = z.discriminatedUnion('phase', [
+  z.strictObject({ phase: z.literal('idle'), configured: z.boolean(), fileStorage: z.boolean() }),
+  z.strictObject({ phase: z.literal('waiting'), origin: z.string().max(2048), challenge: deviceChallenge.optional() }),
+  z.strictObject({ phase: z.enum(['approved', 'denied', 'expired', 'error', 'cancelled']),
+    challenge: deviceChallenge.optional(), mayHaveIssued: z.boolean(), fileStorage: z.boolean() }),
+])
 
 function isOwnedHostUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false
@@ -105,6 +122,12 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
       return true
     case 'ready':
       return isOwnedHostUrl(candidate.url)
+    case 'device-login-state':
+      return deviceState.safeParse(candidate.state).success
+    case 'device-login':
+      return Number.isSafeInteger(candidate.requestId) && (candidate.state === undefined || deviceState.safeParse(candidate.state).success)
+        && (candidate.error === undefined || candidate.error === 'Desktop device login is unavailable'
+          || candidate.error === 'Desktop device login already running')
     case 'platform-session': {
       const session = candidate.session
       if (session === null) return true
@@ -206,6 +229,8 @@ export interface DesktopHostProcessOptions {
   readonly onFailure?: ((error: Error) => void) | undefined
   /** Private credential updates for embedded Platform views. */
   readonly onPlatformSession?: (session: PlatformSession | null) => void
+  /** Secret-free QG device login updates from the owned child. */
+  readonly onDeviceLogin?: (state: DesktopDeviceState) => void
   /** Diagnostic sink; malformed records are ignored without failing the Host. */
   readonly onPluginOperation?: (record: PluginOperationRecord) => void
   /** Feature exchanges attached before the spawned Host sends its first message. */
@@ -315,6 +340,7 @@ export class DesktopHostProcess {
         })
       }
       else if (message.type === 'platform-session') this.options.onPlatformSession?.(message.session)
+      else if (message.type === 'device-login-state') this.options.onDeviceLogin?.(message.state)
       else if (message.type === 'shutdown-complete') {
         if (this.stopping) this.shutdownCompleted = true
         else this.fail(new Error('dsh desktop host acknowledged an unrequested shutdown'))
@@ -374,9 +400,21 @@ export class DesktopHostProcess {
     return response.resource
   }
 
+  /**
+   * Ask the owned Host to start, cancel, or describe QG device sign-in.
+   * @param action - Device sign-in operation; never accepts credentials or URLs.
+   * @returns The secret-free status for `status`, otherwise no data.
+   */
+  async deviceLogin(action: 'start' | 'cancel' | 'status'): Promise<DesktopDeviceState | undefined> {
+    const response = await this.control({ type: 'device-login', action }, 30_000, 'Desktop device login timed out', 'Desktop device login')
+    if (response.type !== 'device-login') throw new Error('Host returned a different control response')
+    return response.state
+  }
+
   private async control(
     request: { readonly type: 'update-tasks'; readonly action: 'inspect' | 'lock' | 'unlock' } | { readonly type: 'quit-inspection' }
-      | { readonly type: 'file-drag-resource'; readonly address: string },
+      | { readonly type: 'file-drag-resource'; readonly address: string }
+      | { readonly type: 'device-login'; readonly action: 'start' | 'cancel' | 'status' },
     deadlineMs: number, deadlineMessage: string, operation: string, signal?: AbortSignal,
   ): Promise<DesktopHostControlResponse> {
     const child = this.child
