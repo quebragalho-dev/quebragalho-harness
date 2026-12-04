@@ -139,6 +139,8 @@ try {
   await checkPnpm(resourcesRuntime)
   console.error('runtime payload: koffi')
   checkKoffi()
+  const requireHost = createRequire(requireRuntime.resolve('@deepseek-ai/dsh-desktop-host'))
+  assert.equal(typeof requireHost('@napi-rs/keyring').AsyncEntry, 'function')
   console.error('runtime payload: sharp')
   await checkSharp()
   console.error('runtime payload: html')
@@ -156,5 +158,5 @@ try {
 // Natural event-loop drain includes node-pty's worker and console-list helper teardown.
 process.once('beforeExit', () => {
   console.log(JSON.stringify({ node: process.versions.node, platform: process.platform, arch: process.arch,
-    koffi: true, sharp: true, html: true, pty: true, pnpm: true, grep: true, glob: true }))
+    koffi: true, keyring: true, sharp: true, html: true, pty: true, pnpm: true, grep: true, glob: true }))
 })

@@ -185,6 +185,15 @@ Desktop 的致命故障通过原生恢复对话框提供退出、重启、禁用
 
 macOS 和 Linux 从图形界面启动的程序只继承会话管理器提供的环境，不包含 shell 启动文件导出的变量。第一个 Host 启动之前，Desktop 以 `<shell> -ilc` 运行一次账户的登录 shell（取自用户数据库，不看 `$SHELL`），读取定界符之间的 `env -0` 输出，使 `~/.zprofile` 和 `~/.zshrc`（或该 shell 的对应文件）对 Host、agent shell、终端和 profile 配置生效。读取与 profile 准备并行进行。读取进程没有终端输入，并设置 `DISABLE_AUTO_UPDATE=true`、`ZSH_TMUX_AUTOSTARTED=true` 和 `ZSH_TMUX_AUTOSTART=false`，避免 oh-my-zsh 和 tmux 插件阻塞。shell 的值覆盖继承的值，但 `PWD`、`OLDPWD`、`SHLVL`、`_`、上述读取变量以及启动方自有的 `DSH_*` 和 `ELECTRON_*` 除外；Desktop 在读取之前已按 `DSH_HOME` 等变量解析路径，因此 Host 保持相同的值。读取在结束定界符出现时完成，因此启动文件启动的后台进程可以继续运行，其输出被丢弃。候选 shell 无法启动、以非零状态退出、没有输出定界内容或超过 `DSH_DESKTOP_LOGIN_SHELL_TIMEOUT_MS`（1000 到 2147483647 的整数毫秒，默认 `10000`；超时会结束其进程组）时，Desktop 记录一条警告，并依次尝试 `/bin/zsh`、`/bin/bash` 和 `/bin/sh`；全部失败时 Host 使用继承的环境。读取命令使用 POSIX 语法，因此 csh、tcsh 或 nushell 等账户 shell 会失败，Host 改为获得第一个系统 shell 的启动文件所设置的环境。读取期间退出 Desktop 会结束正在运行的读取进程组。每个应用进程只读取一次，因此修改 shell 启动文件后需要退出并重新打开 Desktop。Windows 从图形界面启动的程序已经从注册表继承用户和系统环境变量，因此 Windows 跳过这一步。
 
+<a id="qg-credentials"></a>
+### QG 账号凭据
+
+只有 Desktop Host 会打开 macOS 钥匙串、Windows 凭据管理器或 Linux Secret Service 中的 `QG Code Desktop` 条目。该条目与 QG CLI 独立，并且只属于该 profile 的凭据文件。Linux 固定使用 Secret Service，而不是内核密钥环。只有在没有会话地址、显示服务器或运行时总线套接字，或者会话总线确认 Secret Service 既未运行也不可激活时，才允许使用仅属主可读写的文件。凭据库锁定、访问被拒绝、超时或无法确认服务缺失时，不允许使用文件。打包运行时会加载固定版本的原生插件，并检查它位于 ASAR 外部。
+
+Host 集成使用 `credentialKey('qg-account', 'default')`。设备授权完成后，用 `ctx.credentials.modifyRecord` 保存 `{ kind: 'api-key', key }`。发起每个账号或推理请求之前，用 `ctx.credentials.readRecord` 读取当前密钥。只在发往已配置 QG 源的 HTTPS 请求的 `Authorization` 请求头中使用密钥；不要跟随重定向，也不要序列化请求头或依赖的原始错误。不得改用环境密钥或一般凭据引用。客户端只接收 `describeRecord` 的 `configured`、`storage` 与 `error` 字段；有密钥且 `storage` 为 `file` 时，持续显示警告。Electron Main 和渲染进程均不接收凭据。Desktop 还禁止动态 Host 扩展直接访问凭据服务，作为纵深防御；`node:vm` 不是安全边界。
+
+退出账号时，先禁止新的账号请求并取消尚未结束的设备授权流程，再调用 `ctx.credentials.deleteRecord`。丢弃派生的账号状态并等待删除完成，才报告成功。删除失败时，继续禁止账号操作；提供重试入口，不要开始新的登录。这只会删除本地副本。密钥在用户前往 QG 网站删除之前仍有效。迁移与重试行为见[本地凭据事务](../../packages/credentials/credentials-local/README.zh.md#host-supplied-vault)。
+
 <a id="develop"></a>
 
 ## 开发
