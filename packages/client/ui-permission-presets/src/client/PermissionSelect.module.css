@@ -1,3 +1,8 @@
+/* Align menu glyphs to the CSS pixel grid when the trigger width is fractional. */
+.menu[data-anchor-side='top'] {
+  left: round(nearest, max(12px, anchor(left)), 1px);
+}
+
 .trigger {
   display: inline-flex;
   align-items: center;

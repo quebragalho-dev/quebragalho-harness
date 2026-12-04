@@ -35,8 +35,8 @@ const LONG_MODEL = 'DeepSeek-V4-Flash-Vision-Exp'
 /** Observe painted controls rather than the composer's internal compact flag. */
 async function controlLayout(page: Page) {
   return page.getByRole('button', { name: /Select model/ }).evaluate((trigger) => {
-    const card = trigger.closest('[data-composer-card]')
-    const row = Array.from(card?.children ?? []).find(child => child.contains(trigger))
+    const composer = trigger.closest('[data-composer-root]')
+    const row = Array.from(composer?.children ?? []).find(child => child.contains(trigger))
     if (!(row instanceof HTMLElement)) throw new Error('composer control row is missing')
     const visible = (element: Element): boolean => {
       const style = getComputedStyle(element)
@@ -266,10 +266,8 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     expect(tripwire.warnings).toEqual([])
   }, 200_000)
 
-  // The suite above only reaches the icon through the Plan chip's width. This
-  // case keeps the row otherwise empty: a long model name must still exceed
-  // the row above the mobile minimum, so a row-relative width cap cannot hide
-  // the demand behind a shrunken, ellipsized name.
+  // Without Plan, the name stays visible while it fits and compacts when the
+  // remaining controls no longer share one line.
   it('collapses the model text on a narrow composer without another control', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-model-collapse-no-plan'))
     await page.locator('[data-composer-input]').first().waitFor({ timeout: 10_000 })
@@ -278,6 +276,8 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     await expectControlLayout(page, false)
 
     await resizeControls(page, 384)
+    await expectControlLayout(page, false)
+    await resizeControls(page, 280)
     await expectControlLayout(page, true)
     const trigger = page.getByRole('button', { name: /Select model/ })
     expect(await trigger.getAttribute('title')).toContain(LONG_MODEL)

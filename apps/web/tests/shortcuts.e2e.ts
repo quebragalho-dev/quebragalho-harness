@@ -117,10 +117,18 @@ describe('web e2e: shortcut reference', () => {
       const recorder = inline.getByRole('button', { name: locale === 'zh-CN' ? '按下快捷键' : 'Press a shortcut', exact: true })
       expect(await inline.getByRole('button', { name: locale === 'zh-CN' ? '移除' : 'Remove', exact: true }).count()).toBe(1)
       expect(await page.getByRole('dialog').count()).toBe(2)
-      expect(await recorder.evaluate(element => ({
-        color: getComputedStyle(element).color, border: getComputedStyle(element).borderColor,
-      })))
-        .toEqual({ color: 'rgb(97, 102, 107)', border: 'rgba(0, 0, 0, 0.16)' })
+      const recorderColors = await recorder.evaluate((element) => {
+        const style = getComputedStyle(element)
+        const color = style.color
+        const border = style.borderColor
+        const previous = element.style.color
+        element.style.color = 'var(--dsw-alias-label-secondary)'
+        const expectedColor = getComputedStyle(element).color
+        element.style.color = previous
+        return { color, expectedColor, border }
+      })
+      expect(recorderColors.color).toBe(recorderColors.expectedColor)
+      expect(recorderColors.border).toBe('rgba(0, 0, 0, 0.16)')
       expect(await recorder.evaluate(element => ({
         focused: element === document.activeElement,
         outline: getComputedStyle(element).outlineStyle, shadow: getComputedStyle(element).boxShadow,
@@ -168,7 +176,15 @@ describe('web e2e: shortcut reference', () => {
       await inline.waitFor({ state: 'hidden' })
       const unbound = row.getByText(locale === 'zh-CN' ? '暂无快捷键' : 'No shortcut', { exact: true })
       await unbound.waitFor()
-      expect(await unbound.evaluate(element => getComputedStyle(element).color)).toBe('rgb(129, 133, 140)')
+      const unboundColors = await unbound.evaluate((element) => {
+        const color = getComputedStyle(element).color
+        const previous = element.style.color
+        element.style.color = 'var(--dsw-alias-label-tertiary)'
+        const expected = getComputedStyle(element).color
+        element.style.color = previous
+        return { color, expected }
+      })
+      expect(unboundColors.color).toBe(unboundColors.expected)
       expect(await row.getByRole('button').count()).toBe(1)
       await editButton.click({ position: { x: 12, y: 12 } })
       await inline.waitFor()

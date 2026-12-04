@@ -219,6 +219,47 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   await input.fill(prefix)
   await mic.click()
   await page.getByRole('button', { name: 'Stop and transcribe', exact: true }).waitFor()
+  const recordingStop = page.getByRole('button', { name: 'Stop and transcribe', exact: true })
+  const recordingCancel = page.getByRole('button', { name: 'Cancel', exact: true })
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await expect.poll(() => page.locator('body').evaluate(element => element.hasAttribute('data-ds-dark-theme'))).toBe(scheme === 'dark')
+    for (const control of [recordingStop, recordingCancel]) {
+      await input.hover()
+      const appearance = await control.evaluate((element) => {
+        const style = getComputedStyle(element)
+        const background = getComputedStyle(element.closest('[data-composer-card]')!).backgroundColor
+        const luminance = (color: string): number => {
+          const channels = color.match(/\d+/g)!.slice(0, 3).map(Number).map(value => value / 255)
+            .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+          return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!
+        }
+        const values = [luminance(style.color), luminance(background)].sort((a, b) => a - b)
+        return { fill: style.backgroundColor, contrast: (values[1]! + 0.05) / (values[0]! + 0.05) }
+      })
+      expect(appearance.fill).toBe('rgba(0, 0, 0, 0)')
+      expect(appearance.contrast).toBeGreaterThanOrEqual(4.5)
+      await control.hover()
+      const hover = await control.evaluate((element) => {
+        const background = getComputedStyle(element).backgroundColor
+        const previous = element.style.backgroundColor
+        element.style.backgroundColor = 'var(--dsw-alias-interactive-bg-hover-solid)'
+        const expected = getComputedStyle(element).backgroundColor
+        element.style.backgroundColor = previous
+        return { background, expected }
+      })
+      expect(hover.background).toBe(hover.expected)
+    }
+    await recordingStop.focus()
+    await page.keyboard.press('Shift+Tab')
+    expect(await recordingCancel.evaluate(element => element === document.activeElement)).toBe(true)
+    expect(await recordingCancel.evaluate(element => getComputedStyle(element).outlineStyle)).not.toBe('none')
+    await page.keyboard.press('Tab')
+    expect(await recordingStop.evaluate(element => element === document.activeElement)).toBe(true)
+    expect(await recordingStop.evaluate(element => getComputedStyle(element).outlineStyle)).not.toBe('none')
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect.poll(() => page.locator('body').evaluate(element => element.hasAttribute('data-ds-dark-theme'))).toBe(false)
   expect(await page.evaluate(() => (window as Window & { voiceTestStreams?: MediaStream[] }).voiceTestStreams!
     .at(-1)!.getAudioTracks()[0]!.getSettings().deviceId)).toBe(selectedDevice.deviceId)
   await compareOrRefreshGolden(recordingExpected,

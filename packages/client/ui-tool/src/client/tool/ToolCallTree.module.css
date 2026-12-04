@@ -22,6 +22,7 @@
 
 /* The sub-call under a collapsed, running program call: one row high, whatever its view renders. */
 .currentSubCall {
+  --dsh-tool-row-height: calc(24px + var(--dsh-content-font-delta, 0px));
   overflow: hidden;
-  height: calc(24px + var(--dsh-content-font-delta, 0px));
+  height: var(--dsh-tool-row-height);
 }
