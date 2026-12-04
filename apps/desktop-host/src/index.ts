@@ -36,8 +36,9 @@ async function main(): Promise<void> {
     process.send(message, (error) => { if (error === null) resolve(); else reject(error) })
   })
   let secret: string
+  let generation: string
   try {
-    secret = await authentication.secret
+    [secret, generation] = await Promise.all([authentication.secret, authentication.generation])
     authentication.signal.throwIfAborted()
   } catch (error) {
     if (!(error instanceof DesktopAuthenticationEnd)) throw error
@@ -208,10 +209,10 @@ async function main(): Promise<void> {
   installPlatformSessionPublisher(ctx, (session) => {
     if (process.connected) process.send?.({ type: 'platform-session', session })
   })
-  await ctx.plugin(DesktopAuthentication, { readSecret: () => secret }).await()
+  await ctx.plugin(DesktopAuthentication, { readSecret: () => secret, readGeneration: () => generation }).await()
   if (!canPublish()) return
   const admission = ctx.connection.authentication.authenticate({
-    headers: { cookie: `dsh-desktop-session=${secret}` },
+    headers: { cookie: `dsh-desktop-session=${secret}`, 'x-dsh-desktop-internal': secret },
   })
   if ('rejection' in admission) throw new Error('Desktop authentication provider did not accept its startup credential')
   const url = `${ctx.webServer.protocol}//127.0.0.1:${String(ctx.webServer.port)}/`

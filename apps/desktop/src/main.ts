@@ -562,7 +562,9 @@ async function main(): Promise<void> {
           .catch((error: unknown) => { console.error('desktop: legacy Host cookie cleanup failed', error) })
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
         injections = ready.injections
-        welcomeBackend = connectDesktopWelcome(ready.url, cookie)
+        const owner = mainWindow
+        if (owner === undefined || owner.isDestroyed()) throw new Error('desktop welcome: application window unavailable')
+        welcomeBackend = connectDesktopWelcome(ready.url, cookie, host.bindingProof(owner.webContents.id))
         deviceState = undefined
         deviceStateCurrent = true
       },
@@ -583,6 +585,7 @@ async function main(): Promise<void> {
       inspectQuit: () => host.inspectQuit(),
       deviceLogin: (action: Parameters<DesktopHostProcess['deviceLogin']>[0]) => host.deviceLogin(action),
       resolveDragResource: (address: string, signal?: AbortSignal) => host.resolveDragResource(address, signal),
+      bindingProof: (webContentsId: number) => host.bindingProof(webContentsId),
     }
   }, (state) => {
     if (state.phase === 'error') reportFatal(state.failure, 'host')
@@ -794,7 +797,7 @@ async function main(): Promise<void> {
       if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
         return Promise.resolve(new Response(null, { status: 503 }))
       }
-      return forwardWebRequest(request, hostUrl, hostCookie)
+      return forwardWebRequest(request, hostUrl, hostCookie, request.headers.get('x-dsh-desktop-binding') ?? undefined)
     }
     return Promise.resolve(new Response(null, { status: 404 }))
   })
@@ -830,15 +833,35 @@ async function main(): Promise<void> {
     return browserGuests.release(event.sender, lease)
   })
 
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['dsh-app://app/*'] }, (details, callback) => {
+    const webContentsId = details.webContentsId
+    const requested = new URL(details.url)
+    const staticPath = requested.pathname === '/' || requested.pathname === '/index.html'
+      || requested.pathname.startsWith('/assets/') || ['/favicon.svg', '/manifest.webmanifest'].includes(requested.pathname)
+    const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
+    delete headers['x-dsh-desktop-binding']
+    delete headers['x-dsh-desktop-internal']
+    if (staticPath) { callback({ requestHeaders: headers }); return }
+    if (webContentsId === undefined || !Number.isSafeInteger(webContentsId)
+      || mainWindow === undefined || webContentsId !== mainWindow.webContents.id || mainWindow.isDestroyed()
+      || backend.host === undefined) {
+      callback({ cancel: true }); return
+    }
+    callback({ requestHeaders: { ...headers, 'x-dsh-desktop-binding': backend.host.bindingProof(webContentsId) } })
+  })
+
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://*/*', 'wss://*/*'] }, (details, callback) => {
-    if (details.webContentsId !== mainWindow?.webContents.id) { callback({}); return }
+    const webContentsId = details.webContentsId
+    if (webContentsId === undefined || !Number.isSafeInteger(webContentsId)
+      || mainWindow === undefined || webContentsId !== mainWindow.webContents.id || mainWindow.isDestroyed()) { callback({}); return }
     if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) { callback({ cancel: true }); return }
     const target = new URL(hostUrl)
     const requested = new URL(details.url)
     if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({ cancel: true }); return }
     const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
     if (headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
-    callback({ requestHeaders: { ...headers, origin: target.origin, cookie: hostCookie, 'sec-fetch-site': 'same-origin' } })
+    callback({ requestHeaders: { ...headers, origin: target.origin, cookie: hostCookie,
+      'x-dsh-desktop-binding': backend.host.bindingProof(webContentsId), 'sec-fetch-site': 'same-origin' } })
   })
 
   const assertMainApplication = (event: IpcMainInvokeEvent): BrowserWindow => {

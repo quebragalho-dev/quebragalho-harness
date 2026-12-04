@@ -273,6 +273,15 @@ export class DesktopHostProcess {
   ) {}
 
   /**
+   * Create a request proof for one renderer without exposing the Host credential.
+   * @param webContentsId - Electron identifier supplied by the main-process request hook.
+   * @returns Host binding header for this process launch and renderer.
+   */
+  bindingProof(webContentsId: number): string {
+    return this.#authentication.bindingProof(webContentsId)
+  }
+
+  /**
    * Start this child once and await its Web application URL.
    * @returns Ready facts supplied by the child after application startup.
    */

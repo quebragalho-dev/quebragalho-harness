@@ -1,11 +1,23 @@
 /** Parent-process ownership of the private Desktop authentication handshake. */
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
 
 /** One credential and one delivery operation for an owned Host process. */
 export class DesktopParentAuthentication {
   readonly #secret = randomBytes(32).toString('base64url')
+  readonly #generation = randomBytes(16).toString('base64url')
   #delivery: Promise<void> | undefined
+
+  /**
+   * Create the main-process proof bound to one renderer webContents and this Host launch.
+   * @param webContentsId - Electron identifier supplied by the main-process request hook.
+   * @returns Header value accepted only by this Host launch and renderer identifier.
+   */
+  bindingProof(webContentsId: number): string {
+    const message = `${this.#generation}:${String(webContentsId)}`
+    const mac = createHmac('sha256', this.#secret).update(message).digest('base64url')
+    return `${this.#generation}.${String(webContentsId)}.${mac}`
+  }
 
   /**
    * Deliver the private credential once after the Host announces startup.
@@ -16,7 +28,7 @@ export class DesktopParentAuthentication {
     return this.#delivery ??= new Promise<void>((resolve, reject) => {
       const failed = (): void => { reject(new Error('dsh desktop host authentication handoff failed')) }
       try {
-        channel.send({ type: 'desktop-auth', secret: this.#secret }, (error) => {
+        channel.send({ type: 'desktop-auth', secret: this.#secret, generation: this.#generation }, (error) => {
           if (error !== null) failed()
           else resolve()
         })
