@@ -49,7 +49,7 @@ const RENDER_SCALE = 4
 
 /**
  * Fraction of a maskable icon the artwork keeps: the platform may crop the
- * border outside it. The mascot's visible artwork reaches about 0.466 of the
+ * border outside it. The mascot's visible artwork reaches about 0.463 of the
  * tile edge from the centre;
  * `pwa-manifest.e2e.ts` checks the committed artwork against that circle.
  */
@@ -139,6 +139,21 @@ export function roundedDocument(source: string): string {
 }
 
 /**
+ * Render the rounded favicon with a compact embedded mascot.
+ * @param source - complete `icon.svg` document.
+ * @returns an SVG document with a 256-pixel mascot image.
+ */
+export async function faviconDocument(source: string): Promise<string> {
+  const { default: sharp } = await import('sharp')
+  const document = roundedDocument(source)
+  const image = /data:image\/png;base64,([^"\s]+)/u.exec(document)
+  if (image === null) throw new Error('app icons: the tile source has no embedded PNG')
+  const png = await sharp(Buffer.from(image[1]!, 'base64')).resize(256, 256)
+    .png({ palette: true, quality: 80, compressionLevel: 9, effort: 10 }).toBuffer()
+  return document.replace(image[0], `data:image/png;base64,${png.toString('base64')}`)
+}
+
+/**
  * Rewrite the tile source into a maskable icon. The tile keeps its background
  * and extent; only the mascot scales into the safe zone a platform mask may crop.
  * @param source - complete `icon.svg` document.
@@ -199,9 +214,10 @@ export async function renderAppIcons(source: string): Promise<readonly { variant
 async function main(): Promise<void> {
   const source = await readFile(TILE_SOURCE, 'utf8')
   const icons = await renderAppIcons(source)
+  const favicon = await faviconDocument(source)
   await Promise.all([
     ...icons.map(async ({ variant, png }) => writeFile(resolve(ICON_OUTPUT_DIRECTORY, variant.file), png)),
-    ...['favicon.svg', 'favicon-dark.svg'].map(async file => writeFile(resolve(ICON_OUTPUT_DIRECTORY, file), `${roundedDocument(source)}\n`)),
+    ...['favicon.svg', 'favicon-dark.svg'].map(async file => writeFile(resolve(ICON_OUTPUT_DIRECTORY, file), `${favicon}\n`)),
   ])
   console.info(`app icons: wrote ${icons.map(icon => icon.variant.file).join(', ')} to ${ICON_OUTPUT_DIRECTORY}`)
 }
