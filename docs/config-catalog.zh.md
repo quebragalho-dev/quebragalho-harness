@@ -3031,6 +3031,32 @@ export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat['
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-pi-ai -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-qg -->
+<a id="deepseek-aidsh-llm-qg"></a>
+
+## `@deepseek-ai/dsh-llm-qg`
+
+- `inject`: `llm` · `credentials`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/llm-qg/src/config.ts:6`](../packages/llm/llm-qg/src/config.ts)
+
+```ts config-catalog
+/** Validated deployment settings for the QG provider. */
+export interface Config {
+  /** API root including `/v1`, without credentials, query or fragment. HTTP is allowed only on loopback. */
+  baseURL: Volatile<string>
+  /** Explicit fallback required by pi-ai for an undisclosed context capacity. */
+  defaultContextWindow: Volatile<number>
+  /** Explicit fallback required by pi-ai for an undisclosed output capacity. */
+  defaultMaxTokens: Volatile<number>
+  /** Maximum age of the in-memory `/models` response. */
+  catalogMaxAgeMs: Volatile<number>
+  /** Request deadline for one catalog read. */
+  catalogTimeoutMs: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-qg -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-replay -->
 <a id="deepseek-aidsh-llm-replay"></a>
 

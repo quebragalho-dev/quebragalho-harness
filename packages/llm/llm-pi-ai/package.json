@@ -18,6 +18,10 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./profiles": {
+      "types": "./lib/types/profiles.d.ts",
+      "default": "./lib/profiles.js"
+    },
     "./provider": {
       "types": "./lib/types/provider-row.d.ts",
       "default": "./lib/provider-row.js"
@@ -32,6 +36,7 @@
     "locale/provider/*.json",
     "lib/index.js",
     "lib/provider-row.js",
+    "lib/profiles.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

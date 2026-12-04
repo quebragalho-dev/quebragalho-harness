@@ -245,7 +245,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // delegation-tool instances.
   '@deepseek-ai/dsh-tool-subagent': ['lib/model-selection-settings.js'],
   // A provider row is a separate Loader entry of the adapter package.
-  '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js'],
+  '@deepseek-ai/dsh-llm-pi-ai': ['lib/provider-row.js', 'lib/profiles.js'],
   // A server row is a separate Loader entry of the manager package.
   '@deepseek-ai/dsh-mcp-manager': ['lib/server-row.js'],
   // The JSONL backend resolves its private verification Worker relative to
@@ -631,6 +631,9 @@ export function checkWorkspaceManifest({ dir, manifest }: WorkspaceManifest): st
     if (manifest.name === '@deepseek-ai/dsh-llm-pi-ai') {
       if (!hasExportPair(manifest, './provider', './lib/types/provider-row.d.ts', './lib/provider-row.js')) {
         errors.push(`${label}: exports["./provider"] must expose lib/types/provider-row.d.ts and lib/provider-row.js`)
+      }
+      if (!hasExportPair(manifest, './profiles', './lib/types/profiles.d.ts', './lib/profiles.js')) {
+        errors.push(`${label}: exports["./profiles"] must expose lib/types/profiles.d.ts and lib/profiles.js`)
       }
       if (manifest.exports?.['./provider/locale/*.json'] !== './locale/provider/*.json') {
         errors.push(`${label}: exports["./provider/locale/*.json"] must be "./locale/provider/*.json"`)
