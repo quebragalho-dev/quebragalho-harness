@@ -427,6 +427,7 @@ describe('web e2e: shipped right Sidebar', () => {
       expect(Math.round(expandBox.y + expandBox.height / 2)).toBe(Math.round(rowBox.y + rowBox.height / 2))
       const more = utilities.getByRole('button', { name: 'More actions', exact: true })
       let hoverFill: string | undefined
+      const smallRadius = await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--dsw-radius-sm').trim())
       for (const action of [more, expand]) {
         await action.hover()
         const appearance = await action.evaluate((node) => {
@@ -434,7 +435,7 @@ describe('web e2e: shipped right Sidebar', () => {
           const box = node.getBoundingClientRect()
           return { width: box.width, height: box.height, radius: style.borderRadius, fill: style.backgroundColor }
         })
-        expect(appearance).toMatchObject({ width: 28, height: 28, radius: '8px' })
+        expect(appearance).toMatchObject({ width: 28, height: 28, radius: smallRadius })
         expect(appearance.fill).not.toBe('rgba(0, 0, 0, 0)')
         if (hoverFill === undefined) hoverFill = appearance.fill
         else expect(appearance.fill).toBe(hoverFill)
@@ -1455,8 +1456,9 @@ describe('web e2e: shipped right Sidebar', () => {
           .toBe('工作区文件\n浏览会话工作区的文件\n⌥\n⌘\nP')
         const fileEntry = guide.locator('[data-sidebar-right-guide-entry="files"]')
         const terminalEntry = guide.locator('[data-sidebar-right-guide-entry="terminal"]')
+        const cardRadius = await zhPage.evaluate(() => getComputedStyle(document.body).getPropertyValue('--dsw-radius-xl').trim())
         for (const entry of [fileEntry, terminalEntry]) {
-          expect(await entry.evaluate(node => getComputedStyle(node).borderRadius)).toBe('20px')
+          expect(await entry.evaluate(node => getComputedStyle(node).borderRadius)).toBe(cardRadius)
         }
         expect(await terminalEntry.evaluate(node => getComputedStyle(node).overflow)).toBe('hidden')
         const terminalActions = terminalEntry.getByRole('button')

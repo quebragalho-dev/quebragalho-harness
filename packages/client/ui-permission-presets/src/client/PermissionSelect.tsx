@@ -172,6 +172,7 @@ export function PermissionSelect({
         onSelect={choose}
         onClose={() => { setOpen(false) }}
         side="top"
+        listClassName={css.menu}
         portal
         anchor={
           <button

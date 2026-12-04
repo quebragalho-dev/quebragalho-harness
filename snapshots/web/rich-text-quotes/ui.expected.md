@@ -126,9 +126,9 @@
     - button "Remove quote"
     - text: Settled reasoning source
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message"
+- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "1 turns 1 steps"
 
 ## Literal quote body

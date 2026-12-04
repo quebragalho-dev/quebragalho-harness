@@ -611,7 +611,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
       await expect.poll(() => trigger.evaluate(element => element === element.ownerDocument.activeElement)).toBe(true)
       expect(await trigger.evaluate(element => getComputedStyle(element).boxShadow)).toBe('none')
       expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ provider: START_ROUTE, model: START_MODEL })
-      const aria = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
+      const aria = await captureStableAria(page, '[data-composer-root]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(fileURLToPath(new URL('./expected/default-model/background-save.expected.md', import.meta.url)), aria, webSnapshotMode())
     } finally {
       release.resolve(undefined)
@@ -658,7 +658,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     await seat.waitFor()
     expect(await box.isEnabled()).toBe(true)
     expect(scaffold.ctx.agentDefaultModel.currentSelection()).toMatchObject({ provider: ROUTE, model: MODEL })
-    const aria = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
+    const aria = await captureStableAria(page, '[data-composer-root]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(fileURLToPath(new URL('./expected/default-model/unselected.expected.md', import.meta.url)), aria, webSnapshotMode())
     await seat.click()
     await page.getByRole('menuitemradio').first().click()
