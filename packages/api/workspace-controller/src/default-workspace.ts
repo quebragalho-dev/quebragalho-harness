@@ -7,11 +7,11 @@
  */
 
 /**
- * Leaf directory name of the first-use Workspace under
- * `<Documents>/deepseek-harness`. Language-neutral, so one installation keeps
- * one on-disk path across language switches. The registry derives the initial
- * title from this same segment, which is the title
- * {@link workspaceDisplayTitle} recognizes as automatic.
+ * Leaf directory name of the first-use Workspace under the configured product
+ * directory below Documents. Language-neutral, so one installation keeps one
+ * on-disk path across language switches. The registry derives the initial title
+ * from this same segment, which is the title {@link workspaceDisplayTitle}
+ * recognizes as automatic.
  */
 export const DEFAULT_WORKSPACE_DIRECTORY = 'default-workspace'
 

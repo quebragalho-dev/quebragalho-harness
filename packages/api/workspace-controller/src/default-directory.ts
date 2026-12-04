@@ -28,14 +28,44 @@ export function validateDocumentsDirectory(directory: string, platform: NodeJS.P
 }
 
 /**
+ * Check whether a configured Documents child is one portable filesystem name.
+ * @param directory - candidate directory name.
+ * @returns whether the name is valid on supported Host platforms.
+ */
+export function isValidWorkspaceParentDirectory(directory: string): boolean {
+  return directory !== ''
+    && directory === directory.trim()
+    && directory !== '.'
+    && directory !== '..'
+    && !directory.includes('\0')
+    && !/[\\/<>:"|?*\r\n]/u.test(directory)
+    && !/[. ]$/u.test(directory)
+    && !/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/iu.test(directory)
+}
+
+/**
+ * Validate the one directory name appended to the system Documents directory.
+ * @param directory - one filesystem directory name, not a path.
+ * @returns the validated directory name.
+ */
+export function validateWorkspaceParentDirectory(directory: string): string {
+  if (!isValidWorkspaceParentDirectory(directory)) {
+    throw new Error(`defaultWorkspaceParentDirectory must be one directory name: '${directory}'`)
+  }
+  return directory
+}
+
+/**
  * Resolve the first-use directory on the Host without creating files.
  * @param documentsDirectory - explicit deployment override for the system Documents directory.
+ * @param parentDirectory - configured product directory name under Documents.
  * @param signal - caller lifetime and lookup deadline.
  * @param internals - platform facts and native command runner.
  * @returns the absolute candidate path.
  */
 export async function defaultWorkspaceDirectory(
   documentsDirectory: string | undefined,
+  parentDirectory: string,
   signal: AbortSignal,
   internals: DocumentsDirectoryInternals = {},
 ): Promise<string> {
@@ -74,5 +104,5 @@ export async function defaultWorkspaceDirectory(
   }
   directory = validateDocumentsDirectory(directory, platform)
   signal.throwIfAborted()
-  return paths.join(directory, 'deepseek-harness', DEFAULT_WORKSPACE_DIRECTORY)
+  return paths.join(directory, parentDirectory, DEFAULT_WORKSPACE_DIRECTORY)
 }
