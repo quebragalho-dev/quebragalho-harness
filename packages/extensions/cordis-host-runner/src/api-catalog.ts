@@ -5789,6 +5789,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the durable Workspace, or undefined when first-use initialization is ineligible; creates no Session or message.',
       },
       {
+        signature: '@Remote(\'resolveDefaultDirectory\') async resolveDefaultDirectory(signal: AbortSignal): Promise<WorkspaceDefaultDirectoryValue>',
+        description: 'Read the effective default Workspace directory without creating anything. Reports the marked default\'s path, or the composed first-use candidate while none is marked, so settings surfaces never guess the Host folder.',
+        parameters: [{ name: 'signal', description: 'caller lifetime; cancels the system directory lookup.' }],
+        returns: 'the effective path, the personal-folder restore target, and whether the default was switched away from it.',
+      },
+      {
+        signature: '@Remote(\'setDefaultDirectory\') async setDefaultDirectory(request: WorkspaceSetDefaultDirectoryRequest): Promise<WorkspaceValue>',
+        description: 'Mark the Workspace owning an existing directory as the default, reusing its registration or creating one for it. The previous default keeps its registration, sessions, and order as an ordinary Workspace; nothing is renamed, moved, or deleted on disk.',
+        parameters: [{ name: 'request', description: 'existing directory to mark as the default Workspace.' }],
+        returns: 'the Workspace now marked as the default.',
+      },
+      {
         signature: '@Remote(\'rename\') rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>',
         description: 'Rename one Workspace to a unique non-blank title.',
         parameters: [{ name: 'request', description: 'Workspace identity and proposed title.' }],
@@ -5911,6 +5923,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Initialize the default Workspace only while both the registry and Session history are empty. Repeated requests reuse its durable identity; deleting that registration permanently disables automatic creation.',
         parameters: [{ name: 'resolveDirectory', description: 'resolve the absolute directory and whether it may be created; called only for eligible creation, inside the registry mutation queue. The initial title is the requested directory\'s own final segment — not the canonical one, so a symlink at that path does not retitle the Workspace after its target. After resolution, caller cancellation does not roll back creation or registration.' }],
         returns: 'the initialized Workspace, or undefined when automatic creation is ineligible.',
+      },
+      {
+        signature: 'getDefaultWorkspace(): Workspace | undefined',
+        description: 'Look up the default Workspace without creating one. Unlike initializeDefault, a missing registration stays missing, so settings surfaces can read the effective default without first-use side effects.',
+        parameters: [],
+        returns: 'the marked default Workspace, or `undefined` when none is marked.',
+      },
+      {
+        signature: 'setDefaultWorkspaceByPath(path: string): Promise<Workspace>',
+        description: 'Mark the Workspace owning an existing directory as the default, reusing its registration (title, sessions, and order stay untouched) or creating one for it. Nothing is renamed, moved, or deleted: the previous default keeps its registration as an ordinary Workspace. Runs inside the same mutation queue as initializeDefault, so a concurrent first-use boot and an explicit switch serialize instead of racing.',
+        parameters: [{ name: 'path', description: 'existing directory to mark as the default Workspace, in a fully qualified spelling.' }],
+        returns: 'the Workspace now marked as the default.',
       },
       {
         signature: 'get(id: WorkspaceId): Workspace | undefined',
@@ -13014,6 +13038,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceCreateValue {\n    readonly workspace: WorkspaceView;\n    readonly created: boolean;\n}',
   },
   {
+    name: 'WorkspaceDefaultDirectoryValue',
+    declaration: 'export interface WorkspaceDefaultDirectoryValue {\n    readonly path: string;\n    readonly systemDefault: string;\n    readonly userOverridden: boolean;\n}',
+  },
+  {
     name: 'WorkspaceDeleteRequest',
     declaration: 'export interface WorkspaceDeleteRequest {\n    readonly workspaceId: WorkspaceId;\n}',
   },
@@ -13108,6 +13136,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceRenameRequest',
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'WorkspaceSetDefaultDirectoryRequest',
+    declaration: 'export interface WorkspaceSetDefaultDirectoryRequest {\n    readonly path: string;\n}',
   },
   {
     name: 'WorkspaceUnarchiveSessionRequest',

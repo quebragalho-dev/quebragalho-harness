@@ -150,6 +150,8 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'workspace/create': 'owner-only', // owner creates a Workspace
   'workspace/delete': 'owner-only', // owner deletes a Workspace
   'workspace/initializeDefault': 'owner-only', // owner initializes the default Workspace
+  'workspace/resolveDefaultDirectory': 'owner-only', // owner reads the effective default folder (may be the personal folder)
+  'workspace/setDefaultDirectory': 'owner-only', // owner switches the default Workspace to a picked folder
   'workspace/insertBefore': 'owner-only', // owner reorders Workspaces
   'workspace/insertSessionBefore': 'owner-only', // owner reorders Sessions
   'workspace/pinSession': 'owner-only', // owner pins a Session

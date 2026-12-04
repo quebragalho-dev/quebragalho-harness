@@ -179,6 +179,19 @@ class FakeSessions implements ISessions {
 
 class FakeWorkspaces implements IWorkspaces {
   readonly initializeDefault = vi.fn<IWorkspaces['initializeDefault']>(async () => undefined)
+  readonly resolveDefaultDirectory = vi.fn<IWorkspaces['resolveDefaultDirectory']>(
+    async () => ({ path: '/home/test', systemDefault: '/home/test', userOverridden: false }),
+  )
+  readonly setDefaultDirectory = vi.fn<IWorkspaces['setDefaultDirectory']>(
+    async path => ({
+      workspaceId: `ws-${path}` as WorkspaceId,
+      title: path,
+      path,
+      sessionIds: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }),
+  )
   readonly list: MutableSource<WorkspaceSnapshot>
   readonly archiveCalls: SessionId[] = []
   readonly unarchiveCalls: SessionId[] = []

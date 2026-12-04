@@ -135,6 +135,8 @@ interface Workspace {
 
 控制器的 `initializeDefault` 不接受请求参数：它拥有固定目录名 `default-workspace`，解析 Documents 位置，并请求注册表执行一次初始化。注册表接收目录解析器，以所请求目录（而非规范路径）的最后一段作为初始标题，并将登记与持久化身份一起提交。语言不会传到 Host——浏览器消费方通过控制器的 `workspaceDisplayTitle` 为仍保留该自动标题的工作区加标签，因此只有屏幕上的名称跟随读者语言。[首次使用行为与配置](../../packages/api/workspace-controller/README.zh.md#first-use-workspace)说明复用和失败处理。
 
+首次使用之后，默认工作区可以迁移：`resolveDefaultDirectory` 报告有效文件夹（已标记的默认工作区，否则为组合候选）以及检测到的个人文件夹；`setDefaultDirectory` 将拥有某个已存在所选文件夹的工作区标记为默认——复用其登记（标题、会话、顺序原样保留）或为其新建。之前的默认工作区保留在列表中成为普通工作区；磁盘上不移动任何内容。两个动词都走注册表变更队列，因此开机时的首次使用初始化与显式切换会串行执行，不会竞态。文件系统根、个人文件夹的严格祖先、受保护的个人文件夹目录及其子内容、平台系统目录会被拒绝，比较基于 `fs.realpath` 规范路径，在 macOS 和 Windows 上不区分大小写；被拒绝目录的任一祖先同样会被拒绝。
+
 ## 会话置顶
 
 控制器的[传输类型](../../packages/api/workspace-controller/src/types.ts)定义了 `WorkspacePinSessionRequest` 和 `WorkspaceUnpinSessionRequest`，两者都携带一个 `sessionId`。两个操作都返回 `WorkspacePinValue`：完整的会话 id 数组 `pinnedSessionIds`，最近置顶的会话排在前面。置顶要求会话已知且未归档；对未置顶的 id 取消置顶会成功，且不改变集合。归档在同一次持久化写入中移除该会话的置顶，取消归档不会恢复置顶。
@@ -375,6 +377,25 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('initializeDefault') async initializeDefault(signal: AbortSignal): Promise<WorkspaceValue | undefined>
 
 /**
+ * Read the effective default Workspace directory without creating anything.
+ * Reports the marked default's path, or the composed first-use candidate
+ * while none is marked, so settings surfaces never guess the Host folder.
+ * @param signal - caller lifetime; cancels the system directory lookup.
+ * @returns the effective path, the personal-folder restore target, and whether the default was switched away from it.
+ */
+@Remote('resolveDefaultDirectory') async resolveDefaultDirectory(signal: AbortSignal): Promise<WorkspaceDefaultDirectoryValue>
+
+/**
+ * Mark the Workspace owning an existing directory as the default, reusing
+ * its registration or creating one for it. The previous default keeps its
+ * registration, sessions, and order as an ordinary Workspace; nothing is
+ * renamed, moved, or deleted on disk.
+ * @param request - existing directory to mark as the default Workspace.
+ * @returns the Workspace now marked as the default.
+ */
+@Remote('setDefaultDirectory') async setDefaultDirectory(request: WorkspaceSetDefaultDirectoryRequest): Promise<WorkspaceValue>
+
+/**
  * Rename one Workspace to a unique non-blank title.
  * @param request - Workspace identity and proposed title.
  * @returns the updated Workspace projection.
@@ -569,6 +590,27 @@ async create(path: string, title?: string): Promise<Workspace>
  * @returns the initialized Workspace, or undefined when automatic creation is ineligible.
  */
 initializeDefault(resolveDirectory: () => Promise<{ readonly path: string; readonly create: boolean }>): Promise<Workspace | undefined>
+
+/**
+ * Look up the default Workspace without creating one. Unlike
+ * {@link initializeDefault}, a missing registration stays missing, so
+ * settings surfaces can read the effective default without first-use
+ * side effects.
+ * @returns the marked default Workspace, or `undefined` when none is marked.
+ */
+getDefaultWorkspace(): Workspace | undefined
+
+/**
+ * Mark the Workspace owning an existing directory as the default, reusing
+ * its registration (title, sessions, and order stay untouched) or creating
+ * one for it. Nothing is renamed, moved, or deleted: the previous default
+ * keeps its registration as an ordinary Workspace. Runs inside the same
+ * mutation queue as {@link initializeDefault}, so a concurrent first-use
+ * boot and an explicit switch serialize instead of racing.
+ * @param path - existing directory to mark as the default Workspace, in a fully qualified spelling.
+ * @returns the Workspace now marked as the default.
+ */
+setDefaultWorkspaceByPath(path: string): Promise<Workspace>
 
 /**
  * Look up a workspace by id.

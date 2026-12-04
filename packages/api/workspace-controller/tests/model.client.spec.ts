@@ -7,6 +7,7 @@ import type {
   WorkspaceArchiveValue,
   WorkspaceCreateRequest,
   WorkspaceCreateValue,
+  WorkspaceDefaultDirectoryValue,
   WorkspaceDeleteRequest,
   WorkspaceDeleteValue,
   WorkspaceFollowFrame,
@@ -16,6 +17,7 @@ import type {
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
+  WorkspaceSetDefaultDirectoryRequest,
   WorkspaceUnarchiveSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
@@ -70,6 +72,14 @@ function deferred<T>(): Deferred<T> {
 
 class FakeWorkspaceRemote implements WorkspaceRemote {
   readonly initializeDefault = vi.fn<WorkspaceRemote['initializeDefault']>(async () => remoteOk({ workspace: workspace('default') }))
+  readonly resolveDefaultDirectory = vi.fn(
+    async (): Promise<RemoteResult<WorkspaceDefaultDirectoryValue>> =>
+      remoteOk({ path: '/default', systemDefault: '/home', userOverridden: false }),
+  )
+  readonly setDefaultDirectory = vi.fn(
+    async (request: WorkspaceSetDefaultDirectoryRequest): Promise<RemoteResult<WorkspaceValue>> =>
+      remoteOk({ workspace: workspace(request.path.split('/').pop() ?? 'workspace') }),
+  )
   readonly calls: Array<{ readonly method: string; readonly request: unknown }> = []
   onCreate: (request: WorkspaceCreateRequest) => Promise<RemoteResult<WorkspaceCreateValue>> = request =>
     Promise.resolve(remoteOk({ workspace: workspace(request.path.split('/').pop() ?? 'workspace'), created: true }))
@@ -221,6 +231,17 @@ describe('ClientWorkspaceModel', () => {
     expect(() => { model.handleStreamFailure('plain failure') }).toThrow()
     baseline(model, [workspace('restored')])
     expect(model.getSnapshot()).toMatchObject({ phase: 'ready', state: 'idle', error: null })
+  })
+
+  it('reads the effective default directory and merges a switched default row', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    await expect(model.resolveDefaultDirectory()).resolves.toEqual({
+      ok: true,
+      value: { path: '/default', systemDefault: '/home', userOverridden: false },
+    })
+    await expect(model.setDefaultDirectory('/w/picked')).resolves.toMatchObject({ ok: true })
+    expect(model.getSnapshot().items.map(item => item.workspaceId)).toContain('picked')
   })
 
   it('creates by path and prepends the returned row', async () => {

@@ -626,3 +626,87 @@ describe('first-use Remote', () => {
       .rejects.toThrow('permission denied')
   })
 })
+
+describe('default directory Remote', () => {
+  /** Stage a switchable directory outside denied system trees (the macOS suite temp root lives under /private/var). */
+  function stageSwitchDir(name: string): string {
+    const platformRoot = process.platform === 'win32' ? tmpdir() : '/tmp'
+    const parent = mkdtempSync(join(platformRoot, 'dsh-workspace-default-'))
+    tempDirs.push(parent)
+    const path = join(parent, name)
+    mkdirSync(path, { recursive: true })
+    return realpathSync(path)
+  }
+  it('reports the composed home candidate while none is marked', async () => {
+    const { controller } = await harness({ systemDocuments: true })
+    const signal = new AbortController().signal
+    await expect(controller.resolveDefaultDirectory(signal)).resolves.toEqual({
+      path: homedir(),
+      systemDefault: homedir(),
+      userOverridden: false,
+    })
+  })
+
+  it('switches the default to an existing directory and back to the personal folder', async () => {
+    const { controller, ctx } = await harness({ systemDocuments: true })
+    const other = stageSwitchDir('other')
+    const first = await controller.setDefaultDirectory({ path: other })
+    expect(first.workspace.path).toBe(other)
+    expect(first.workspace.title).toBe('other')
+    await expect(controller.resolveDefaultDirectory(new AbortController().signal)).resolves.toMatchObject({
+      path: other,
+      systemDefault: homedir(),
+      userOverridden: true,
+    })
+    const restored = await controller.setDefaultDirectory({ path: homedir() })
+    expect(restored.workspace.path).toBe(homedir())
+    await expect(controller.resolveDefaultDirectory(new AbortController().signal)).resolves.toMatchObject({
+      path: homedir(),
+      userOverridden: false,
+    })
+    expect(ctx.workspaceRegistry.list().map(workspace => workspace.path)).toContain(other)
+  })
+
+  it('reuses the existing registration without retitling or moving sessions', async () => {
+    const { controller } = await harness({ systemDocuments: true })
+    const other = stageSwitchDir('other')
+    const created = await controller.create({ path: other })
+    await controller.rename({ workspaceId: created.workspace.workspaceId, title: 'Kept' })
+    const marked = await controller.setDefaultDirectory({ path: other })
+    expect(marked.workspace.workspaceId).toBe(created.workspace.workspaceId)
+    expect(marked.workspace.title).toBe('Kept')
+    expect((await controller.resolveDefaultDirectory(new AbortController().signal)).path).toBe(other)
+  })
+
+  it('rejects relative, nonexistent, and non-directory paths as invalid-path', async () => {
+    const { controller, root } = await harness({ systemDocuments: true })
+    const other = stageSwitchDir('other')
+    await controller.setDefaultDirectory({ path: other })
+    for (const path of ['relative/dir', join(root, 'missing'), __filename]) {
+      await expect(controller.setDefaultDirectory({ path })).rejects.toMatchObject({ code: 'workspace/invalid-path' })
+    }
+    await expect(controller.resolveDefaultDirectory(new AbortController().signal)).resolves.toMatchObject({ path: other })
+  })
+
+  it('keeps one default when a first-use boot races an explicit switch', async () => {
+    const { controller, ctx } = await harness({ systemDocuments: true })
+    const other = stageSwitchDir('other')
+    const signal = new AbortController().signal
+    const init = controller.initializeDefault(signal)
+    const switched = controller.setDefaultDirectory({ path: other })
+    const [first, second] = await Promise.all([init, switched])
+    expect(first).toBeDefined()
+    expect(second).toBeDefined()
+    expect(ctx.workspaceRegistry.getDefaultWorkspace()?.path).toBe(other)
+    const paths = ctx.workspaceRegistry.list().map(workspace => workspace.path)
+    expect(new Set(paths).size).toBe(paths.length)
+  })
+})
+
+describe('default directory protection', () => {
+  it('rejects the filesystem root as workspace/invalid-path', async () => {
+    const { controller, ctx } = await harness({ systemDocuments: true })
+    await expect(controller.setDefaultDirectory({ path: '/' })).rejects.toMatchObject({ code: 'workspace/invalid-path' })
+    expect(ctx.workspaceRegistry.getDefaultWorkspace()).toBeUndefined()
+  })
+})
