@@ -15,7 +15,7 @@
 
 import { realpathSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { SandboxExecutionPolicy } from './index.ts'
 
@@ -67,8 +67,20 @@ export function canonicalPath(path: string): string {
     // matching chdir/spawn and the enforcement layers this identity feeds.
     return realpathSync.native(path)
   } catch {
-    // realpathSync.native failed: the path (or a prefix) is missing or unreadable.
-    return path
+    // Preserve the physical identity of a missing target by realpathing its
+    // nearest existing ancestor, as the local filesystem resolver does.
+    const missing = [basename(path)]
+    let ancestor = dirname(path)
+    while (true) {
+      try {
+        return join(realpathSync.native(ancestor), ...missing)
+      } catch {
+        const parent = dirname(ancestor)
+        if (parent === ancestor) return path
+        missing.unshift(basename(ancestor))
+        ancestor = parent
+      }
+    }
   }
 }
 

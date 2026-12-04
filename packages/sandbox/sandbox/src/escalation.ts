@@ -183,6 +183,17 @@ export interface EscalationApproval<A = object, C = string> {
   signal?: AbortSignal
 }
 
+/** One protected path mutation that must be approved before the operation runs. */
+export interface ProtectedPathApprovalRequest {
+  readonly path: string
+  readonly operation: string
+}
+
+/** One statically recognized critical removal command. */
+export interface CriticalRemovalApprovalRequest {
+  readonly target: string
+}
+
 /** One escalation request, as {@link approveEscalation} judges it. */
 export interface EscalationRequest {
   /** The requested target mode (schema-pinned to {@link ESCALATION_TARGETS} when advertised). */
@@ -195,16 +206,60 @@ export interface EscalationRequest {
   subject: string
 }
 
+/** Ask the user for one non-mode approval and fail closed for every non-grant outcome. */
+async function requestUserApproval<A, C>(reason: string, approval: EscalationApproval<A, C>): Promise<void> {
+  if (approval.approver === undefined) {
+    throw new SandboxEscalationError(`${reason} requires approval, but no approval service is composed`, 'SANDBOX_ESCALATION_UNAVAILABLE')
+  }
+  if (approval.agent === undefined) {
+    throw new SandboxEscalationError(`${reason} requires approval, but the call has no agent to route it through`, 'SANDBOX_ESCALATION_UNAVAILABLE')
+  }
+  const outcome = await approval.approver.request({
+    agent: approval.agent,
+    toolName: approval.toolName,
+    callId: approval.callId,
+    reason,
+    ...approval.signal ? { signal: approval.signal } : {},
+  })
+  switch (outcome) {
+    case 'allowed-once': return
+    case 'rejected': throw new SandboxEscalationError(`the user rejected ${reason}; stop and explain instead of working around it`, 'SANDBOX_ESCALATION_REJECTED')
+    case 'cancelled':
+      approval.signal?.throwIfAborted()
+      throw new SandboxEscalationError(`approval for ${reason} was cancelled`, 'SANDBOX_ESCALATION_CANCELLED')
+    case 'unavailable': throw new SandboxEscalationError(`${reason} requires approval, but no approval channel is available`, 'SANDBOX_ESCALATION_UNAVAILABLE')
+    default: return assertNever(outcome, 'EscalationOutcome')
+  }
+}
+
 /**
- * Resolve a sandbox permission request before execution. The sandbox never
- * narrows a call: a target that is the call's effective mode or weaker is a
- * no-op that returns the effective mode without approval. A strictly wider
- * mode requires approval and applies only to this call. Unknown modes,
- * missing approval services or agents for widening, and non-grant outcomes
- * throw {@link SandboxEscalationError} before execution; a `cancelled`
- * outcome while `approval.signal` is aborted rethrows the signal's reason.
- * @param request - the escalation to judge (see {@link EscalationRequest}).
- * @param approval - the approval ingredients the tool holds (see {@link EscalationApproval}).
+ * Ask for approval before one protected filesystem mutation without widening its sandbox mode.
+ * @param request - protected path and operation being authorized.
+ * @param approval - approval service, calling agent, and request identity.
+ * @returns a promise that settles only when the user allows or rejects the mutation.
+ */
+export function approveProtectedPath<A, C>(request: ProtectedPathApprovalRequest, approval: EscalationApproval<A, C>): Promise<void> {
+  return requestUserApproval(`write protected path ${request.path} for ${request.operation}`, approval)
+}
+
+/**
+ * Ask for approval before one statically recognized critical removal command.
+ * @param request - critical target label recognized in the command.
+ * @param approval - approval service, calling agent, and request identity.
+ * @returns a promise that settles only when the user allows or rejects the removal.
+ */
+export function approveCriticalRemoval<A, C>(request: CriticalRemovalApprovalRequest, approval: EscalationApproval<A, C>): Promise<void> {
+  return requestUserApproval(`remove critical path ${request.target}`, approval)
+}
+
+/**
+ * Resolve a sandbox permission request before execution. The sandbox never narrows a call:
+ * a target that is the call's effective mode or weaker is a no-op that returns the effective mode without approval.
+ * A strictly wider mode requires approval and applies only to this call. Unknown modes,
+ * missing approval services or agents for widening, and non-grant outcomes throw before execution;
+ * a cancelled outcome while the approval signal is aborted rethrows the signal's reason.
+ * @param request - the escalation to judge.
+ * @param approval - the approval ingredients the tool holds.
  * @returns the granted mode, consumed by the one call that asked.
  */
 export async function approveEscalation<A, C>(request: EscalationRequest, approval: EscalationApproval<A, C>): Promise<SandboxMode> {

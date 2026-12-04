@@ -2,6 +2,7 @@
 
 import type { Readable } from 'node:stream'
 import type { Context } from '@deepseek-ai/cordis'
+import { cloneSandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {
   SubprocessCollect, SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputReader,
@@ -148,7 +149,7 @@ async function spawnCommand(
   const command = [program, ...argv.slice(1)]
   const wrapped = policy.mode === 'danger-full-access'
     ? command
-    : (await ctx.sandbox.confine(command, { ...policy, mode: policy.mode }, signal)).argv
+    : (await ctx.sandbox.confine(command, cloneSandboxPolicy(policy, { mode: policy.mode }), signal)).argv
   signal.throwIfAborted()
   return ctx.subprocess.spawn({
     argv: wrapped,

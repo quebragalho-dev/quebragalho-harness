@@ -29,6 +29,7 @@ import type {
 } from '@deepseek-ai/dsh-fs'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
+import { FsSandboxController } from '../src/sandbox.ts'
 import { STREAM_MIN_SIZE } from '../src/read.ts'
 import { formatReadOutput } from '../src/read-render.ts'
 import type { FileReadOutcome } from '../src/read-render.ts'
@@ -59,7 +60,10 @@ class FakeFs extends FileSystem {
   }
 
   override async resolve(path: string): Promise<FsTarget> {
-    return { targetKey: brandString<FsTargetKey>(`key:${path}`), displayPath: `/abs/${path}` }
+    return {
+      targetKey: brandString<FsTargetKey>(path.startsWith('/') ? path : `key:${path}`),
+      displayPath: `/abs/${path}`,
+    }
   }
   override processPath(target: FsTarget): string { return target.displayPath }
   override fileUrl(target: FsTarget): string { return `file://${target.targetKey}` }
@@ -863,10 +867,16 @@ describe('read caps are plugin config', () => {
 describe('sandbox escalation API (write/edit)', () => {
   /** A confining fake `ctx.fs`: reports a default mode, records each per-call policy, and can arm a sandbox denial. */
   class SandboxingFakeFs extends FakeFs {
+    hardlinked = false
     stamped: (SandboxExecutionPolicy | undefined)[] = []
     override get sandboxMode(): SandboxMode {
       return 'workspace-write'
     }
+    override async stat(target: FsTarget): Promise<FsInfo | undefined> {
+      const info = await super.stat(target)
+      return info === undefined || !this.hardlinked ? info : { ...info, nlink: 2 }
+    }
+
     override async writeText(
       target: FsTarget,
       content: string,
@@ -889,7 +899,7 @@ describe('sandbox escalation API (write/edit)', () => {
     }
   }
 
-  async function setupConfining(opts: { approval?: boolean } = {}) {
+  async function setupConfining(opts: { approval?: boolean; protectedFiles?: string[] } = {}) {
     const ctx = new Context()
     provideWorkingDirectoryFixture(ctx)
     await ctx.plugin(SessionProjectionRegistry)
@@ -897,7 +907,10 @@ describe('sandbox escalation API (write/edit)', () => {
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write' })
+    await ctx.plugin(SandboxPolicyService, {
+      mode: 'workspace-write',
+      ...opts.protectedFiles === undefined ? {} : { protectedFiles: opts.protectedFiles },
+    })
     await ctx.plugin(SandboxingFakeFs)
     await ctx.plugin(FsPolicy)
     if (opts.approval === true) await ctx.plugin(ApprovalService)
@@ -906,7 +919,7 @@ describe('sandbox escalation API (write/edit)', () => {
   }
 
   /** A fake agent whose session records appends (the approval audit trail), mid-turn, carrying the given events for the fold. */
-  function escalationAgent(records: Array<{ type: string; data?: Record<string, unknown> }> = []): object {
+  function escalationAgent(records: Array<{ type: string; data?: Record<string, unknown> }> = [], cwd = '/session-project'): object {
     const id = brandString<SessionId>('sess-fs-esc')
     const events: Array<{
       type: string
@@ -926,7 +939,7 @@ describe('sandbox escalation API (write/edit)', () => {
       id,
       session: {
         id,
-        header: { version: 0, id, createdAt: 0, cwd: '/session-project', isSeeded: false },
+        header: { version: 0, id, createdAt: 0, cwd, isSeeded: false },
         inheritedEventCount: SessionLogOffset(0),
         firstLiveSeq: SessionLogOffset(0),
         get seq() { return SessionLogOffset(events.length) },
@@ -993,6 +1006,61 @@ describe('sandbox escalation API (write/edit)', () => {
       workspaceRoot: '/session-project',
       sessionId: brandString<SessionId>('sess-fs-esc'),
     }])
+  })
+
+  it('asks before a protected write and fails closed when rejected', async () => {
+    const { ctx, fs } = await setupConfining({ approval: true, protectedFiles: ['secret.txt'] })
+    try {
+      const approval = vi.fn(() => Promise.resolve('rejected' as const))
+      ctx.on('approval/request', approval)
+      const result = await call(ctx, 'write', { file_path: '/session-project/secret.txt', content: 'x' }, escalationAgent([], '/session-project'))
+      expect(result.isError).toBe(true)
+      expect(text(result)).toContain('the user rejected write protected path /abs//session-project/secret.txt for write')
+      expect(fs.files.size).toBe(0)
+      expect(approval).toHaveBeenCalledTimes(1)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('asks before writing an existing hard-linked file', async () => {
+    const { ctx, fs } = await setupConfining()
+    const target = await fs.resolve('/secret')
+    fs.files.set(target.targetKey, 'x')
+    fs.hardlinked = true
+    const reasons: string[] = []
+    ctx.provide('approval', { request: async (request: { reason: string }) => {
+      reasons.push(request.reason)
+      return 'allowed-once' as const
+    } } as never)
+    const controller = new FsSandboxController(ctx)
+    await controller.approveProtectedMutation('write', target, {
+      mode: 'workspace-write', workspaceRoot: '/',
+    }, { agent: escalationAgent(), callId: brandString<ToolCallId>('hardlink-approval'), signal: testToolSignal } as never)
+    expect(reasons).toEqual(['write protected path /abs//secret for write on hard-linked file'])
+  })
+
+  it('keeps protected-path approval on an approved read-only-to-workspace retry', async () => {
+    const { ctx, fs } = await setupConfining({ approval: true, protectedFiles: ['secret.txt'] })
+    try {
+      const approval = vi.fn((request: { reason?: string }) => {
+        void request
+        return Promise.resolve('allowed-once' as const)
+      })
+      ctx.on('approval/request', approval)
+      const result = await call(ctx, 'write', {
+        file_path: '/session-project/secret.txt', content: 'x', sandbox_permissions: 'workspace-write', justification: 'the task needs this file',
+      }, escalationAgent([{ type: 'sandbox/mode', data: { mode: 'read-only' } }], '/session-project'))
+      expect(result.isError).toBe(false)
+      expect(fs.files.get('/session-project/secret.txt')).toBe('x')
+      expect(approval).toHaveBeenCalledTimes(2)
+      expect(approval.mock.calls.map(([request]) => request.reason ?? '')).toEqual([
+        'escalate sandbox to workspace-write: the task needs this file',
+        'write protected path /abs//session-project/secret.txt for write',
+      ])
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('a standing session override folds onto the stamp', async () => {
