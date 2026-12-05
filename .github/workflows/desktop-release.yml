@@ -156,7 +156,7 @@ jobs:
 
   mac-x64:
     needs: source
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 180
     env:
       DSH_DESKTOP_TARGET_PLATFORM: darwin
@@ -336,11 +336,13 @@ jobs:
           printf '%s' "$QG_CODE_UPDATE_ED25519_PRIVATE_KEY" > "$KEY_FILE"
           trap 'rm -f "$KEY_FILE"' EXIT
           for target in win-x64 linux-x64; do
-            extension=AppImage
-            [[ "$target" == win-x64 ]] && extension=exe
+            installer=$(ARTIFACT_TARGET="$target" node --input-type=module -e '
+              import { desktopSignedUpdateName } from "./apps/desktop-publisher/src/desktop-update-manifest.mjs";
+              process.stdout.write(desktopSignedUpdateName({ version: process.env.DESKTOP_RELEASE_VERSION, target: process.env.ARTIFACT_TARGET }));
+            ')
             node --import tsx apps/desktop/scripts/sign-update-manifest.ts \
               --target "$target" --version "$DESKTOP_RELEASE_VERSION" \
-              --installer "dist/desktop-release/$target/qg-code-$DESKTOP_RELEASE_VERSION-$target.$extension" \
+              --installer "dist/desktop-release/$target/$installer" \
               --key-file "$KEY_FILE"
           done
       - name: Publish GitHub Release

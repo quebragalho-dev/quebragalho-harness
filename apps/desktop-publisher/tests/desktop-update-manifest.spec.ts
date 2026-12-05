@@ -9,7 +9,7 @@ const { publicKey, privateKey } = generateKeyPairSync('ed25519')
 
 it.each([
   { target: 'win-x64', name: 'qg-code-1.2.3-win-x64.exe' },
-  { target: 'linux-x64', name: 'qg-code-1.2.3-linux-x64.AppImage' },
+  { target: 'linux-x64', name: 'qg-code-1.2.3-linux-x86_64.AppImage' },
 ] as const)('authorizes only the selected $target release and its exact bytes', async ({ target, name }) => {
   const root = await mkdtemp(join(tmpdir(), 'qg-update-manifest-'))
   onTestFinished(async () => { await rm(root, { recursive: true, force: true }) })
