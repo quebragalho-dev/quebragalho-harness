@@ -10,6 +10,23 @@ it.each(['https://app.quebragalho.dev/x', 'http://localhost:3000/'])('opens %s i
   expect(openExternal).toHaveBeenCalledExactlyOnceWith(url)
 })
 
+it('accepts an exact approved HTTPS origin', async () => {
+  const url = 'https://app.quebragalho.dev/r/A738P886'
+  await expect(openExternalUrl(url, 'https://app.quebragalho.dev')).resolves.toBe(true)
+  expect(openExternal).toHaveBeenCalledExactlyOnceWith(url)
+})
+
+it.each([
+  'https://other.quebragalho.dev/r/A738P886',
+  'http://app.quebragalho.dev/r/A738P886',
+  'https://app.quebragalho.dev.evil.com/r/A738P886',
+  'https://app.quebragalho.dev@evil.com/r/A738P886',
+  'https://app.quebragalho.dev:444/r/A738P886',
+])('rejects %s against an approved origin', async (url) => {
+  await expect(openExternalUrl(url, 'https://app.quebragalho.dev')).resolves.toBe(false)
+  expect(openExternal).not.toHaveBeenCalled()
+})
+
 it.each(['file:///etc/passwd', 'javascript:alert(1)', 'smb://x/y', 'ms-settings:', 'qg-code://open',
   'https://u:p@x', 'http://u@localhost:3000', 'não é url'])('rejects %s without opening it', async (url) => {
   await expect(openExternalUrl(url)).resolves.toBe(false)

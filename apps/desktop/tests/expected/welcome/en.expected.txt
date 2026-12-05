@@ -1,5 +1,6 @@
 QG Code
 QG Code
 Welcome to QG Code
-Build potential. Explore intelligence.
+Your coding agent, powered by QG models.
 Sign in
+Create account

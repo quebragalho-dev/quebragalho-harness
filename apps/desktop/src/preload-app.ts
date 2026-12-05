@@ -95,6 +95,11 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
   })
   contextBridge.exposeInMainWorld('dshOnboarding', {
     hasApiKey: () => ipcRenderer.invoke(DESKTOP_IPC.onboardingApiKey) as Promise<boolean>,
+    openWelcome: () => ipcRenderer.invoke(DESKTOP_IPC.onboardingOpen) as Promise<void>,
+    onWorkspaceEntered: (listener: () => void) => {
+      ipcRenderer.on(DESKTOP_IPC.enterWorkspace, listener)
+      return () => { ipcRenderer.removeListener(DESKTOP_IPC.enterWorkspace, listener) }
+    },
     setActive: (active: boolean) => { ipcRenderer.send(DESKTOP_IPC.onboardingActive, active) },
   })
   ipcRenderer.on(DESKTOP_IPC.enterWorkspace, () => {

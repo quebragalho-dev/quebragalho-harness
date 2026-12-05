@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
@@ -11,6 +12,8 @@ import { pt as commonPt } from '@deepseek-ai/dsh-client-locale/src/locales/pt.ts
 import { DefaultDirectoryController, type DefaultDirectoryState } from '../src/client/default-directory-store.ts'
 import { DefaultDirectoryRow, type DefaultDirectoryRowProps } from '../src/client/DefaultDirectoryRow.tsx'
 import { en, pt } from '../src/client/locales.ts'
+
+const rowCss = readFileSync('packages/client/ui-workspace/src/client/DefaultDirectoryRow.module.css', 'utf8')
 
 afterEach(cleanup)
 
@@ -170,4 +173,10 @@ describe('DefaultDirectoryRow', () => {
     expect(screen.getByText('Default folder')).toBeDefined()
     expect(screen.getByText('Choose')).toBeDefined()
   })
+})
+
+it('uses the QG settings-card treatment without changing row behavior', () => {
+  expect(rowCss).toMatch(/\.row\s*\{[^}]*padding: 14px 16px;[^}]*border: 1px solid var\(--dsw-alias-border-l2\);/s)
+  expect(rowCss).toMatch(/\.row\s*\{[^}]*border-radius: 12px;[^}]*background: var\(--dsw-alias-card-fill\);/s)
+  expect(rowCss).toMatch(/\.title\s*\{[^}]*font-weight: 500;/s)
 })

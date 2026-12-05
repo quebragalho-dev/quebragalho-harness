@@ -119,6 +119,7 @@ vi.mock('../src/host-process.ts', () => ({
     constructor(_node: string, _runtime: string, _profile: string, options: DesktopHostProcessOptions) {
       state.deviceListener = options.onDeviceLogin
     }
+    bindingProof = vi.fn(() => 'binding-proof')
     async deviceLogin(action: string): Promise<DesktopDeviceState | undefined> {
       return action === 'status' ? { phase: 'idle', configured: state.hasApiKey, fileStorage: false } : undefined
     }
@@ -232,7 +233,7 @@ it.each([false, true])('enters the workspace after QG approval without taking br
   expect(state.moveTopWorkspace).not.toHaveBeenCalled()
   expect(state.focusWorkspace).not.toHaveBeenCalled()
   expect(state.windowOptions).toMatchObject({
-    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 18 }, vibrancy: 'sidebar' } : {}),
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 18 }, backgroundColor: '#f9fafb' } : {}),
     webPreferences: { contextIsolation: true, sandbox: true },
   })
   expect(state.closeWelcome).toHaveBeenCalledOnce()

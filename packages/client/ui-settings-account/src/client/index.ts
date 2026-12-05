@@ -1,4 +1,5 @@
 /** Account settings registration and reconnecting Remote subscription. */
+import { useSyncExternalStore } from 'react'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { TranscriptViewMode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { Context } from '@deepseek-ai/cordis'
@@ -8,9 +9,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { AccountUpdate, AccountDetails } from '@deepseek-ai/dsh-deepseek-account/types'
+import type {} from '@deepseek-ai/dsh-qg-account/remote'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
 import { ContactConfig, CONTACT_CONFIG_GLOBAL } from '../contact-config.ts'
@@ -25,6 +28,8 @@ import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
 import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AccountKey } from './locales.ts'
+import { qgAccount, type QgAccountKey } from './locales/qg.ts'
+import { QgAccountFooter, type QgAccountFooterSnapshot } from './QgAccountFooter.tsx'
 import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from './AccountQuotaNotice.tsx'
 import { DESKTOP_ONBOARDING_NAMESPACE, type OnboardingSettings } from '../onboarding-settings.ts'
 import { DesktopOnboardingController } from './onboarding-state.ts'
@@ -39,7 +44,10 @@ export type { AccountKey } from './locales.ts'
 export type { AccountUi, AccountUiState, AccountNotificationsOwnerProps } from './account-ui.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap { 'settings.account': AccountKey }
+  interface LocaleNamespaceMap {
+    'settings.account': AccountKey
+    'settings.qg-account': QgAccountKey
+  }
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -266,6 +274,68 @@ export function apply(ctx: Context): void {
     },
   }
   if (desktop) {
+    ctx.effect(() => ctx.locale.register('settings.qg-account', qgAccount), 'account: QG dictionaries')
+    const qgListeners = new Set<() => void>()
+    let qgSnapshot: QgAccountFooterSnapshot = {
+      status: 'loading', balance: undefined, signOutBusy: false, signOutError: false,
+    }
+    let qgRefresh: Promise<void> | undefined
+    const publishQG = (next: QgAccountFooterSnapshot): void => {
+      qgSnapshot = next
+      for (const listener of qgListeners) listener()
+    }
+    const refreshQG = (): Promise<void> => {
+      if (qgRefresh !== undefined) return qgRefresh
+      qgRefresh = (async () => {
+        publishQG({ status: 'loading', balance: undefined, signOutBusy: false, signOutError: false })
+        try {
+          const state = await ctx.remote.qgAccount.state()
+          if (!state.ok || state.value.status !== 'configured') {
+            publishQG({ status: state.ok && state.value.status === 'signed-out' ? 'signed-out' : 'error',
+              balance: undefined, signOutBusy: false, signOutError: false })
+            return
+          }
+          const balance = await ctx.remote.qgAccount.balance()
+          publishQG({ status: 'configured', balance: balance.ok ? balance.value : { status: 'failed', code: 'network' },
+            signOutBusy: false, signOutError: false })
+        } catch (_error) {
+          publishQG({ status: 'error', balance: undefined, signOutBusy: false, signOutError: false })
+        }
+      })().finally(() => { qgRefresh = undefined })
+      return qgRefresh
+    }
+    const signInQG = (): void => {
+      const bridge = (globalThis as typeof globalThis & {
+        dshOnboarding?: { openWelcome?: () => Promise<void> }
+      }).dshOnboarding
+      void bridge?.openWelcome?.().catch((_error: unknown) => { publishQG({ ...qgSnapshot, status: 'error' }) })
+    }
+    const signOutQG = async (): Promise<void> => {
+      publishQG({ ...qgSnapshot, signOutBusy: true, signOutError: false })
+      try {
+        const result = await ctx.remote.qgAccount.signOut()
+        if (!result.ok || result.value.status === 'failed') throw new Error('qg account sign-out failed')
+        await refreshQG()
+      } catch (_error) {
+        publishQG({ ...qgSnapshot, signOutBusy: false, signOutError: true })
+      }
+    }
+    const useQGAccount = <T>(selector: (value: QgAccountFooterSnapshot) => T): T => useSyncExternalStore(
+      (listener) => { qgListeners.add(listener); return () => { qgListeners.delete(listener) } },
+      () => selector(qgSnapshot), () => selector(qgSnapshot),
+    )
+    ctx.effect(() => {
+      void refreshQG()
+      const bridge = (globalThis as typeof globalThis & {
+        dshOnboarding?: { onWorkspaceEntered?: (listener: () => void) => () => void }
+      }).dshOnboarding
+      const dispose = bridge?.onWorkspaceEntered?.(() => { void refreshQG() })
+      return () => { dispose?.() }
+    }, 'account: QG footer lifetime')
+    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+      name: 'sidebar.footer.action', id: 'qg-account-footer', order: 20, locale: 'settings.qg-account',
+      inject: () => ({ useAccount: useQGAccount, refresh: () => { void refreshQG() }, signIn: signInQG, signOut: signOutQG }),
+    }, QgAccountFooter))
     const controller = new DesktopOnboardingController(
       ctx.configForms.get<OnboardingSettings>(DESKTOP_ONBOARDING_NAMESPACE),
       ctx.configForms.get<{ transcriptView?: TranscriptViewMode | null; performanceUsage: 'compact' | 'detailed' }>('ui-chat'),

@@ -64,7 +64,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   const disposeHandlers = (): void => {
     if (!active) return
     active = false
-    for (const channel of [WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.openBrowser]) {
+    for (const channel of [WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.openBrowser, WELCOME_IPC.createAccount]) {
       ipcMain.removeHandler(channel)
     }
     disposeActiveHandlers = undefined
@@ -78,6 +78,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
   ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
   ipcMain.handle(WELCOME_IPC.cancel, async (event) => { assertSender(event); return operations.cancelSignIn() })
   ipcMain.handle(WELCOME_IPC.openBrowser, async (event) => { assertSender(event); return operations.openBrowser() })
+  ipcMain.handle(WELCOME_IPC.createAccount, async (event) => { assertSender(event); return operations.openCreateAccount() })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => { event.preventDefault() })
