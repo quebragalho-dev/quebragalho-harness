@@ -117,7 +117,7 @@
 
 :global([data-platform='darwin']) .centerCol {
   background: var(--dsw-alias-bg-base);
-  border-left: 1px solid light-dark(var(--dsw-alias-border-l3), var(--dsw-static-qg-divider));
+  border-left: 0.5px solid light-dark(var(--dsw-alias-border-l3), var(--dsw-alias-border-l1));
 }
 
 /* The right track paints the base ground on the transparent frame: while the

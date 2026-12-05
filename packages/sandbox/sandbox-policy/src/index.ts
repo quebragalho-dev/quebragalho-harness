@@ -23,7 +23,8 @@
  */
 
 import { homedir } from 'node:os'
-import { isAbsolute, join, sep } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
+import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { z as zod } from 'zod'
 import z from '@deepseek-ai/schemastery'
@@ -51,7 +52,7 @@ const DEFAULT_PROTECTED_FILES = [
   '.devcontainer.json', '.ripgreprc', 'pyrightconfig.json', '.mcp.json', 'cordis.yml',
 ] as const
 const DEFAULT_PROTECTED_DIRECTORIES = [
-  '.git', '.config/git', '.vscode', '.idea', '.husky', '.cargo', '.devcontainer', '.yarn', '.mvn',
+  '.git/hooks', '.git/config', '.git/config.worktree', '.config/git', '.vscode', '.idea', '.husky', '.cargo', '.devcontainer', '.yarn', '.mvn',
   'skills', 'hooks', 'extensions',
 ] as const
 import { DEFAULT_PROTECTED_HOME_DIRECTORIES } from '@deepseek-ai/dsh-sandbox'
@@ -61,6 +62,28 @@ function validateProtectedEntry(value: string, label: string): string {
     throw new Error(`sandbox-policy: ${label} entries must be non-empty relative paths without NUL or parent segments`)
   }
   return value
+}
+
+/** Git directory pointers contain one path. Bound reads even if a workspace replaces the file. */
+const GIT_POINTER_BYTES = 8192
+
+/** Read a regular, bounded Git pointer without blocking on a substituted FIFO. */
+function readGitPointer(path: string): string | undefined {
+  const flags = constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
+  try {
+    const fd = openSync(path, flags)
+    try {
+      if (!fstatSync(fd).isFile()) return undefined
+      const bytes = Buffer.alloc(GIT_POINTER_BYTES)
+      const length = readSync(fd, bytes)
+      if (length === bytes.length) return undefined
+      const value = bytes.toString('utf8', 0, length).replace(/[\r\n]+$/u, '')
+      return value === '' || /[\0\r\n]/u.test(value) ? undefined : value
+    } finally { closeSync(fd) }
+  } catch (_unreadable) {
+    // The caller still protects the pointer itself when its destination cannot be read.
+    return undefined
+  }
 }
 
 function pathUnder(path: string, root: string): boolean {
@@ -469,10 +492,32 @@ export class SandboxPolicyService extends Service {
     const home = homedir()
     const homeFiles = this.protectedFiles.map(entry => join(home, entry))
     const homeDirectories = this.protectedHomeDirectories.map(entry => join(home, entry))
-    const workspaceFiles = this.protectedFiles.map(entry => join(workspaceRoot, entry))
-    const workspaceDirectories = this.protectedDirectories.map(entry => join(workspaceRoot, entry))
-    return [...new Set([...homeFiles, ...homeDirectories, ...workspaceFiles, ...workspaceDirectories]
-      .map(canonicalPath))]
+    const gitControls = this.linkedGitControls(workspaceRoot)
+    const workspacePaths = [...this.protectedFiles, ...this.protectedDirectories].flatMap(entry =>
+      gitControls !== undefined && /^\.git[\\/]/u.test(entry) ? [] : [join(workspaceRoot, entry)])
+    return [...new Set([...homeFiles, ...homeDirectories, ...workspacePaths,
+      ...(gitControls ?? [])].map(canonicalPath))]
+  }
+
+  /** Protect a checkout's Git directory pointers even when it has a grant to the shared Git directory. */
+  private linkedGitControls(workspaceRoot: string): readonly string[] | undefined {
+    const pointer = join(workspaceRoot, '.git')
+    try {
+      if (statSync(pointer, { throwIfNoEntry: false })?.isFile() !== true) return undefined
+    } catch (_unreadable) {
+      // Preserve the pointer's protection if its type cannot be determined.
+      return [pointer]
+    }
+    const directory = /^gitdir: (.+)$/u.exec(readGitPointer(pointer) ?? '')?.[1]
+    if (directory === undefined || directory === '') return [pointer]
+    const gitdir = resolve(workspaceRoot, directory)
+    const commonPointer = join(gitdir, 'commondir')
+    const common = resolve(gitdir, readGitPointer(commonPointer) ?? '.')
+    const extraControls = [...this.protectedFiles, ...this.protectedDirectories].flatMap((entry) => {
+      const child = /^\.git[\\/](.+)$/u.exec(entry)?.[1]
+      return child === undefined ? [] : [join(child === 'config' || /^hooks(?:[\\/]|$)/u.test(child) ? common : gitdir, child)]
+    })
+    return [pointer, commonPointer, ...extraControls]
   }
 
   /**

@@ -15,10 +15,19 @@ afterEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
   document.body.replaceChildren()
+  document.getElementById('dsh-desktop-boot')?.remove()
 })
 
-it('forwards client initialization failures to native recovery', async () => {
+function mountDesktopDocument(): void {
   document.body.innerHTML = '<div id="root"></div>'
+  const bootScript = document.createElement('script')
+  bootScript.id = 'dsh-desktop-boot'
+  bootScript.nonce = 'fixture-nonce'
+  document.head.append(bootScript)
+}
+
+it('forwards client initialization failures to native recovery', async () => {
+  mountDesktopDocument()
   const gate = Promise.withResolvers<undefined>()
   const failed = vi.fn(async () => {})
   vi.stubGlobal('__DSH_BOOT_READY__', gate)
@@ -26,21 +35,19 @@ it('forwards client initialization failures to native recovery', async () => {
   vi.stubGlobal('__DSH_TRANSPORT__', undefined)
   await import('../src/main.ts')
   await gate.promise
-  expect(boot.applyIndexInjections).toHaveBeenCalledWith([], expect.any(Function))
+  expect(boot.applyIndexInjections).toHaveBeenCalledWith([], expect.any(Function), 'fixture-nonce')
   const report = boot.run.mock.calls[0]![0] as (reason: unknown) => void
   report(new Error('client plugin activation failed'))
   expect(failed).toHaveBeenCalledWith('client plugin activation failed')
 })
 
 it('rejects the shared boot wait when the Desktop Host cannot start', async () => {
-  document.body.innerHTML = '<div id="root"></div>'
+  mountDesktopDocument()
   const gate = Promise.withResolvers<undefined>()
   const failure = new Error('Host failed')
-  const rejected = expect(gate.promise).rejects.toBe(failure)
   vi.stubGlobal('__DSH_BOOT_READY__', gate)
-  vi.stubGlobal('dshDesktopBoot', { ready: async () => { throw failure }, failed: vi.fn() })
-  await import('../src/main.ts')
-  await rejected
+  vi.stubGlobal('dshDesktopBoot', { ready: async () => { throw failure }, failed: vi.fn(async () => {}) })
+  await Promise.all([expect(gate.promise).rejects.toBe(failure), import('../src/main.ts')])
   expect(boot.applyIndexInjections).not.toHaveBeenCalled()
   expect(boot.run).toHaveBeenCalledWith(expect.any(Function))
 })

@@ -176,7 +176,7 @@ describe('DefaultDirectoryRow', () => {
 })
 
 it('uses the QG settings-card treatment without changing row behavior', () => {
-  expect(rowCss).toMatch(/\.row\s*\{[^}]*padding: 14px 16px;[^}]*border: 1px solid var\(--dsw-alias-border-l2\);/s)
-  expect(rowCss).toMatch(/\.row\s*\{[^}]*border-radius: 12px;[^}]*background: var\(--dsw-alias-card-fill\);/s)
+  expect(rowCss).toMatch(/\.row\s*\{[^}]*padding: 14px 16px;[^}]*border: 0\.5px solid var\(--dsw-alias-border-l2\);/s)
+  expect(rowCss).toMatch(/\.row\s*\{[^}]*border-radius: var\(--dsw-radius-md\);[^}]*background: var\(--dsw-alias-card-fill\);/s)
   expect(rowCss).toMatch(/\.title\s*\{[^}]*font-weight: 500;/s)
 })

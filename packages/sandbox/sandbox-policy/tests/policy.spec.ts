@@ -4,7 +4,7 @@
  * override kit (fold + write path) every enforcing capability reads.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -122,6 +122,67 @@ describe('SandboxPolicyService', () => {
     expect(ctx.sandboxPolicy.isProtectedPath('/workspace/src/main.ts', policy)).toBe(false)
     expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.private/file', policy)).toBe(false)
     expect(ctx.sandboxPolicy.isProtectedPath(join(homedir(), '.private/file'), policy)).toBe(true)
+  })
+
+  it('lets git work inside the workspace while denying hooks and config', async () => {
+    const ctx = await mounted({ mode: 'workspace-write', workspaceRoot: '/workspace' })
+    const policy = ctx.sandboxPolicy.resolve()
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.git/hooks/pre-commit', policy)).toBe(true)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.git/config', policy)).toBe(true)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.git/config.worktree', policy)).toBe(true)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.git/refs/heads/main', policy)).toBe(false)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.git/objects/ab/cdef', policy)).toBe(false)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.git/index', policy)).toBe(false)
+    expect(ctx.sandboxPolicy.isProtectedPath('/workspace/.git/logs/HEAD', policy)).toBe(false)
+  })
+
+  it('denies a linked worktree pointer and its shared gitdir config and hooks', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-policy-worktree-'))
+    try {
+      const checkout = join(root, 'checkout')
+      const gitdir = join(root, 'common.git', 'worktrees', 'checkout')
+      const common = join(root, 'common.git')
+      mkdirSync(gitdir, { recursive: true })
+      mkdirSync(checkout)
+      writeFileSync(join(checkout, '.git'), 'gitdir: ../common.git/worktrees/checkout\n')
+      writeFileSync(join(gitdir, 'commondir'), '../..\n')
+      const ctx = await mounted({ mode: 'workspace-write', workspaceRoot: checkout, additionalWritableRoots: [common] })
+      const policy = ctx.sandboxPolicy.resolve()
+      expect(ctx.sandboxPolicy.isProtectedPath(join(checkout, '.git'), policy)).toBe(true)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(common, 'config'), policy)).toBe(true)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(common, 'hooks', 'pre-commit'), policy)).toBe(true)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(gitdir, 'config.worktree'), policy)).toBe(true)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(gitdir, 'commondir'), policy)).toBe(true)
+      expect(policy.protectedPaths).not.toContain(join(realpathSync.native(checkout), '.git', 'config'))
+      expect(ctx.sandboxPolicy.isProtectedPath(join(gitdir, 'index'), policy)).toBe(false)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(common, 'refs', 'heads', 'main'), policy)).toBe(false)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(checkout, 'tracked.txt'), policy)).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    ['separate Git directory', 'gitdir: ../admin\r\n', true],
+    ['malformed pointer', 'gitdir: ../admin\nextra\n', false],
+    ['oversized pointer', `gitdir: ../admin${' '.repeat(8192)}`, false],
+  ] as const)('protects the .git pointer with a %s', async (_label, contents, hasTarget) => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-policy-git-pointer-'))
+    try {
+      const checkout = join(root, 'checkout')
+      const admin = join(root, 'admin')
+      mkdirSync(checkout)
+      mkdirSync(admin)
+      const pointer = join(checkout, '.git')
+      writeFileSync(pointer, contents)
+      const ctx = await mounted({ mode: 'workspace-write', workspaceRoot: checkout, additionalWritableRoots: [admin] })
+      const policy = ctx.sandboxPolicy.resolve()
+      expect(ctx.sandboxPolicy.isProtectedPath(pointer, policy)).toBe(true)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(admin, 'config'), policy)).toBe(hasTarget)
+      expect(ctx.sandboxPolicy.isProtectedPath(join(admin, 'hooks', 'pre-commit'), policy)).toBe(hasTarget)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('matches a symlinked target through its canonical protected directory', async () => {

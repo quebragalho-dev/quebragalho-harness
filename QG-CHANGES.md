@@ -22,7 +22,7 @@ Provedor e conta vivem só no Desktop: a composição monta `llm-qg` com os prov
 
 ## Proteção de arquivos sensíveis
 
-Ler continua livre. Gravar em caminhos sensíveis pede aprovação: arquivos de configuração do git, do shell e dos gerenciadores de pacotes, hooks, skills, extensões, `cordis.yml`, `.mcp.json` e pastas pessoais como `~/.qg-code`, `~/.ssh`, `~/.aws`, `~/.gnupg` e `~/.config` (no Windows vale pelas ferramentas de arquivo; no Linux o bwrap monta os protegidos somente leitura). Remover a raiz, a pasta pessoal ou o espaço de trabalho pede confirmação em todos os modos.
+Ler continua livre. Gravar em caminhos sensíveis pede aprovação: arquivos de configuração do git, do shell e dos gerenciadores de pacotes, hooks, skills, extensões, `cordis.yml`, `.mcp.json` e pastas pessoais como `~/.qg-code`, `~/.ssh`, `~/.aws`, `~/.gnupg` e `~/.config` (no Windows vale pelas ferramentas de arquivo; no Linux o bwrap monta os protegidos somente leitura). Dentro de `.git` ficam protegidos só `hooks`, `config` e `config.worktree` (também em worktrees vinculados, resolvendo `gitdir` e `commondir`); `refs`, objetos, índice, logs e worktrees ficam graváveis, para o git funcionar no sandbox. Remover a raiz, a pasta pessoal ou o espaço de trabalho pede confirmação em todos os modos.
 
 ## Sessão presa à janela e listener único
 
@@ -66,3 +66,4 @@ README, guias de uso, avisos e este QG-CHANGES estão em PT-BR canônico, sem pa
 - `unsafe-eval` segue na CSP do app por causa do loader do Cordis.
 - O instalador do Windows não tem assinatura Authenticode.
 - O Desktop não tem busca na web (só `web_fetch`).
+- Em repositórios com submódulos, `.git/modules/*/config` e `.git/modules/*/hooks` não são protegidos.

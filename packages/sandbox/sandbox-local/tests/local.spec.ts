@@ -181,10 +181,13 @@ describe('profile dialects', () => {
 })
 
 describe('runnerCommand config', () => {
-  it.each(['landlock', 'windows-acl'] as const)('keeps the %s upstream runner available with partial protected-path enforcement', async (runner) => {
+  it.each([
+    ['bwrap', 'full'], ['landlock', 'full'], ['windows-acl', 'partial'],
+  ] as const)('preserves %s read-only enforcement but reports partial for protected writable paths', async (runner, enforcement) => {
     const { sandbox } = await setup({}, {
       chain: [runner], landlockLauncher: 'landlock-run', windowsAclRunnerArgs: ['windows-acl-runner'],
     })
+    await expect(sandbox.confine(['true'], { ...PROTECTED_WW, mode: 'read-only' })).resolves.toMatchObject({ enforcement })
     await expect(sandbox.confine(['true'], PROTECTED_WW)).resolves.toMatchObject({ enforcement: 'partial' })
   })
 
