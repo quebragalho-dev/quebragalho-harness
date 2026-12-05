@@ -1,77 +1,55 @@
-# DeepSeek Harness
+# QG Code
 
-English | [中文](README.zh.md)
+O QG Code é o agente de código do Quebra-Galho: roda na sua máquina, lê e edita arquivos do seu projeto, executa comandos, delega tarefas e mantém um plano. Ele usa a sua conta do Quebra-Galho como provedor de modelo.
 
-DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
+## Instalar
 
-It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).
+Pré-requisitos: `Node.js` (versão 24.22 ou 26.13 em diante) e `pnpm`.
 
-Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
-
-## Developer preview
-
-DeepSeek Harness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
-
-Review the [safety notice](SAFETY.md) before running the project.
-
-## Run
-
-### Run from `npm`
-
-Install `Node.js`, then run:
+### Usar direto do `npm`
 
 ```sh
 npx @deepseek-ai/dsh web
 ```
 
-The command starts the Web UI at `http://127.0.0.1:3080` by default and opens it in the default browser for a local launch. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass `--no-open` to run the server without opening a browser. See [Web UI guide](docs/user/guide/index.md).
+O comando sobe a interface Web em `http://127.0.0.1:3080` e abre no navegador. Passe `--no-open` para subir o servidor sem abrir o navegador. O guia de [primeiro uso](docs/user/guide/index.md) continua daqui.
 
-### Run from source
-
-To run from a repository checkout:
+### <a id="run-from-source"></a>Rodar do código-fonte
 
 ```sh
-git clone https://github.com/deepseek-ai/deepseek-harness.git
-cd deepseek-harness
+git clone https://github.com/quebragalho-dev/quebragalho-harness.git
+cd quebragalho-harness
 pnpm install
 pnpm run build
 pnpm dsh web
 ```
 
-`pnpm run build` prepares the repository artifacts. `pnpm dsh web` uses those built artifacts without rebuilding.
+O `build` prepara os artefatos do repositório; `pnpm dsh web` usa esses artefatos sem reconstruir.
 
-## Community and support
+## Primeiro uso
 
-- Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
-- Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
-- Join <a href="https://discord.gg/4MrtZUhpxg">DeepSeek Harness Discord community</a>.
+Abra a interface Web e entre com a sua conta do Quebra-Galho pelo login por código (o navegador mostra um código, você confirma no site e a chave fica guardada no cofre do sistema). O app começa na sua pasta de usuário; para trabalhar num projeto, troque a pasta. Depois mande a primeira tarefa. Passo a passo em [Usar a Web UI](docs/user/guide/index.md).
 
-## Contributing
+## Provedor QG
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+O provedor `Quebra-Galho` fala com `https://api.quebragalho.dev` e autentica com a chave criada no login. Em **Configurações → Conta QG** você vê saldo, uso e dados da chave, e sai da conta. Detalhes em [Configurar modelos](docs/user/guide/providers.md).
 
-## Development
+## Privacidade
 
-Start with the [development guide](docs/development.md) and [architecture documentation](docs/architecture.md).
+O QG Code não registra telemetria nem envia seus dados a terceiros. A chave da conta fica só no cofre do sistema operacional (Keychain no macOS, Gerenciador de Credenciais no Windows, Secret Service no Linux) e o feedback que você escreve fica salvo apenas na sessão.
 
-`pnpm run dev:web` builds, serves, and rebuilds client bundles on source edits in one terminal, and `make help` lists the matching Make targets for Web and Desktop; the guide's application commands section owns the full table.
+## Atualizações
 
-For agents, follow [AGENTS.md](AGENTS.md).
+As atualizações saem pelos GitHub Releases do repositório `quebragalho-dev/quebragalho-harness`.
 
-## Citation
+## Suporte
 
-```bibtex
-@misc{deepseek-harness2026,
-  title={DeepSeek Harness: Everything is a Plugin},
-  author={DeepSeek-AI},
-  year={2026},
-  publisher={GitHub},
-  howpublished={\url{https://github.com/deepseek-ai/deepseek-harness}},
-}
-```
+Relate problemas e sugestões nas [discussões do GitHub](https://github.com/quebragalho-dev/quebragalho-harness/discussions).
 
-## License
+## O que mudou em relação ao original
 
-[MIT](LICENSE)
+A lista das diferenças para o projeto de origem está em [QG-CHANGES.md](QG-CHANGES.md).
 
-Third-party dependencies and their licenses are disclosed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+## Créditos
+
+O QG Code é um fork do [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), licenciado sob [MIT](LICENSE). As licenças de dependências de terceiros estão em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

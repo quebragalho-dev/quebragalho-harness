@@ -402,14 +402,17 @@ describe('docsPages locale routes', () => {
 
     for (const [englishSource, englishTarget] of entries) {
       for (const locale of ['en', 'root'] as const) {
-        const source = locale === 'root' ? englishSource.replace(/\.md$/, '.zh.md') : englishSource
-        const target = locale === 'root' ? englishTarget.replace(/\.md$/, '.zh.md') : englishTarget
-        const page = docsPages.find(candidate => candidate.locale === locale && candidate.source === source)
-        expect(page, `${locale}:${source}`).toBeDefined()
-        expect(readFileSync(resolve(repositoryRoot, source), 'utf8')).toContain(`](${target})`)
+        const pairedSource = locale === 'root' ? englishSource.replace(/\.md$/, '.zh.md') : englishSource
+        const page = docsPages.find(candidate => candidate.locale === locale
+          && (candidate.source === pairedSource || candidate.source === englishSource))
+        expect(page, `${locale}:${englishSource}`).toBeDefined()
+        const target = page!.source.endsWith('.zh.md')
+          ? englishTarget.replace(/\.md$/, '.zh.md')
+          : englishTarget
+        expect(readFileSync(resolve(repositoryRoot, page!.source), 'utf8')).toContain(`](${target})`)
         expect(rewriteMarkdown(`[Entry](${target})\n`, {
           locale,
-          sourcePath: source,
+          sourcePath: page!.source,
           route: page!.route,
           pages: docsPages,
           repoRoot: repositoryRoot,

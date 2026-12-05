@@ -1,27 +1,25 @@
-# Safety
+# Segurança
 
-English | [中文](SAFETY.zh.md)
+## Estado experimental
 
-## Experimental status
+O QG Code é um software experimental em prévia para desenvolvedores. Ele não passou por auditoria de segurança e não deve ser tratado como seguro ou pronto para produção.
 
-DeepSeek Harness is experimental developer-preview software. It has not undergone a security audit and must not be treated as secure or production-ready.
+O projeto executa comandos e código gerados pelo modelo, carrega plugins de terceiros e acessa rede, processos, credenciais e arquivos. Saída incorreta do modelo, defeitos, má configuração, entrada maliciosa ou plugins não confiáveis podem danificar o computador, modificar ou apagar arquivos, vazar dados ou credenciais, ou causar outros efeitos indesejados.
 
-The project can execute model-generated code and commands, load third-party plugins, and access the network, processes, credentials, and files made available to it. Incorrect model output, defects, misconfiguration, malicious input, or untrusted plugins may damage the host computer, modify or delete files, disclose data or credentials, or cause other unintended effects.
+## Limites do isolamento
 
-## Sandbox limitations
+Aprovações e controles de permissão reduzem o risco, mas não garantem isolamento nem impedem danos. Nem mesmo restrições aplicadas corretamente protegem recursos que o projeto tem permissão para acessar.
 
-Sandboxing, approval prompts, and permission controls can reduce risk, but they do not guarantee isolation or prevent damage. Even correctly enforced restrictions cannot protect resources that the project is allowed to access.
+Não use o QG Code como único controle de segurança para cargas de trabalho não confiáveis.
 
-Do not rely on DeepSeek Harness as the sole security control for untrusted workloads.
+## Uso responsável
 
-## Responsible use
+- Rode o projeto com os privilégios e o acesso mínimos necessários.
+- Prefira uma máquina virtual descartável, um contêiner ou um ambiente dedicado.
+- Mantenha cópias de segurança dos arquivos que o projeto pode acessar.
+- Não exponha credenciais ou dados sensíveis, a menos que você aceite o risco.
+- Revise plugins, configurações e comandos propostos antes de permitir a execução.
 
-- Run the project with the least privileges and access required.
-- Prefer a disposable virtual machine, container, or dedicated environment.
-- Keep backups of files that the project can access.
-- Do not expose sensitive credentials or data unless you accept the risk.
-- Review plugins, configuration, and proposed commands before allowing them to run.
+## Sem garantia
 
-## No warranty or liability
-
-Use DeepSeek Harness at your own risk. The software is provided without warranty under the [MIT License](LICENSE). To the maximum extent permitted by applicable law, the authors and copyright holders are not responsible for damage to computers, loss or disclosure of data, loss of files, or other harm arising from use of the project.
+Use o QG Code por sua conta e risco. O software é fornecido sem garantia sob a licença [MIT](LICENSE). Na máxima extensão permitida pela lei aplicável, os autores e detentores dos direitos não respondem por danos ao computador, perda ou divulgação de dados, perda de arquivos, ou outros prejuízos decorrentes do uso do projeto.
