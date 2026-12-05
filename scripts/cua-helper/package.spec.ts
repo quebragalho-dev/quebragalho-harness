@@ -60,7 +60,7 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
   state.root = await mkdtemp(join(tmpdir(), 'cua-package-log-'))
   state.directory = ''
   state.reject = reject
-  const output = join(state.root, 'output')
+  const output = join(state.root, 'dist', 'cua-helper')
   const savedPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const savedArgv = process.argv
   const savedDirectory = process.env.DSH_DESKTOP_PACKAGING_RUN_DIR
