@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isEntry } from '../release/process.ts'
 import { parseArgs } from 'node:util'
 import { execa } from 'execa'
@@ -35,7 +35,8 @@ async function main(): Promise<void> {
   const settings = resolveMacOSPackageSettings(environment)
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
-  mkdirSync(output, { recursive: false })
+  mkdirSync(dirname(output), { recursive: true })
+  mkdirSync(output)
   const secrets = Object.entries(environment).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
   const journal = createPackagingRun(join(root, 'apps/desktop/.desktop-build/packaging-runs'), {
     target: 'cua-helper', version, commit,

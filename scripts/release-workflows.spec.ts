@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 
@@ -10,7 +12,7 @@ type Workflow = {
     readonly ['runs-on']?: unknown
     readonly permissions?: unknown
     readonly env?: Record<string, unknown>
-    readonly steps?: Array<{ readonly uses?: string; readonly with?: Record<string, unknown> }>
+    readonly steps?: Array<{ readonly id?: string; readonly run?: string; readonly uses?: string; readonly with?: Record<string, unknown> }>
     readonly [key: string]: unknown
   }>
 }
@@ -41,7 +43,7 @@ describe('QG GitHub workflows', () => {
     expect(workflow.jobs['mac-arm64']?.['runs-on']).toBe('macos-latest')
     expect(workflow.jobs['mac-x64']?.['runs-on']).toBe('macos-latest')
     expect(workflow.jobs.windows?.['runs-on']).toBe('windows-latest')
-    expect(workflow.jobs.linux?.['runs-on']).toBe('ubuntu-latest')
+    expect(workflow.jobs.linux?.['runs-on']).toBe('ubuntu-24.04')
     for (const name of ['mac-arm64', 'mac-x64', 'windows', 'linux', 'publish']) {
       const checkout = workflow.jobs[name]?.steps?.find(step => step.uses?.includes('actions/checkout@'))
       expect(checkout?.with?.ref, `${name} must use the verified source commit`).toBe('${{ needs.source.outputs.commit }}')
@@ -52,5 +54,48 @@ describe('QG GitHub workflows', () => {
     expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64')
     expect(workflow.jobs['mac-arm64']?.env).not.toHaveProperty('QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64')
     expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('scripts/cua-helper/stage.ts')
+  })
+
+  it('uploads one named archive per target into the publisher’s download directories', () => {
+    const { jobs } = load('desktop-release.yml')
+    for (const [job, target] of [['mac-arm64', 'mac-arm64'], ['mac-x64', 'mac-x64'], ['windows', 'win-x64'], ['linux', 'linux-x64']] as const) {
+      const upload = jobs[job]?.steps?.find(step => step.uses?.includes('actions/upload-artifact@'))
+      expect(upload?.with).toMatchObject({ name: `desktop-release-${target}`,
+        path: `apps/desktop/.desktop-build/targets/${target}/artifacts/*`, 'include-hidden-files': true })
+      expect(upload?.with?.archive).not.toBe(false)
+    }
+    const download = jobs.publish?.steps?.find(step => step.uses?.includes('actions/download-artifact@'))
+    expect(download?.with).toMatchObject({ pattern: 'desktop-release-*', path: 'dist/desktop-release', 'merge-multiple': false })
+  })
+
+  it.skipIf(process.platform === 'win32').each([
+    ['0.2.3-alpha.3', 'nightly', undefined],
+    ['0.2.3-alpha.3', 'stable', 'update_channel=nightly'],
+    ['0.2.3', 'stable', undefined],
+    ['0.2.3', 'nightly', 'update_channel=stable'],
+    ['0.2.3-01', 'nightly', 'exact release SemVer'],
+  ] as const)('checks release %s with channel %s before exposing the source commit', (version, channel, error) => {
+    const run = load('desktop-release.yml').jobs.source?.steps?.find(step => step.id === 'source')?.run
+    if (run === undefined) throw new Error('Missing source validation step')
+    const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: root, encoding: 'utf8' }).trimEnd()
+    const directory = mkdtempSync(join(tmpdir(), 'desktop-release-source-'))
+    try {
+      const output = join(directory, 'github-output')
+      writeFileSync(output, '')
+      writeFileSync(join(directory, 'package.json'), JSON.stringify({ version }))
+      const result = spawnSync('bash', ['-c', run], { cwd: directory, encoding: 'utf8', env: {
+        ...process.env, GIT_DIR: gitDir, GITHUB_OUTPUT: output, EXPECTED_VERSION: version, DSH_DESKTOP_UPDATE_CHANNEL: channel,
+      } })
+      if (result.error !== undefined) throw result.error
+      if (error === undefined) {
+        expect(result.stderr).toBe('')
+        expect(result.status).toBe(0)
+        expect(readFileSync(output, 'utf8')).toMatch(/^commit=[0-9a-f]{40}\n$/u)
+      } else {
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain(error)
+        expect(readFileSync(output, 'utf8')).toBe('')
+      }
+    } finally { rmSync(directory, { recursive: true, force: true }) }
   })
 })
