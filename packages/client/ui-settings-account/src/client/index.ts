@@ -30,6 +30,7 @@ import { accountClientMetadata } from './client-metadata.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AccountKey } from './locales.ts'
 import { qgAccount, type QgAccountKey } from './locales/qg.ts'
 import { QgAccountFooter, type QgAccountFooterSnapshot } from './QgAccountFooter.tsx'
+import { QgAccountSection, QgAccountSectionIcon } from './QgAccountSection.tsx'
 import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from './AccountQuotaNotice.tsx'
 import { DESKTOP_ONBOARDING_NAMESPACE, type OnboardingSettings } from '../onboarding-settings.ts'
 import { DesktopOnboardingController } from './onboarding-state.ts'
@@ -62,7 +63,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** Services required by account settings; `uiResponsive` owns the desktop introduction's `useMediaQuery` prop. */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.account', 'remote.session', 'theme', 'configForms', 'remoteAccess', 'uiResponsive',
+  'slots', 'locale', 'remote', 'remote.account', 'remote.qgAccount', 'remote.session', 'theme', 'configForms', 'remoteAccess', 'uiResponsive',
 ]
 /** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
 export function apply(ctx: Context): void {
@@ -316,6 +317,7 @@ export function apply(ctx: Context): void {
         const result = await ctx.remote.qgAccount.signOut()
         if (!result.ok || result.value.status === 'failed') throw new Error('qg account sign-out failed')
         await refreshQG()
+        publishQG({ ...qgSnapshot, signOutNotice: true })
       } catch (_error) {
         publishQG({ ...qgSnapshot, signOutBusy: false, signOutError: true })
       }
@@ -336,6 +338,14 @@ export function apply(ctx: Context): void {
       name: 'sidebar.footer.action', id: 'qg-account-footer', order: 20, locale: 'settings.qg-account',
       inject: () => ({ useAccount: useQGAccount, refresh: () => { void refreshQG() }, signIn: signInQG, signOut: signOutQG }),
     }, QgAccountFooter))
+    ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'qg-account', order: -10,
+      label: () => ctx.locale.bind('settings.qg-account')('signedIn'), locale: 'settings.qg-account',
+      inject: () => ({ useAccount: useQGAccount, refresh: () => { void refreshQG() }, signIn: signInQG, signOut: signOutQG }),
+    }, QgAccountSection))
+    ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+      name: 'settings.section.icon', id: 'qg-account',
+    }, QgAccountSectionIcon))
     const controller = new DesktopOnboardingController(
       ctx.configForms.get<OnboardingSettings>(DESKTOP_ONBOARDING_NAMESPACE),
       ctx.configForms.get<{ transcriptView?: TranscriptViewMode | null; performanceUsage: 'compact' | 'detailed' }>('ui-chat'),

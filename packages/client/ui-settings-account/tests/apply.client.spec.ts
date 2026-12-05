@@ -65,6 +65,7 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
     expect(quotaNoticeEntry(c)).toBeDefined()
     expect(platformHostEntry(c)).toBeUndefined()
     expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-onboarding')).toBe(false)
+    expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'qg-account')).toBe(false)
     expect(operations(c).hooks.account.getSnapshot().desktopOnboardingVisible).toBe(false)
   }
 }, 60_000)
@@ -90,6 +91,16 @@ it('lets other plugins open sign-in from a click and withdraws the entry on unlo
   await vi.waitFor(() => { expect(operations(c).hooks.account.getSnapshot()).toMatchObject({ loginFailed: true }) })
   await c.unload(SELF)
   expect(c.ctx.get('accountSignIn')).toBeUndefined()
+}, 60_000)
+
+it('registers the QG account settings only on Desktop and removes it on unload', async ({ start }) => {
+  vi.stubGlobal('dshDesktop', {})
+  const c = await start()
+  expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'qg-account')).toBe(true)
+  expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === 'qg-account')).toBe(true)
+  await c.unload(SELF)
+  expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'qg-account')).toBe(false)
+  expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === 'qg-account')).toBe(false)
 }, 60_000)
 
 it('claims account balance notices from the frame-wide quota chain and declines generic quota', async ({ start }) => {
