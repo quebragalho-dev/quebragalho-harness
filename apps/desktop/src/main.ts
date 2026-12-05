@@ -1006,7 +1006,9 @@ async function main(): Promise<void> {
       try {
         let state = updates.state
         const revision = updates.revision
-        if (manual || state.phase === 'idle' || (state.phase === 'error' && state.failedOperation === 'check')) {
+        // Failed installer verification retires the target; retry needs new release metadata and download consent.
+        const retiredInstaller = state.phase === 'error' && state.failedOperation === 'install' && state.version === undefined
+        if (manual || retiredInstaller || state.phase === 'idle' || (state.phase === 'error' && state.failedOperation === 'check')) {
           controller = new AbortController()
           const parent = currentDialogWindow()
           progress = parent === undefined ? Promise.resolve() : updateDialog.show(parent, { type: 'info', title: locale.messages.updateCheckTitle,
@@ -1029,7 +1031,7 @@ async function main(): Promise<void> {
           return
         }
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
-        if (manual) {
+        if (manual || retiredInstaller) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
             detail: locale.messages.updateDetail,

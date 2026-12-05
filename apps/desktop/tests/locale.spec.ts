@@ -7,11 +7,11 @@ describe('desktop locale dictionaries', () => {
     expect(resolveDesktopLocale(id).messages.aboutCredits).not.toMatch(/DeepSeek|DSH/iu)
   })
 
-  it.each(SHIPPED_LOCALE_IDS)('guards all new Welcome copy for %s', (id) => {
+  it.each(SHIPPED_LOCALE_IDS)('keeps upstream branding out of the Desktop shell copy for %s', (id) => {
     const messages = resolveDesktopLocale(id).messages
-    for (const key of ['welcomeBrand', 'welcomeTaglineBefore', 'welcomeTaglineBrand', 'welcomeTaglineAfter',
-      'welcomeDescription', 'welcomeSignIn', 'welcomeCreateAccount'] as const) {
-      expect(messages[key], `${id}.${key}`).not.toMatch(/DeepSeek|DSH/iu)
+    for (const [key, value] of Object.entries(messages)) {
+      // The terminal command-management dialog is not exposed by the Desktop menus.
+      if (!key.startsWith('cliCommand')) expect(value, `${id}.${key}`).not.toMatch(/DeepSeek|\bDSH\b/iu)
     }
   })
 

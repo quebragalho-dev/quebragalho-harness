@@ -117,11 +117,7 @@
 
 :global([data-platform='darwin']) .centerCol {
   background: var(--dsw-alias-bg-base);
-  border-left: 1px solid var(--dsw-alias-border-l3);
-}
-
-:global([data-platform='darwin'] body[data-ds-dark-theme]) .centerCol {
-  border-left-color: var(--dsw-static-qg-divider);
+  border-left: 1px solid light-dark(var(--dsw-alias-border-l3), var(--dsw-static-qg-divider));
 }
 
 /* The right track paints the base ground on the transparent frame: while the

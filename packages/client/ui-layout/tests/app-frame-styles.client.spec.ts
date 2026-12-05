@@ -10,6 +10,5 @@ it('paints the macOS sidebar without a translucent wash', () => {
   expect(css).not.toContain('--dsh-sidebar-fullscreen-fill')
   expect(css).not.toContain('--dsw-specific-sidebar-tint')
   expect(css).toContain('background: var(--dsw-specific-sidebar-fill);')
-  expect(css).toContain('border-left: 1px solid var(--dsw-alias-border-l3);')
-  expect(css).toContain('border-left-color: var(--dsw-static-qg-divider);')
+  expect(css).toContain('border-left: 1px solid light-dark(var(--dsw-alias-border-l3), var(--dsw-static-qg-divider));')
 })

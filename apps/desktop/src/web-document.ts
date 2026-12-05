@@ -15,7 +15,7 @@ function applicationPolicy(nonce: string, host?: string): string {
   const socket = host === undefined ? '' : ` ${new URL(host).origin.replace(/^http/u, 'ws')}`
   // Cordis constructs its expression evaluator at import time (vendor/loader/src/config/utils.ts:5).
   return [BASE_POLICY, `script-src 'self' 'nonce-${nonce}' 'unsafe-eval'`, "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:", `connect-src 'self'${socket}`, "worker-src 'self' blob:", "frame-src 'self' blob: dsh-app://shell", "frame-ancestors 'none'"].join('; ')
+    "img-src 'self' data: blob: https:", `connect-src 'self'${socket}`, "worker-src 'self' blob:", "frame-src 'self' blob:", "frame-ancestors 'none'"].join('; ')
 }
 
 /**
@@ -26,7 +26,7 @@ export function desktopStartupDocument(request: Request): Response {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   return new Response(request.method === 'HEAD' ? null : '<!doctype html><meta charset="utf-8">', { headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-    [CONTENT_POLICY]: "default-src 'none'; style-src 'unsafe-inline'; frame-src blob: dsh-app://shell; frame-ancestors 'none'; base-uri 'none'",
+    [CONTENT_POLICY]: "default-src 'none'; style-src 'unsafe-inline'; frame-src blob:; frame-ancestors 'none'; base-uri 'none'",
   } })
 }
 
