@@ -1935,6 +1935,20 @@ describe('desktop main startup', () => {
     expect(harness.updateDownload).not.toHaveBeenCalled()
   })
 
+  it('offers a fresh download when an installation failure retired the verified target', async () => {
+    await readyForUpdate()
+    harness.updateState = { phase: 'error', failedOperation: 'install', message: 'Installer verification failed' }
+    harness.updateCheck.mockResolvedValueOnce({ phase: 'available', version: '1.0.1' })
+    harness.dialog.showMessageBox.mockResolvedValue({ response: 1 })
+
+    await invoke(DESKTOP_IPC.updatesOpen, 'app')
+
+    expect(harness.updateCheck).toHaveBeenLastCalledWith(true)
+    expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({ buttons: [en.updateDownload] }))
+    expect(harness.updateDownload).not.toHaveBeenCalled()
+    expect(harness.updateInstall).not.toHaveBeenCalled()
+  })
+
   it('reports a stale download confirmation as a download failure', async () => {
     await readyForUpdate()
     harness.updateCheck.mockResolvedValueOnce({ phase: 'available', version: '1.0.1-nightly.1' })
