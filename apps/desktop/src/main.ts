@@ -833,35 +833,31 @@ async function main(): Promise<void> {
     return browserGuests.release(event.sender, lease)
   })
 
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['dsh-app://app/*'] }, (details, callback) => {
-    const webContentsId = details.webContentsId
+  // Electron keeps only the last listener for each webRequest event on a session.
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['dsh-app://app/*', 'ws://*/*', 'wss://*/*'] }, (details, callback) => {
     const requested = new URL(details.url)
-    const staticPath = requested.pathname === '/' || requested.pathname === '/index.html'
-      || requested.pathname.startsWith('/assets/') || ['/favicon.svg', '/manifest.webmanifest'].includes(requested.pathname)
+    const webContentsId = details.webContentsId
+    const owned = webContentsId !== undefined && Number.isSafeInteger(webContentsId)
+      && mainWindow !== undefined && !mainWindow.isDestroyed() && webContentsId === mainWindow.webContents.id
+    const host = backend.host
     const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
     delete headers['x-dsh-desktop-binding']
     delete headers['x-dsh-desktop-internal']
-    if (staticPath) { callback({ requestHeaders: headers }); return }
-    if (webContentsId === undefined || !Number.isSafeInteger(webContentsId)
-      || mainWindow === undefined || webContentsId !== mainWindow.webContents.id || mainWindow.isDestroyed()
-      || backend.host === undefined) {
-      callback({ cancel: true }); return
+    if (requested.protocol === `${SCHEME}:`) {
+      const staticPath = requested.pathname === '/' || requested.pathname === '/index.html'
+        || requested.pathname.startsWith('/assets/') || ['/favicon.svg', '/manifest.webmanifest'].includes(requested.pathname)
+      if (staticPath) { callback({ requestHeaders: headers }); return }
+      if (!owned || host === undefined) { callback({ cancel: true }); return }
+      callback({ requestHeaders: { ...headers, 'x-dsh-desktop-binding': host.bindingProof(webContentsId) } })
+      return
     }
-    callback({ requestHeaders: { ...headers, 'x-dsh-desktop-binding': backend.host.bindingProof(webContentsId) } })
-  })
-
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://*/*', 'wss://*/*'] }, (details, callback) => {
-    const webContentsId = details.webContentsId
-    if (webContentsId === undefined || !Number.isSafeInteger(webContentsId)
-      || mainWindow === undefined || webContentsId !== mainWindow.webContents.id || mainWindow.isDestroyed()) { callback({}); return }
-    if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) { callback({ cancel: true }); return }
+    if (!owned) { callback({}); return }
+    if (host === undefined || hostUrl === undefined || hostCookie === undefined) { callback({ cancel: true }); return }
     const target = new URL(hostUrl)
-    const requested = new URL(details.url)
-    if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({ cancel: true }); return }
-    const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
-    if (headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
+    if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')
+      || headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
     callback({ requestHeaders: { ...headers, origin: target.origin, cookie: hostCookie,
-      'x-dsh-desktop-binding': backend.host.bindingProof(webContentsId), 'sec-fetch-site': 'same-origin' } })
+      'x-dsh-desktop-binding': host.bindingProof(webContentsId), 'sec-fetch-site': 'same-origin' } })
   })
 
   const assertMainApplication = (event: IpcMainInvokeEvent): BrowserWindow => {
