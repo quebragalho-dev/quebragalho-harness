@@ -1,7 +1,7 @@
 /** Packaged runtime HTTP authentication and Office skill probe results. */
 
 import { createHmac } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
@@ -14,7 +14,7 @@ import { assertOfficeSkillsLoadable, smokeDesktopRuntime } from '../scripts/smok
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const boundary = vi.hoisted(() => ({
-  start: vi.fn<() => Promise<{ url: string; injections: []; authenticationCookie: string }>>(),
+  start: vi.fn<() => Promise<{ url: string; injections: readonly unknown[]; authenticationCookie: string }>>(),
   bindingProof: vi.fn<(webContentsId: number) => string>(),
   stop: vi.fn(async () => {}),
   run: vi.fn<(_executable: string, _args: string[], _options: { cwd?: string }) => Promise<{ stdout: string; stderr: string }>>(),
@@ -68,6 +68,7 @@ it('authenticates every packaged runtime HTTP probe as the owning Desktop parent
   await ctx.plugin(Connection).await()
   await ctx.plugin(DesktopAuthentication, { readSecret: () => secret, readGeneration: () => generation }).await()
   const requests: { path: string | undefined; cookie: string | undefined }[] = []
+  let smokeHome: string | undefined
   ctx.on('webserver/request', async (request, response, next) => {
     const admission = ctx.connection.admit(request)
     if ('rejection' in admission) { response.writeHead(admission.rejection).end(); return }
@@ -80,6 +81,13 @@ it('authenticates every packaged runtime HTTP probe as the owning Desktop parent
       response.end(JSON.stringify({ result: { ok: true, value: { status: 'failed', code: 'invalid-range' } } }))
     },
   }))
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact', path: '/api/workspace/initializeDefault',
+    handler(_request, response) {
+      const workspace = { path: realpathSync.native(smokeHome!), title: basename(smokeHome!) }
+      response.end(JSON.stringify({ result: { ok: true, value: { workspace } } }))
+    },
+  }))
   ctx.effect(() => ctx.webServer.registerFallback({
     handler(request, response) {
       const path = request.url
@@ -87,6 +95,15 @@ it('authenticates every packaged runtime HTTP probe as the owning Desktop parent
       else if (path === '/desktop-smoke') response.end('plugin route ready')
       else if (path === '/desktop-smoke-install') response.end('{}')
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
+      else if (path === '/desktop-smoke-brand.js') {
+        const brandScript = String.raw`window.__ModuleLoader__.load({
+          id: '@deepseek-ai/dsh-client-ui-brand-official', factory() { return { apply(ctx) {
+            ctx.slots.register({ name: 'sidebar.brand.mark' })
+            ctx.slots.register({ name: 'sidebar.brand.name', locale: 'sidebar' })
+          } } }
+        })`
+        response.end(brandScript)
+      }
       else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(loadedSkills))
       else if (path?.startsWith('/desktop-smoke-office/')) response.end('%PDF-1.7\nfixture\n%%EOF')
       else if (path?.startsWith('/desktop-smoke-office-operations/')) response.end(JSON.stringify({
@@ -95,12 +112,17 @@ it('authenticates every packaged runtime HTTP probe as the owning Desktop parent
       else response.writeHead(404).end()
     },
   }))
-  boundary.start.mockResolvedValue({ url: ctx.webServer.getOrigin(), injections: [], authenticationCookie: cookie })
+  boundary.start.mockResolvedValue({
+    url: ctx.webServer.getOrigin(),
+    injections: [{ kind: 'global', name: '__DSH_BOOT__', value: {
+      entries: [{ id: '@deepseek-ai/dsh-client-ui-brand-official', url: '/desktop-smoke-brand.js', config: { brand: 'qg' } }],
+    } }],
+    authenticationCookie: cookie,
+  })
   boundary.bindingProof.mockImplementation((id) => {
     const mac = createHmac('sha256', secret).update(`${generation}:${String(id)}`).digest('base64url')
     return `${generation}.${String(id)}.${mac}`
   })
-  let smokeHome: string | undefined
   // Only package-manager and Office subprocess work is substituted; HTTP admission is real.
   boundary.run.mockImplementation(async (_executable, args, options) => {
     if (options.cwd === undefined) {
@@ -123,7 +145,7 @@ it('authenticates every packaged runtime HTTP probe as the owning Desktop parent
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, {}, resources)
   expect(requests.map(request => request.path)).toEqual([
-    '/', '/api/qgAccount/usage', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
+    '/', '/desktop-smoke-brand.js', '/api/workspace/initializeDefault', '/api/qgAccount/usage', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
     '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
     '/desktop-smoke-office-operations/docx', '/desktop-smoke-office-operations/xlsx', '/desktop-smoke-office-operations/pptx',
   ])

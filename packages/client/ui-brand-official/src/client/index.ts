@@ -1,5 +1,6 @@
-/** Official DeepSeek Harness occupants: the profile-gated sidebar brand slots and the home whale frame layer. */
+/** Profile-selected sidebar branding and the upstream home whale frame layer. */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -12,12 +13,12 @@ import type { BrandConfig } from '../types.ts'
 export const inject = ['slots', 'theme']
 
 /**
- * Fill official sidebar artwork and frame the blank home with the whale decoration.
+ * Apply the branding selected by the Host at Client activation. QG does not mount the whale decoration.
  * @param ctx - Client root context.
- * @param config - Profile branding selection.
+ * @param config - Host-synced branding selection; absent values retain the upstream presentation.
  */
-export function apply(ctx: ClientContext, config: Partial<BrandConfig> = {}): void {
-  if (config.brand === 'qg') {
+export function apply(ctx: ClientContext, config?: SyncedConfig<BrandConfig>): void {
+  if (config?.brand.get() === 'qg') {
     ctx.slots.inject('sidebar.brand.mark', () =>
       ctx.slots.inject('sidebar.brand.name', function* () {
         yield ctx.slots.register({ name: 'sidebar.brand.mark' }, QgBrandMark)

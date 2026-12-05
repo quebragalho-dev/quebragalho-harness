@@ -57,10 +57,11 @@ describe('official browser-brand plugin', () => {
     expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(1)
   })
 
-  it('registers QG branding without the whale for the Desktop profile', async () => {
-    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'local')
+  it.each(['local', 'official'])('registers QG branding without the whale in a %s Desktop build', async (profile) => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', profile)
     const subject = await bench()
-    await subject.ctx.plugin({ inject: [...inject], apply }, { brand: 'qg' }).await()
+    const brand = { get: () => 'qg' as const, getSnapshot: () => 'qg' as const, subscribe: () => () => {} }
+    await subject.ctx.plugin({ inject: [...inject], apply }, { brand }).await()
     expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(1)
     expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(1)
     expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(0)

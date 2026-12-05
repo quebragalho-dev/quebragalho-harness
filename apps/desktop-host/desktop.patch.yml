@@ -23,6 +23,15 @@
     openBrowser: !!js ctx.webStartup.openBrowser
     printUrl: true
 
+# Desktop is the QG surface even when profile context is unavailable while a packaged runtime composes.
+- id: workspace-controller
+  config:
+    defaultWorkspaceLocation: home
+
+- id: ui-brand-official
+  config:
+    brand: qg
+
 - insert:
     - id: desktop-qg-device-login
       name: ./lib/qg-device-login.js

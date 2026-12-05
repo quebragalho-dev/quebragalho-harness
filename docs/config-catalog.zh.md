@@ -696,6 +696,7 @@ export interface AccountNotificationsConfig {
 
 ## `@deepseek-ai/dsh-client-ui-brand-official`
 
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/client/ui-brand-official/src/index.ts:7`](../packages/client/ui-brand-official/src/index.ts)
 
 ```ts config-catalog
@@ -705,7 +706,7 @@ export type Config = BrandConfig
 /** Brand selected by the application profile. */
 export interface BrandConfig {
   /** Select the QG presentation or the upstream presentation. */
-  brand: 'original' | 'qg'
+  brand: Volatile<'original' | 'qg'>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-brand-official -->

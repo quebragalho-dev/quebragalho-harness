@@ -1,18 +1,66 @@
 /** Boot the materialized target runtime without access to a user's Harness profile. */
 
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { execFile } from 'node:child_process'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { readPrimaryRuntime, workspaceDependencyPaths } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
-import { DesktopHostProcess } from '../src/host-process.ts'
+import { DesktopHostProcess, type DesktopHostReady } from '../src/host-process.ts'
 import { createPluginProfile } from '../src/project-manager.ts'
 import type { DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
 
 const OFFICE_SKILLS = ['office']
+const BRAND_PACKAGE = '@deepseek-ai/dsh-client-ui-brand-official'
+type GlobalBootInjection = { readonly kind: 'global'; readonly name: string; readonly value: unknown }
+
+function isGlobalBootInjection(value: unknown): value is GlobalBootInjection {
+  return typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'global'
+    && 'name' in value && typeof value.name === 'string' && 'value' in value
+}
+
+async function assertDesktopPresentation(ready: DesktopHostReady, headers: Record<string, string>, home: string): Promise<void> {
+  const boot = ready.injections?.find((row): row is GlobalBootInjection => isGlobalBootInjection(row) && row.name === '__DSH_BOOT__')
+  if (boot?.kind !== 'global' || typeof boot.value !== 'object' || boot.value === null || !('entries' in boot.value)
+    || !Array.isArray(boot.value.entries)) throw new Error('desktop runtime: missing client boot graph')
+  const brand = (boot.value.entries as { id: string; url: string; config?: { brand?: string } }[]).find(row => row.id === BRAND_PACKAGE)
+  if (brand?.config?.brand !== 'qg') throw new Error('desktop runtime: Host did not select QG branding')
+  const source = await fetch(new URL(brand.url, ready.url), { headers, signal: AbortSignal.timeout(10_000) })
+  if (!source.ok) throw new Error(`desktop runtime: branding bundle returned HTTP ${source.status}`)
+  const registrations: { name: string; locale?: string }[] = []
+  const slots = {
+    inject(_name: string, activate: () => Iterable<unknown> | undefined) { for (const _ of activate() ?? []) { /* register occupants */ } },
+    register(options: { name: string; locale?: string }) { registrations.push(options) },
+  }
+  // Exercise the served client factory with its injected declaration scopes and the browser's Config reference API.
+  runInNewContext(await source.text(), { window: { __ModuleLoader__: { load(entry: {
+    id: string
+    factory: (resolve: object) => { apply: (ctx: { slots: typeof slots }, config: { brand: { get(): string } }) => void }
+  }) {
+    if (entry.id !== BRAND_PACKAGE) throw new Error('desktop runtime: expected isolated branding bundle')
+    const external = Object.assign(() => ({}), { asset: (url: string) => url })
+    entry.factory(external).apply({ slots }, { brand: { get: () => 'qg' } })
+  } } } }, { timeout: 1000, filename: 'packaged-brand.js' })
+  if (!isDeepStrictEqual(registrations.map(({ name, locale }) => [name, locale]), [
+    ['sidebar.brand.mark', undefined], ['sidebar.brand.name', 'sidebar'],
+  ])) throw new Error('desktop runtime: packaged client did not register QG branding without the whale')
+
+  const method = 'workspace/initializeDefault'
+  const response = await fetch(new URL(`/api/${method}`, ready.url), {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify({ type: 'client-request', rpcId: 'desktop-smoke-home', method, payload: { args: {} } }),
+  })
+  const reply = response.ok
+    ? await response.json() as { result?: { ok: boolean; value?: { workspace?: { path: string; title: string } } } }
+    : undefined
+  const workspace = reply?.result?.ok === true ? reply.result.value?.workspace : undefined
+  if (workspace?.path !== realpathSync.native(home) || workspace.title !== basename(home)) {
+    throw new Error('desktop runtime: first-use workspace did not use the personal folder and its name')
+  }
+}
 
 /**
  * Require the bundled `office` skill to be listed and loaded with a nonempty body.
@@ -191,6 +239,8 @@ export function apply(ctx) {
     if (response.status !== 200 || !(await response.text()).includes('<html')) {
       throw new Error('desktop runtime: packaged frontend smoke failed')
     }
+    await assertDesktopPresentation(ready, headers, home)
+    console.log('desktop runtime: packaged QG branding and first-use home workspace passed')
     const usageMethod = 'qgAccount/usage'
     const account = await fetch(new URL(`/api/${usageMethod}`, ready.url), {
       method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
