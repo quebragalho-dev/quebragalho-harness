@@ -51,7 +51,7 @@ describe('QG GitHub workflows', () => {
     expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
     expect(workflow.jobs.publish?.permissions).toEqual({ contents: 'write' })
     expect(workflow.jobs['mac-arm64']?.['runs-on']).toBe('macos-latest')
-    expect(workflow.jobs['mac-x64']?.['runs-on']).toBe('macos-15-intel')
+    expect(workflow.jobs['mac-x64']?.['runs-on']).toBe('macos-26-intel')
     expect(workflow.jobs.windows?.['runs-on']).toBe('windows-latest')
     expect(workflow.jobs.linux?.['runs-on']).toBe('ubuntu-24.04')
     for (const name of ['mac-arm64', 'mac-x64', 'windows', 'linux', 'publish']) {
@@ -71,7 +71,7 @@ describe('QG GitHub workflows', () => {
     const verification = jobs['mac-x64']?.steps?.find(step => step.name === 'Verify Xcode')?.run
     for (const name of ['mac-arm64', 'mac-x64']) {
       const job = jobs[name]!
-      expect(job.env?.DEVELOPER_DIR).toBe('/Applications/Xcode_26.3.app/Contents/Developer')
+      expect(job.env?.DEVELOPER_DIR).toBe('/Applications/Xcode_26.6.app/Contents/Developer')
       const steps = job.steps!
       const selection = steps.findIndex(step => step.name === 'Verify Xcode')
       const helper = steps.findIndex(step => step.name === 'Build and stage notarized Computer Use helpers when shipped')
@@ -79,7 +79,7 @@ describe('QG GitHub workflows', () => {
       expect(selection).toBeLessThan(helper)
       expect(steps[selection]?.run).toBe(verification)
       expect(steps[selection]?.run).toContain('xcodebuild -version')
-      expect(steps[selection]?.run).toContain('Xcode 26.3')
+      expect(steps[selection]?.run).toContain('Xcode 26.6')
     }
   })
 
@@ -95,9 +95,9 @@ describe('QG GitHub workflows', () => {
         encoding: 'utf8', env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ''}`,
           DEVELOPER_DIR: developerDir, FAKE_XCODE_VERSION: version },
       })
-      expect(verify(join(directory, 'missing'), '26.3').status).not.toBe(0)
-      expect(verify(directory, '16.4').status).not.toBe(0)
-      expect(verify(directory, '26.3').status).toBe(0)
+      expect(verify(join(directory, 'missing'), '26.6').status).not.toBe(0)
+      expect(verify(directory, '26.3').status).not.toBe(0)
+      expect(verify(directory, '26.6').status).toBe(0)
     } finally { rmSync(directory, { recursive: true, force: true }) }
   })
 

@@ -84,13 +84,13 @@ jobs:
       DSH_DESKTOP_TARGET_PLATFORM: darwin
       DSH_DESKTOP_TARGET_ARCH: arm64
       DSH_DESKTOP_APP_ID: dev.quebragalho.code
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - name: Verify Xcode
         run: |
           set -euo pipefail
-          [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 26.3 is not installed'; exit 1; }
-          xcodebuild -version | grep -Fx 'Xcode 26.3'
+          [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 26.6 is not installed'; exit 1; }
+          xcodebuild -version | grep -Fx 'Xcode 26.6'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.source.outputs.commit }}
@@ -162,19 +162,19 @@ jobs:
 
   mac-x64:
     needs: source
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 180
     env:
       DSH_DESKTOP_TARGET_PLATFORM: darwin
       DSH_DESKTOP_TARGET_ARCH: x64
       DSH_DESKTOP_APP_ID: dev.quebragalho.code
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - name: Verify Xcode
         run: |
           set -euo pipefail
-          [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 26.3 is not installed'; exit 1; }
-          xcodebuild -version | grep -Fx 'Xcode 26.3'
+          [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 26.6 is not installed'; exit 1; }
+          xcodebuild -version | grep -Fx 'Xcode 26.6'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.source.outputs.commit }}
