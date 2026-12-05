@@ -60,18 +60,18 @@ async function setup(mode: 'read-only' | 'workspace-write' | 'danger-full-access
 }
 
 describe('Worker Landlock through the production sandbox stack', () => {
-  it('allows workspace and temp writes while classifying an outside write as denied', async () => {
+  it('reports partial for protected workspace-write while allowing workspace and temp writes', async () => {
     const bash = await setup('workspace-write')
     const allowed = await run(bash, bash.resolve({
       command: `echo workspace > ${WORKSPACE}/allowed.txt; echo temp > /tmp/allowed.txt`,
     }))
-    expect(allowed.sandbox).toEqual({ mode: 'workspace-write', denied: false, enforcement: 'full' })
+    expect(allowed.sandbox).toEqual({ mode: 'workspace-write', denied: false, enforcement: 'partial' })
     expect(vfs.readFileSync(`${WORKSPACE}/allowed.txt`, 'utf8')).toBe('workspace\n')
     expect(vfs.readFileSync('/dsh/tmp/allowed.txt', 'utf8')).toBe('temp\n')
 
     const denied = await run(bash, bash.resolve({ command: `echo denied > ${OUTSIDE}/denied.txt` }))
     expect(denied.exitCode).toBe(1)
-    expect(denied.sandbox).toEqual({ mode: 'workspace-write', denied: true, enforcement: 'full' })
+    expect(denied.sandbox).toEqual({ mode: 'workspace-write', denied: true, enforcement: 'partial' })
     expect(vfs.existsSync(`${OUTSIDE}/denied.txt`)).toBe(false)
   })
 
