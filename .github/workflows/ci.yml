@@ -61,7 +61,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run test -- --shard=${{ matrix.shard }}/2
+      - run: pnpm run test --shard=${{ matrix.shard }}/2
 
   doc-sync:
     runs-on: ubuntu-latest

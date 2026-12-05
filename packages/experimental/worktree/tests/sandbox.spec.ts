@@ -1,5 +1,5 @@
-import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
@@ -9,6 +9,7 @@ import { announcedAgent, filterCommand, git, harness, repository, testAgent } fr
 
 let ctx: Context | undefined
 let root: string | undefined
+let fakeHome: string | undefined
 
 const sandboxRunner = await (async () => {
   if (process.platform !== 'darwin' && process.platform !== 'linux') return undefined
@@ -25,14 +26,16 @@ const sandboxRunner = await (async () => {
   }
 })()
 const deniesProtectedWrites = process.platform === 'darwin' || sandboxRunner === 'bwrap'
-const denial = /permission denied|operation not permitted|read-only file system|denied/iu
 const gitLimits = { timeoutMs: 30_000, graceMs: 1_000, maxOutputBytes: 65_536 }
 
 afterEach(async () => {
   await ctx?.fiber.dispose()
   ctx = undefined
+  vi.unstubAllEnvs()
   if (root !== undefined) await rm(root, { recursive: true, force: true })
+  if (fakeHome !== undefined) await rm(fakeHome, { recursive: true, force: true })
   root = undefined
+  fakeHome = undefined
 })
 
 // The local sandbox's POSIX kernel runners are covered here; Windows ACL enforcement has its own native lane.
@@ -78,8 +81,10 @@ describe.skipIf(sandboxRunner === undefined)('worktree standing sandbox policy',
     expect(confine.mock.calls.every(call => call[1].mode === 'workspace-write' && call[1].workspaceRoot === root)).toBe(true)
   })
 
-  it('commits and creates a branch inside an ordinary workspace', async () => {
+  it('commits and creates a branch with no global Git config', async () => {
     root = await repository(process.cwd())
+    fakeHome = await mkdtemp(join(dirname(root), 'dsh-bwrap-home-'))
+    vi.stubEnv('HOME', fakeHome)
     ctx = await harness(root, {}, 'workspace-write')
     const agent = await announcedAgent(ctx, root)
     const policy = ctx.sandboxPolicy.resolve({ session: agent.session })
@@ -87,14 +92,19 @@ describe.skipIf(sandboxRunner === undefined)('worktree standing sandbox policy',
     await runCommand(ctx, gitLimits, policy, root, ['git', 'commit', '--allow-empty', '-m', 'allowed'], signal)
     await runCommand(ctx, gitLimits, policy, root, ['git', 'branch', 'allowed-branch'], signal)
     expect(await git(root, 'log', '-1', '--format=%s', 'allowed-branch')).toBe('allowed')
+    await expect(access(join(fakeHome, '.gitconfig'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it.skipIf(!deniesProtectedWrites).each(['ordinary', 'linked'] as const)(
+  it.skipIf(!deniesProtectedWrites).each(['ordinary', 'without-hooks', 'linked'] as const)(
     'denies Git control writes in a %s workspace', async (kind) => {
       root = await repository(process.cwd())
       const common = join(root, '.git')
       const workspace = kind === 'linked' ? join(root, 'linked') : root
       if (kind === 'linked') await git(root, 'worktree', 'add', '-b', 'linked', workspace)
+      const hooks = join(common, 'hooks')
+      if (kind === 'without-hooks') await rm(hooks, { recursive: true, force: true })
+      const worktreeConfig = join(await git(workspace, 'rev-parse', '--absolute-git-dir'), 'config.worktree')
+      if (kind === 'ordinary') await writeFile(worktreeConfig, '[user]\n\tname = Fixture\n')
       const host = await harness(workspace, {}, 'workspace-write')
       ctx = host
       const agent = await announcedAgent(host, workspace)
@@ -102,21 +112,34 @@ describe.skipIf(sandboxRunner === undefined)('worktree standing sandbox policy',
       if (kind === 'linked') expect(policy.additionalWritableRoots).toEqual([common])
       const signal = new AbortController().signal
       const config = join(common, 'config')
-      const hook = join(common, 'hooks', 'pre-commit')
+      const hook = join(hooks, 'pre-commit')
       const before = await readFile(config, 'utf8')
-      const tryWrite = (path: string) => runCommand(host, gitLimits, policy, workspace,
-        ['sh', '-c', 'printf "smoke-test\\n" > "$1"', 'write-probe', path], signal)
-      await expect(tryWrite(hook)).rejects.toThrow(denial)
-      await expect(tryWrite(config)).rejects.toThrow(denial)
+      const writeProbe = 'printf "[user]\\n\\tname = Probe\\n" > "$1" || { echo child-denied; exit 42; }'
+      const tryWrite = (path: string, statuses: readonly number[]) => runCommand(host, gitLimits, policy, workspace,
+        ['sh', '-c', writeProbe, 'write-probe', path], signal, statuses)
+      await expect(tryWrite(hook, [42])).resolves.toMatchObject({ stdout: 'child-denied\n', exitCode: 42 })
+      await expect(tryWrite(config, [42])).resolves.toMatchObject({ stdout: 'child-denied\n' })
       await expect(runCommand(host, gitLimits, policy, workspace, ['git', 'config', 'user.name', 'blocked'], signal))
         .rejects.toThrow(/permission denied|operation not permitted|read-only file system|device or resource busy/iu)
       await expect(access(hook)).rejects.toMatchObject({ code: 'ENOENT' })
+      if (kind === 'without-hooks' && sandboxRunner === 'bwrap') expect(await readdir(hooks)).toEqual([])
       expect(await readFile(config, 'utf8')).toBe(before)
       if (kind === 'linked') {
         const pointer = join(workspace, '.git')
         const pointerContents = await readFile(pointer, 'utf8')
-        await expect(tryWrite(pointer)).rejects.toThrow(denial)
+        await expect(tryWrite(pointer, [42])).resolves.toMatchObject({ stdout: 'child-denied\n' })
         expect(await readFile(pointer, 'utf8')).toBe(pointerContents)
+      }
+      await expect(runCommand(host, gitLimits, policy, workspace, ['git', 'commit', '--allow-empty', '-m', 'confined'], signal))
+        .resolves.toMatchObject({ exitCode: 0 })
+      if (kind === 'ordinary' || sandboxRunner !== 'bwrap') {
+        await expect(tryWrite(worktreeConfig, [42])).resolves.toMatchObject({ stdout: 'child-denied\n' })
+      } else {
+        // bwrap preserves absence at launch but cannot deny creation of this filename.
+        await expect(access(worktreeConfig)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(tryWrite(worktreeConfig, [0])).resolves.toMatchObject({ exitCode: 0 })
+        expect(await readFile(worktreeConfig, 'utf8')).toBe('[user]\n\tname = Probe\n')
+        await expect(tryWrite(worktreeConfig, [42])).resolves.toMatchObject({ stdout: 'child-denied\n' })
       }
     },
   )

@@ -283,6 +283,7 @@ export class LocalSandboxProvider extends SandboxProvider {
   private readonly probeTimeoutMs: number
   /** Cached chain verdict; undefined until the first confined wrap needs it. */
   private selectedRunner: SelectedRunner | 'unavailable' | undefined
+  private readonly warnedBwrapPolicies = new Map<SessionId | undefined, Set<string>>()
   /**
    * Server-lifetime write grants (windows-acl rung): the STANDING
    * workspace-root grant per workspace (its ACE is the cross-session reuse
@@ -319,6 +320,7 @@ export class LocalSandboxProvider extends SandboxProvider {
     if (process.platform === 'win32' && this.runnerCommand === undefined) {
       ctx.inject(['skills'], (skillsCtx) => { registerAclDiagnosisSkill(skillsCtx) })
     }
+    ctx.on('session/disposed', (session) => { this.warnedBwrapPolicies.delete(session.id) })
     // The temp grants are revoked with the provider: a clean server
     // shutdown leaves no temp ACEs behind (workspace ACEs stand by design —
     // the reuse cache; an unclean shutdown leaves them for the next
@@ -346,7 +348,7 @@ export class LocalSandboxProvider extends SandboxProvider {
     const hasProtectedWrites = policy.mode === 'workspace-write' && (policy.protectedPaths?.length ?? 0) > 0
     if (this.runnerCommand !== undefined) {
       return Promise.resolve<ConfinedArgv>({
-        argv: [...this.runnerCommand, ...bwrapProfileArgs(policy), '--', ...argv],
+        argv: [...this.runnerCommand, ...this.bwrapArgs(policy), '--', ...argv],
         enforcement: hasProtectedWrites ? 'partial' : 'full',
         denialSignatures: DENIAL_SIGNATURES.runnerCommand,
         runnerFailureRules: [{ fatalSignatures: this.configuredRunnerFailureSignatures }],
@@ -366,12 +368,32 @@ export class LocalSandboxProvider extends SandboxProvider {
   /** The selected rung's runner invocation (program + profile arguments) for one policy. */
   private runnerArgv(runner: SelectedRunner['runner'], policy: SandboxPolicy): string[] {
     switch (runner) {
-      case 'bwrap': return ['bwrap', ...bwrapProfileArgs(policy)]
+      case 'bwrap': return ['bwrap', ...this.bwrapArgs(policy)]
       case 'landlock': return [this.landlockLauncher(), ...landlockProfileArgs(policy)]
       case 'seatbelt': return [this.seatbeltExec(), ...seatbeltProfileArgs(policy)]
       case 'windows-acl': return this.windowsAclRunnerArgv(policy)
       default: return assertNever(runner)
     }
+  }
+
+  /** Report absent protected entries once per session and resolved bwrap policy. */
+  private bwrapArgs(policy: SandboxPolicy): string[] {
+    return bwrapProfileArgs(policy, (paths) => {
+      const key = JSON.stringify([policy.workspaceRoot, [...(policy.additionalWritableRoots ?? [])].sort(),
+        [...(policy.protectedPaths ?? [])].sort()])
+      let warned = this.warnedBwrapPolicies.get(policy.sessionId)
+      if (warned?.has(key)) return
+      if (warned === undefined) {
+        warned = new Set()
+        this.warnedBwrapPolicies.set(policy.sessionId, warned)
+      }
+      warned.add(key)
+      const list = paths.map(path => JSON.stringify(path)).join(', ')
+      const portuguese = /^pt(?:-|$)/iu.test(Intl.DateTimeFormat().resolvedOptions().locale)
+      this.ctx.logger.warn(portuguese
+        ? `Sandbox Linux: estes caminhos protegidos ainda não existem e podem ser criados: ${list}`
+        : `Linux sandbox: these protected paths do not exist yet and can be created: ${list}`)
+    })
   }
 
   /**

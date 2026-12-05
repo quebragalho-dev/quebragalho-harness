@@ -8,9 +8,9 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { LAUNCHER_FAILURE_EXIT } from '@deepseek-ai/node-addon-system/landlock-run'
@@ -81,19 +81,39 @@ describe('profile dialects', () => {
     expect(bwrapProfileArgs(RO)).toEqual(['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent'])
   })
 
-  it('bwrap workspace-write marks a missing protected file read-only when its parent exists', () => {
-    const workspace = mkdtempSync(join(tmpdir(), 'dsh-protected-bwrap-'))
+  it('bwrap rebinds protected paths only where they overlap a write grant', () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-protected-bwrap-')))
+    tempDirs.push(root)
+    const workspace = join(root, 'workspace')
+    const config = join(workspace, 'config')
+    const missing = join(workspace, '.mcp.json')
+    const outside = join(root, '.gitconfig')
+    mkdirSync(workspace)
+    writeFileSync(config, 'fixture')
+    const uncovered = vi.fn()
+    const args = bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: workspace,
+      protectedPaths: [outside, missing, config] }, uncovered)
+    expect(args.slice(-3)).toEqual(['--ro-bind', config, config])
+    expect(args).not.toContain(outside)
+    expect(args).not.toContain(missing)
+    expect(existsSync(missing)).toBe(false)
+    expect(uncovered).toHaveBeenCalledExactlyOnceWith([missing])
+  })
+
+  it('bwrap prepares empty Git hooks but not an ordinary missing hooks directory', () => {
+    const workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-protected-hooks-')))
     tempDirs.push(workspace)
-    const protectedPath = join(workspace, '.mcp.json')
-    const missingParent = join(workspace, 'missing', 'hooks')
-    const args = bwrapProfileArgs({
-      mode: 'workspace-write', workspaceRoot: workspace,
-      protectedPaths: [protectedPath, missingParent],
-    })
-    expect(args).toContain('--ro-bind')
-    expect(args).toContain('/dev/null')
-    expect(args).toContain(protectedPath)
-    expect(args).not.toContain(missingParent)
+    const directory = join(workspace, '.git')
+    const hooks = join(directory, 'hooks')
+    const other = join(workspace, 'hooks')
+    mkdirSync(join(directory, 'objects'), { recursive: true })
+    writeFileSync(join(directory, 'HEAD'), 'ref: refs/heads/main\n')
+    const uncovered = vi.fn()
+    const args = bwrapProfileArgs({ ...WW, workspaceRoot: workspace, protectedPaths: [hooks, other] }, uncovered)
+    expect(args.slice(-3)).toEqual(['--ro-bind', hooks, hooks])
+    expect(readdirSync(hooks)).toEqual([])
+    expect(existsSync(other)).toBe(false)
+    expect(uncovered).toHaveBeenCalledExactlyOnceWith([other])
   })
 
   it('bwrap workspace-write: adds an ephemeral /tmp and rebinds the workspace root', () => {
@@ -181,6 +201,26 @@ describe('profile dialects', () => {
 })
 
 describe('runnerCommand config', () => {
+  it('warns once per bwrap policy and names only uncovered paths', async () => {
+    const workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-protected-warning-')))
+    tempDirs.push(workspace)
+    const missing = join(workspace, 'config.worktree')
+    const outside = join(dirname(workspace), '.gitconfig')
+    const { ctx, sandbox } = await setup({}, { chain: ['bwrap'] })
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
+    try {
+      const policy = { ...WW, workspaceRoot: workspace, protectedPaths: [outside, missing] }
+      await sandbox.confine(['true'], { ...policy, mode: 'read-only' })
+      await sandbox.confine(['true'], policy)
+      await sandbox.confine(['true'], { ...policy })
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(JSON.stringify(missing)))
+      expect(warn.mock.calls[0]?.[0]).not.toContain(outside)
+    } finally {
+      warn.mockRestore()
+      await ctx.fiber.dispose()
+    }
+  })
+
   it.each([
     ['bwrap', 'full'], ['landlock', 'full'], ['windows-acl', 'partial'],
   ] as const)('preserves %s read-only enforcement but reports partial for protected writable paths', async (runner, enforcement) => {

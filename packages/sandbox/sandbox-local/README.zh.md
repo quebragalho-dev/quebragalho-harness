@@ -78,7 +78,7 @@ bwrap profile 组合只读宿主根目录、全新 `/dev` 与私有 PID 命名�
 
 `@deepseek-ai/node-addon-system/landlock-run` API 提供平台 launcher、功能探测与授权词汇；此提供方只做模式到授权的映射，把路径解析与探测解析保留在带版本的 binary 中。
 
-Seatbelt profile 默认允许，带 `(deny file-write*)` 与来自共享 `writableRoots` 辅助函数的写入 allow-list，因此恰好管辖模式承诺的文件操作；每个根目录都经过规范化，因为 Seatbelt 匹配解析后的路径（`/tmp` 就是 `/private/tmp`）。受保护路径在可写授权之后拒绝。在 `workspace-write` 下，bwrap 将已有受保护路径重新绑定为只读，并在父目录存在时以 `/dev/null` 覆盖缺失条目。父目录缺失时则无法挂载。在 `workspace-write` 下存在受保护路径时，除 Seatbelt 外，提供方均报告 `partial`。在 `read-only` 下，受保护路径不改变后端报告的强制执行程度。文件工具仍执行审批与包含检查。
+Seatbelt profile 默认允许，带 `(deny file-write*)` 与来自共享 `writableRoots` 辅助函数的写入 allow-list，因此恰好管辖模式承诺的文件操作；每个根目录都经过规范化，因为 Seatbelt 匹配解析后的路径（`/tmp` 就是 `/private/tmp`）。受保护路径在可写授权之后拒绝。在 `workspace-write` 下，bwrap 将与宿主机可写授权范围重叠的已有受保护路径重新绑定为只读。若可写 Git 仓库中缺少受保护的默认钩子目录，提供方会创建一个空目录。在 `workspace-write` 下存在受保护路径时，除 Seatbelt 外，提供方均报告 `partial`。在 `read-only` 下，受保护路径不改变后端报告的强制执行程度。文件工具仍执行审批与包含检查。
 
 Windows 档为每个工作区保留一个确定性写入 SID 和常驻 ACE，同时为每个活跃的会话/工作区对分配一个随机私有临时目录，以及不同的 SID 和可撤销 ACE——共享工作区的会话共享其预期写权限，却不会继承彼此的临时目录权限。新的提供方总会选择新的临时路径和 SID，因此崩溃残留既无法阻止恢复的会话，也无法向其授权。该档报告 `partial` 强制执行，因为 NTFS 硬链接会把同一文件对象别名为多个路径、读取仍不受限，且被其他 AppContainer 工具以包 SID 标记过的目录树对 Low 完整性子进程不可读。
 
@@ -132,6 +132,7 @@ Windows 档为每个工作区保留一个确定性写入 SID 和常驻 ACE，同
 
 - **Windows 额外根目录**——额外目录授权仅适用于 Harness 的 `write` 与 `edit` 工具。PowerShell、终端、PTC 及其他受沙箱限制的进程在 `workspace-write` 下保留工作区与私有临时目录访问权限。额外授权不修改其 ACL，也不阻塞其执行；参见[决策](../../../.agents/notes/implemented/architecture/2026-10-29-windows-file-tool-directory-grants.zh.md)。
 - **Windows ACL 只能实现部分强制执行**——NTFS 硬链接会使工作区路径与外部路径指向同一个文件对象，读取仍不受限，且被其他 AppContainer 工具以包 SID 标记过的目录树对 Low 完整性子进程不可读。提供方报告 `enforcement: 'partial'`，而不会把该边界夸大为完整强制执行。
+- **bwrap 无法阻止在可写绑定挂载中创建尚不存在的受保护路径**——除默认 Git 钩子目录外，子进程仍可在宿主机可写绑定挂载中创建尚不存在的受保护路径。提供方不创建占位文件；Host 会针对每个 Session 和策略记录一次这些路径。这包括尚不存在的 `config.worktree`；如果启用了 `extensions.worktreeConfig`，Git 可能读取它。保护 Git 主配置不会保护 `include` 或 `includeIf` 引用的可写文件。若要在不修改检出内容的情况下按路径名禁止创建，需要由文件系统介入。
 - **Landlock 可能只实现部分强制执行**——较旧且受支持的内核 ABI 只能限制自身公开的访问类别，因此报告 `enforcement: 'partial'`，不会夸大为完整强制执行。
 - **Seatbelt 依赖已弃用的 `sandbox-exec`**——macOS 仍会提供它，但若 Apple 移除该私有策略引擎，该提供方无法替换或探测。
 - **runner 选择在提供方生命周期内缓存**——安装、移除或修复 runner 后，必须重载插件才能改变选择。
