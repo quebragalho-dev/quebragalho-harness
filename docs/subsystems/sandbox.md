@@ -69,6 +69,8 @@ interface SandboxExecutionPolicy {
    * for agentless calls, which fall back to per-call backend state.
    */
   sessionId?: SessionId
+  /** Absolute paths the process backend must keep non-writable under `workspace-write`. */
+  protectedPaths?: readonly string[]
 }
 ```
 
@@ -157,13 +159,13 @@ interface ConfinedArgv {
 }
 ```
 
-The [local provider](../../packages/sandbox/sandbox-local/README.md) owns operator configuration and maps its runner dialect into these rules. The [sandboxed bash consumer](../../packages/shell/bash-sandbox/README.md) owns spawn and result attribution.
+The [local provider](../../packages/sandbox/sandbox-local/README.md) owns operator configuration and maps its runner dialect into these rules. macOS Seatbelt denies protected paths, bwrap protects entries whose parent exists, and Landlock or Windows retain upstream writable-root behavior with partial enforcement. The [sandboxed bash consumer](../../packages/shell/bash-sandbox/README.md) owns spawn and result attribution.
 
 ## Provider and fail-closed errors
 
 `await ctx.sandbox.confine(argv, policy, signal)` resolves policy paths and returns a `ConfinedArgv` from the execution world, or rejects with `SandboxUnavailableError` and code `SANDBOX_UNAVAILABLE` when no usable backend exists, or with `SandboxPreparationError` (`SANDBOX_PREPARATION_FAILED`, `SANDBOX_INVALID_TEMP_ROOT`) when the provider cannot prepare host state for the mode. The optional signal cancels resolution before launch. Consumers may also classify a failure while spawning or observing the returned argv; that attribution belongs to the consumer contract. Silent unconfined passthrough is never legal for a confined policy.
 
-Provider selection, probing, caching, and backend-specific enforcement reports belong to the [local provider](../../packages/sandbox/sandbox-local/README.md).
+Provider selection, probing, caching, protected-path enforcement, and backend-specific enforcement reports belong to the [local provider](../../packages/sandbox/sandbox-local/README.md). Shell consumers statically recognize critical `rm` and `rmdir` targets and request confirmation without inspecting arbitrary command destinations.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -219,6 +221,38 @@ The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment default mo
  *   relative or contains a NUL byte.
  */
 resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy
+
+/**
+ * Decide whether one mutation target lies below a protected path.
+ * @param path - candidate mutation target.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns whether the target resolves under a protected path.
+ */
+isProtectedPath(path: string, policy: SandboxExecutionPolicy): boolean
+
+/**
+ * Decide whether a mutation target is inside a root granted to workspace-write.
+ * @param path - candidate mutation target in execution-world spelling.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns whether the target is under the workspace or an explicit writable root.
+ */
+isWritablePath(path: string, policy: SandboxExecutionPolicy): boolean
+
+/**
+ * Recognize a critical root, home, or workspace removal without executing the command.
+ * @param command - shell source to inspect without executing it.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns a critical target label when static recognition finds one.
+ */
+criticalRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined
+
+/**
+ * Recognize a critical PowerShell removal without executing the command.
+ * @param command - PowerShell source to inspect without executing it.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns a critical target label when static recognition finds one.
+ */
+criticalPowerShellRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined
 
 /**
  * Permit writes under one directory in this Session's future workspace-write

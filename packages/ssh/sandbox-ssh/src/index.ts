@@ -12,8 +12,12 @@ export class SshSandboxProvider extends SandboxProvider {
 
   override async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
     signal?.throwIfAborted()
+    if (policy.protectedPaths === undefined) {
+      throw new SandboxUnavailableError(policy.mode, 'protected paths are missing from the remote policy')
+    }
     try {
-      const confined = await this.ctx.ssh.request('sandbox', { argv, policy }, factsSchema, signal)
+      const wirePolicy = { ...policy, protectedPaths: [...policy.protectedPaths] }
+      const confined = await this.ctx.ssh.request('sandbox', { argv, policy: wirePolicy }, factsSchema, signal)
       signal?.throwIfAborted()
       return {
         ...confined,

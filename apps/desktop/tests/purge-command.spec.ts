@@ -22,20 +22,24 @@ it('forwards the documented pnpm purge command through both package scripts to t
   await mkdir(scripts, { recursive: true })
   const manifest = z.object({ name: z.string(), scripts: z.object({ 'purge:latest': z.string() }) })
   const repository = manifest.parse(JSON.parse(await readFile(join(root, 'package.json'), 'utf8')))
-  const desktop = manifest.parse(JSON.parse(await readFile(join(root, 'apps/desktop/package.json'), 'utf8')))
+  const desktop = manifest.extend({ productName: z.string() }).parse(JSON.parse(await readFile(join(root, 'apps/desktop/package.json'), 'utf8')))
   await writeFile(join(directory, 'package.json'), JSON.stringify({ private: true, type: 'module', scripts: { 'purge:latest': repository.scripts['purge:latest'] } }))
   await writeFile(join(directory, 'pnpm-workspace.yaml'), 'packages:\n  - apps/desktop\n')
-  await writeFile(join(directory, 'apps/desktop/package.json'), JSON.stringify({ name: desktop.name, type: 'module', scripts: { 'purge:latest': desktop.scripts['purge:latest'] } }))
+  await writeFile(join(directory, 'apps/desktop/package.json'), JSON.stringify({ ...desktop, type: 'module' }))
   await mkdir(join(directory, 'node_modules'))
   for (const dependency of ['.bin', 'pnpm', 'tsx', 'semver']) {
     await symlink(join(root, 'node_modules', dependency), join(directory, 'node_modules', dependency), 'junction')
   }
   await mkdir(join(directory, 'node_modules/@deepseek-ai'), { recursive: true })
-  const publisher = join(directory, 'node_modules/@deepseek-ai/dsh-desktop-publisher')
-  await mkdir(publisher)
-  await writeFile(join(publisher, 'package.json'), JSON.stringify({ type: 'module', exports: { './*': './*' } }))
-  await copyFile(join(root, 'apps/desktop-publisher/src/desktop-auto-update-environment.mjs'), join(publisher, 'desktop-auto-update-environment.mjs'))
-  await writeFile(join(publisher, 'desktop-cos.ts'), "export const createDesktopCos = () => { throw new Error('unexpected COS') }")
+  const publisher = join(directory, 'apps/desktop-publisher')
+  const publisherSource = join(publisher, 'src')
+  await mkdir(publisherSource, { recursive: true })
+  await symlink(publisher, join(directory, 'node_modules/@deepseek-ai/dsh-desktop-publisher'), 'junction')
+  await writeFile(join(publisher, 'package.json'), JSON.stringify({ type: 'module', exports: { './*': './src/*' } }))
+  for (const filename of ['desktop-auto-update-environment.mjs', 'desktop-product-names.mjs']) {
+    await copyFile(join(root, 'apps/desktop-publisher/src', filename), join(publisherSource, filename))
+  }
+  await writeFile(join(publisherSource, 'desktop-cos.ts'), "export const createDesktopCos = () => { throw new Error('unexpected COS') }")
   await copyFile(join(root, 'apps/desktop/scripts/upload-target.ts'), join(scripts, 'upload-target.ts'))
   for (const filename of ['desktop-build-paths.mjs']) {
     await copyFile(join(root, 'apps/desktop/scripts', filename), join(scripts, filename))

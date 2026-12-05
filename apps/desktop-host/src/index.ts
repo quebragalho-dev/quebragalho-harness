@@ -3,8 +3,10 @@
 import { delimiter, isAbsolute, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import type { PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
+import { readFileSync } from 'node:fs'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
@@ -18,6 +20,9 @@ import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOperationDiagnostics } from './operation-diagnostics.ts'
 import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
+import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
+import { qgCredentialVault } from './qg-vault.ts'
+import type { DeviceLoginContext } from './qg-device-login.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 
 async function main(): Promise<void> {
@@ -31,8 +36,9 @@ async function main(): Promise<void> {
     process.send(message, (error) => { if (error === null) resolve(); else reject(error) })
   })
   let secret: string
+  let generation: string
   try {
-    secret = await authentication.secret
+    [secret, generation] = await Promise.all([authentication.secret, authentication.generation])
     authentication.signal.throwIfAborted()
   } catch (error) {
     if (!(error instanceof DesktopAuthenticationEnd)) throw error
@@ -51,13 +57,23 @@ async function main(): Promise<void> {
   if (receiverPath !== undefined && !isAbsolute(receiverPath)) throw new Error('--frame-receiver-path must be absolute')
   // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
   process.env.DSH_PRIMARY_RUNTIME = process.argv[4] || join(runtimeDir, '..', 'runtime', 'primary-runtime')
-  const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
-  const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
+  const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'package.json')
+  const manifest = JSON.parse(readFileSync(installAnchor, 'utf8')) as { bugs: { url: string } }
+  const issueUrl = new URL(manifest.bugs.url)
+  if (issueUrl.protocol !== 'https:') throw new Error('Desktop package bugs.url must be an HTTPS URL')
+  const profile = loadProfileDirectory('dsh', projectDir, installAnchor, {
+    guidance: { kind: 'qg-desktop', issueUrl: issueUrl.href },
+  })
   reportSkippedBundles('dsh', profile)
   const application = runProfile({
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',
-    resolvedProfile: { profile, installAnchor },
+    resolvedProfile: {
+      profile,
+      installAnchor,
+      defaultPatchFiles: [fileURLToPath(new URL('../desktop.patch.yml', import.meta.url))],
+      prepareHost: (ctx) => { LocalCredentialProvider.provideVault(ctx, qgCredentialVault) },
+    },
     patchFiles: [],
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
     ...(pnpm === undefined ? {} : {
@@ -94,6 +110,32 @@ async function main(): Promise<void> {
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
     if (message.type === 'shutdown') { void stop(); return }
+    if (message.type === 'device-login') {
+      if (!('requestId' in message) || !Number.isSafeInteger(message.requestId) || !('action' in message)) return
+      const { action, requestId } = message
+      void (async () => {
+        try {
+          const { ctx } = await application
+          const login = (ctx as DeviceLoginContext).get('desktopDeviceLogin')
+          if (login === undefined || stopping !== undefined || authentication.signal.aborted) throw new Error('Unavailable')
+          switch (action) {
+            case 'status': await send({ type: 'device-login', requestId, state: await login.status() }); return
+            case 'start':
+              if (!login.start((state) => { void send({ type: 'device-login-state', state }).catch(() => { authentication.dispose() }) })) {
+                await send({ type: 'device-login', requestId, error: 'Desktop device login already running' })
+                return
+              }
+              break
+            case 'cancel': await login.cancel(); break
+            default: throw new Error('Unknown device login operation')
+          }
+          await send({ type: 'device-login', requestId })
+        } catch (_deviceLoginFailure) {
+          await send({ type: 'device-login', requestId, error: 'Desktop device login is unavailable' })
+        }
+      })().catch(() => { authentication.dispose() })
+      return
+    }
     if (message.type === 'file-drag-cancel') {
       if ('requestId' in message && typeof message.requestId === 'number') dragReads.get(message.requestId)?.abort()
       return
@@ -167,10 +209,10 @@ async function main(): Promise<void> {
   installPlatformSessionPublisher(ctx, (session) => {
     if (process.connected) process.send?.({ type: 'platform-session', session })
   })
-  await ctx.plugin(DesktopAuthentication, { readSecret: () => secret }).await()
+  await ctx.plugin(DesktopAuthentication, { readSecret: () => secret, readGeneration: () => generation }).await()
   if (!canPublish()) return
   const admission = ctx.connection.authentication.authenticate({
-    headers: { cookie: `dsh-desktop-session=${secret}` },
+    headers: { cookie: `dsh-desktop-session=${secret}`, 'x-dsh-desktop-internal': secret },
   })
   if ('rejection' in admission) throw new Error('Desktop authentication provider did not accept its startup credential')
   const url = `${ctx.webServer.protocol}//127.0.0.1:${String(ctx.webServer.port)}/`

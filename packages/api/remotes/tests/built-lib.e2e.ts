@@ -22,6 +22,8 @@ const requiredArtifacts = [
   'packages/core/agent/lib/index.js',
   'packages/core/session/lib/index.js',
   'packages/util/brand/lib/index.js',
+  'packages/account/qg-account/lib/index.js',
+  'packages/account/qg-account/lib/typert.host.js',
   'packages/goal/goal/lib/index.js',
   'packages/goal/goal/lib/typert.host.js',
   'packages/api/gateway/lib/client.browser.js',
@@ -42,6 +44,8 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
       connectionClient: 'packages/client/connection/lib/client.browser.js',
       connectionHost: 'packages/client/connection/lib/index.js',
       tokenProvider: 'packages/host/authentication-token/lib/index.js',
+      qgAccount: 'packages/account/qg-account/lib/index.js',
+      qgTypert: 'packages/account/qg-account/lib/typert.host.js',
       goal: 'packages/goal/goal/lib/index.js',
       goalTypert: 'packages/goal/goal/lib/typert.host.js',
       remoteAccess: 'packages/api/remote-access/lib/index.js',
@@ -63,6 +67,8 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
       const { default: TypertRemoteService } = await import(urls.apiGatewayHost)
       const { default: RemoteAccessService } = await import(urls.remoteAccess)
       const { default: GoalService } = await import(urls.goal)
+      const { default: QgAccount } = await import(urls.qgAccount)
+      const { TYPERT: QG_TYPERT } = await import(urls.qgTypert)
       const { default: SessionProjectionRegistry } = await import(urls.sessionProjections)
       const { TYPERT } = await import(urls.goalTypert)
       const { default: TypertRegistry } = await import(urls.registryHost)
@@ -82,6 +88,7 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
       })
       host.provide('credentials', {
         readRecord(key) { return Promise.resolve(credentialRecords.get(key)) },
+        describeRecord() { return Promise.resolve({ configured: false }) },
         async modifyRecord(key, mutate) {
           const current = credentialRecords.get(key)
           const next = await mutate(current)
@@ -96,7 +103,10 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
       await host.plugin(RemoteAccessService)
       await host.plugin(TypertRemoteService)
       await host.plugin(GoalService)
+      host.provide('qgAccountLogin', { pause: async () => {}, resume: () => {} })
+      await host.plugin(QgAccount, { baseUrl: 'https://127.0.0.1/v1', requestTimeoutMs: 5000, maxCooldownMs: 10000 })
       host.typert.register(TYPERT)
+      host.typert.register(QG_TYPERT)
 
       const makeAgent = rawId => {
         const session = new Session(brandString(rawId))
@@ -203,6 +213,7 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
           identity: candidate => 'builtAgentId' in candidate ? candidate.builtAgentId : undefined,
         })
 
+        const qgState = await client.remote.qgAccount.state()
         const invalidResult = await client.remote.goals.create(rootAgent.id, { objective: 1 })
         // Every generated method resolves to the RemoteResult envelope; the
         // business values below are what the assertions pin.
@@ -216,6 +227,7 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
         const scopedResult = await agentContext.remote.goals.create({ objective: 'scoped goal', maxGoalRounds: 3 })
         const result = {
           unauthorizedStatus,
+          qgState,
           invalidResult,
           rootResult: rootResult.value,
           rootEdit: rootEdit.value,
@@ -257,6 +269,7 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
     }
     expect(output).toMatchObject({
       unauthorizedStatus: 401,
+      qgState: { ok: true, value: { status: 'signed-out' } },
       invalidResult: { ok: false, error: { code: 'gateway/input-invalid' } },
       rootResult: { ref: { revision: 1 } },
       rootEdit: { objective: 'edited root goal', revision: 2 },

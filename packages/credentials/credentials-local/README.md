@@ -42,7 +42,7 @@ Use it as the default local store: the product's base composition loads it, and 
 | Field | Default | Meaning |
 |---|---|---|
 | `path` | `<harness home>/.credentials.yaml` | Where the credential file lives |
-| `dshHome` | `$DSH_HOME` or `~/.dsh` | Harness home used when `path` is omitted |
+| `dshHome` | `$DSH_HOME` or `~/.qg-code` | Harness home used when `path` is omitted |
 | `watch` | `true` | Reload the file automatically when it changes on disk |
 | `debounceMs` | `100` | Wait this long after a change before reloading, in milliseconds |
 
@@ -109,6 +109,15 @@ records:
 You can edit the file directly — the store reloads it automatically and picks up the change, including a key or record you delete. `refs` holds key values by environment-variable name; `records` holds per-plugin credentials by `<owner>/<id>`, each tagged `api-key` or `grant`, whose grant payload the store keeps verbatim because only its owner can interpret it. Comments and the formatting of untouched entries survive product writes; a comment directly above an entry is that entry's note and is removed with it. An unknown top-level key, such as a token another tool wrote, is kept on disk and ignored with a warning at startup and on each reload that changes the file, because only `refs` and `records` entries resolve. Inside the document anything else is refused loudly rather than silently ignored: a non-mapping root, a key that is not addressable in its space, a wrong-typed or empty value, an unknown record tag or field, duplicate keys, and malformed YAML all fail at startup, and on a live reload the last good content keeps serving with a warning.
 
 A key's value can be any text, multi-line values included — no quoting tricks needed. An empty value means "no key", which is why an empty string in the file is rejected: removing a key deletes it, it does not blank it. A `grant` payload must survive a JSON round trip, enforced on the way in and on the way out, so the store refuses a value it could not read back exactly as written. If the file on disk no longer parses, saving fails instead of overwriting content the product could not read.
+
+<a id="host-supplied-vault"></a>
+### Host-supplied vault
+
+The Desktop Host supplies a vault adapter for one protected record. Other records and references use the normal file and environment rules. The protected record accepts only a validated API key, with no ambient environment and no fallback except when its adapter proves that the native service is absent. `describeRecord` distinguishes vault and file modes without returning any part of the key.
+
+At startup if a legacy record exists, and on later access, the provider reconciles the two stores under the document lock. When the vault is available, it reads the item, writes the valid legacy key only if the vault has no item, verifies the write by reading it back, and then removes only the legacy entry atomically. An existing matching item is not rewritten. Different keys are left intact and produce a conflict until explicit sign-out. If verification or cleanup fails, the key is not served and the next access can retry. Once a native write is attempted, later service absence cannot reactivate the file copy.
+
+Sign-out blocks new reads and mutations, records its pending state beside the credentials document, then removes the file copy and abandoned atomic-write copies before deleting the native item. A native deletion that may still be outstanding keeps the pending state across Host restarts. Retrying sign-out completes the same deletion. The state file contains no secret and must not be removed to bypass a failed operation.
 
 ### Who can read the file
 
@@ -196,7 +205,7 @@ No direct invalidation; stored values never enter a request prefix.
 These limits define when the provider is a poor fit or needs special operational care. They are current package constraints, not a task backlog.
 
 - **Same-reference concurrent writes are last-write-wins** — the writer lock and the read-modify-write keep concurrent writers from dropping each other's entries, but two writers editing one reference still resolve to the later write; there is no revision check.
-- **A same-UID process can read the document** — the file-effect sandbox modes do not deny reads, and an OS-keychain provider is deferred.
+- **A same-UID process can read the document** — the file-effect sandbox modes do not deny reads. Native vault access is subject to the operating system's policies.
 - **Environment changes are invisible** — the snapshot is frozen at launch, so a variable exported after startup reaches neither resolution nor `describe`; changing an environment-sourced credential takes a restart.
 - **Atomic, not crash-durable** — inherited from `dsh-atomic-write`; the store re-reads on boot.
 
@@ -208,6 +217,6 @@ These limits define when the provider is a poor fit or needs special operational
 
 This Dev Note is working context for maintainers: open questions and undecided directions. It is explicitly non-authoritative — shipped behavior and limits live in the sections above and in the package code.
 
-An OS-keychain provider — a store the model's processes cannot read — is the deferred answer to the same-UID limitation and belongs beside this provider as a sibling package. The seam shape also leaves room for helper-command- and KMS-backed providers; none is shipped.
+The Host-supplied vault is an in-process adapter, not part of the YAML configuration. The local provider owns the file lock and restart state because they also protect the legacy record.
 
 </details>

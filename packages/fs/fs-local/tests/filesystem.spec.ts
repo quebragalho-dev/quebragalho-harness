@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { constants as bufferConstants } from 'node:buffer'
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, unlink, utimes, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, unlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, parse, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -192,6 +192,14 @@ describe('stat', () => {
 
     expect((await fs.stat(await fs.resolve('.')))?.type).toBe('directory')
     expect(await fs.stat(await fs.resolve('missing.txt'))).toBeUndefined()
+  })
+
+  it('reports multiple hard links for an existing file', async () => {
+    const original = join(dir, 'hard-linked.txt')
+    const alias = join(dir, 'hard-linked-alias.txt')
+    await writeFile(original, 'hello')
+    await link(original, alias)
+    expect((await fs.stat(await fs.resolve(original)))?.nlink).toBe(2)
   })
 
   it('changes version after a same-size rewrite even when mtime is restored', async () => {

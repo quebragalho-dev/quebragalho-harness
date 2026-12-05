@@ -1,4 +1,5 @@
-import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+/** Complete operating system and CPU identifiers built by Desktop. */
+export type DesktopBuildTarget = 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'
 
 /** Mutable target directories plus shared download and package caches. */
 export interface DesktopTargetBuildPaths {
@@ -6,6 +7,7 @@ export interface DesktopTargetBuildPaths {
   readonly artifacts: string
   readonly unsignedArtifacts: string
   readonly unnotarizedArtifacts: string
+  readonly previewArtifacts: string
   readonly runtime: string
   readonly packageSet: string
   readonly dsh: string
@@ -29,7 +31,7 @@ export function resolveDesktopBuildTarget(
   env?: NodeJS.ProcessEnv,
   hostPlatform?: NodeJS.Platform,
   hostArch?: string,
-): DesktopAutoUpdateTarget
+): DesktopBuildTarget
 
 /**
  * Return the mutable preparation and artifact directories owned by one release target.
@@ -37,7 +39,7 @@ export function resolveDesktopBuildTarget(
  * @param environment - Packaging environment with an optional absolute cache directory.
  * @returns Target paths plus shared download and package caches.
  */
-export function desktopTargetBuildPaths(target: DesktopAutoUpdateTarget, environment?: NodeJS.ProcessEnv): DesktopTargetBuildPaths
+export function desktopTargetBuildPaths(target: DesktopBuildTarget, environment?: NodeJS.ProcessEnv): DesktopTargetBuildPaths
 
 /**
  * Return the platform and architecture of the payload one release target prepares.
@@ -45,8 +47,8 @@ export function desktopTargetBuildPaths(target: DesktopAutoUpdateTarget, environ
  * @param target - Supported Desktop target name.
  * @returns Platform and architecture of the prepared payload.
  */
-export function desktopTargetPlatform(target: DesktopAutoUpdateTarget): {
-  readonly platform: 'darwin' | 'win32'
+export function desktopTargetPlatform(target: DesktopBuildTarget): {
+  readonly platform: 'darwin' | 'win32' | 'linux'
   readonly arch: 'arm64' | 'x64'
 }
 
@@ -77,12 +79,28 @@ export function developmentRuntimeDirectory(
 ): string
 
 /**
+ * Locate the downloaded Electron binary before packaging.
+ * @param directory Extracted Electron distribution.
+ * @param platform Selected platform.
+ * @returns Binary used by Node-mode runtime preparation.
+ */
+export function desktopElectronExecutable(directory: string, platform: 'win32' | 'darwin' | 'linux'): string
+
+/**
+ * Locate the unpacked app emitted by electron-builder for one Mac architecture.
+ * @param artifactsDirectory Directory used by electron-builder.
+ * @param arch Target architecture.
+ * @returns Absolute path when the artifact directory is absolute.
+ */
+export function macOSApplicationPath(artifactsDirectory: string, arch: 'arm64' | 'x64'): string
+
+/**
  * Select the output directory and filename suffix for one packaging mode.
  * @param paths Target artifact directories.
  * @param mode Validated packaging mode.
  * @returns Matching artifact destination and filename marker.
  */
 export function desktopArtifactOutput(
-  paths: Pick<DesktopTargetBuildPaths, 'artifacts' | 'unsignedArtifacts' | 'unnotarizedArtifacts'>,
-  mode: { unsigned: boolean, skipNotarization: boolean },
+  paths: Pick<DesktopTargetBuildPaths, 'artifacts' | 'unsignedArtifacts' | 'unnotarizedArtifacts' | 'previewArtifacts'>,
+  mode: { unsigned: boolean, skipNotarization: boolean, preview?: boolean },
 ): { directory: string, suffix: string }

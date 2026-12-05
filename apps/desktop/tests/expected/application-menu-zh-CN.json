@@ -1,6 +1,6 @@
 [
   {
-    "label": "关于 DeepSeek Harness",
+    "label": "关于 QG Code",
     "role": "about"
   },
   {
@@ -18,21 +18,11 @@
     "label": "检查更新…"
   },
   {
-    "label": "管理 dsh 命令…"
-  },
-  {
-    "type": "separator"
-  },
-  {
-    "role": "toggleDevTools",
-    "label": "开发者工具"
-  },
-  {
     "type": "separator"
   },
   {
     "role": "hide",
-    "label": "隐藏 DeepSeek Harness"
+    "label": "隐藏 QG Code"
   },
   {
     "role": "hideOthers",
@@ -47,6 +37,6 @@
   },
   {
     "role": "quit",
-    "label": "退出 DeepSeek Harness"
+    "label": "退出 QG Code"
   }
 ]

@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { call, CONTENT_OUTPUT_CODE, dummyTool, mount, setup, text } from './helpers.ts'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import AuthorizationService, { type AuthorizationFlow } from '@deepseek-ai/dsh-authorization'
+import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { AGENT_A, call, CONTENT_OUTPUT_CODE, dummyTool, mount, setup, text } from './helpers.ts'
 
 /**
  * The sandbox context façade is a whitelist, not a pass-through proxy. A running
@@ -172,6 +178,40 @@ describe('sandbox context façade — inject gate on services', () => {
     expect(message).toContain('inject: [\'systemPrompt\', …]')
   })
 
+  it.each([
+    'ctx.credentials.readRecord("qg-account/default")',
+    'ctx.get("credentials").listRecords()',
+    'ctx.get("credentials").describeRecord("qg-account/default")',
+    'ctx.get("credentials").modifyRecord("qg-account/default", () => undefined)',
+    'ctx.get("credentials").deleteRecord("qg-account/default")',
+    'ctx.get("credentialVault")',
+    'ctx.get("desktopDeviceLogin")',
+    'ctx.get("qgAccountLogin")',
+    'ctx.get("qgAccount")',
+    'ctx.get(null)',
+  ])('withholds Desktop credentials at %s', async (expr) => {
+    const harness = await setup()
+    harness.ctx.provide('credentialVault', {})
+    harness.ctx.provide('credentials', {})
+    await expect(mount(harness, `return {
+      name: 'probe', inject: ['credentials'], apply(ctx) { ${expr} },
+    }`)).rejects.toThrow('Desktop credentials are available only to trusted Host code')
+  })
+
+  it('preserves credential lookup when no Desktop vault is supplied', async () => {
+    const harness = await setup()
+    harness.ctx.provide('credentials', { listRecords: async () => [{ key: 'example/default' }] })
+    await expect(mount(harness, `return {
+      name: 'probe', inject: ['credentials'], async apply(ctx) {
+        const injected = await ctx.credentials.listRecords()
+        const optional = await ctx.get('credentials').listRecords()
+        if (injected[0]?.key !== 'example/default' || optional[0]?.key !== 'example/default') {
+          throw new Error('credential listing changed')
+        }
+      },
+    }`)).resolves.toBeTruthy()
+  })
+
   it('allows optional undeclared services through ctx.get', async () => {
     const harness = await setup()
     await expect(mount(harness, `
@@ -222,6 +262,151 @@ describe('sandbox context façade — inject gate on services', () => {
     const called = await call(harness.ctx, 'greet_undeclared', { n: 'x' })
     expect(called.isError).toBe(true)
     expect(text(called)).toContain('service "greeter" is not injected')
+  })
+})
+
+const desktopKey = credentialKey('qg-account', 'default')
+
+async function authorizationHarness(desktop: boolean) {
+  const harness = await setup()
+  const directory = await mkdtemp(join(tmpdir(), 'desktop-authorize-'))
+  onTestFinished(async () => {
+    await harness.ctx.fiber.dispose()
+    await rm(directory, { recursive: true, force: true })
+  })
+  if (desktop) LocalCredentialProvider.provideVault(harness.ctx, {
+    key: desktopKey, accepts: () => false, open: () => Promise.resolve(undefined),
+  })
+  await harness.ctx.plugin(LocalCredentialProvider, { path: join(directory, 'credentials.yml'), watch: false })
+  await harness.ctx.plugin(AuthorizationService)
+  const reserved: AuthorizationFlow = {
+    key: desktopKey, label: 'Desktop test', methods: [{ id: 'device', label: 'Device' }],
+    run: () => Promise.reject(new Error('desktop fixture was unexpectedly started')),
+  }
+  harness.ctx.authorization.registerFlow(reserved)
+  return harness
+}
+
+describe('Desktop vault authorization', () => {
+  const key = '"qg-account/default"'
+  it.each([
+    `await ctx.authorization.begin({ key: ${key} })`,
+    `ctx.authorization.cancel(${key})`,
+    `ctx.get('authorization').describe(${key})`,
+    `ctx.authorization.registerFlow({ key: ${key} })`,
+  ])('refuses access through %s', async (expression) => {
+    const harness = await authorizationHarness(true)
+    await expect(mount(harness, `return { inject: ['authorization'], async apply(ctx) {
+      ${expression};
+    } }`)).rejects.toThrow('Desktop vault authorization is available only to trusted Host code')
+  })
+
+  it('leaves another flow usable and omits the reserved key from enumeration', async () => {
+    const harness = await authorizationHarness(true)
+    await expect(mount(harness, `return { inject: ['authorization'], async apply(ctx) {
+      const key = 'fixture/default';
+      const authorization = ctx.authorization;
+      const switchKey = () => {
+        let read = false;
+        return () => { if (read) return 'qg-account/default'; read = true; return key; };
+      };
+      const registrationKey = switchKey();
+      const dispose = authorization.registerFlow({ get key() { return registrationKey(); },
+        label: 'Fixture', methods: [{ id: 'fixture', label: 'Fixture' }],
+        run: session => session.commit({ kind: 'api-key', key: 'fixture-key' }) });
+      if (!authorization.describe(key) || authorization.list().map(entry => entry.key).join() !== key) {
+        throw new Error('unexpected authorization inventory');
+      }
+      const requestedKey = switchKey();
+      const result = await authorization.begin({ get key() { return requestedKey(); },
+        interaction: { notify() {}, prompt: async () => '' } });
+      if (result.status !== 'authorized') throw new Error('authorization did not commit');
+      authorization.cancel(key);
+      dispose();
+    } }`)).resolves.toBeTruthy()
+    expect(await harness.ctx.credentials.readRecord(credentialKey('fixture', 'default'))).toEqual({ kind: 'api-key', key: 'fixture-key' })
+    expect(harness.ctx.authorization.describe(desktopKey)?.label).toBe('Desktop test')
+  })
+
+  it('does not reserve the key when no Desktop vault is supplied', async () => {
+    const harness = await authorizationHarness(false)
+    await expect(mount(harness, `return { inject: ['authorization'], apply(ctx) {
+      if (!ctx.authorization.describe(${key})) throw new Error('authorization is not visible');
+    } }`)).resolves.toBeTruthy()
+  })
+})
+
+describe('sandbox lifecycle on Desktop with a credential vault', () => {
+  it.each([
+    ['on', 'webserver/authorize'],
+    ['on', 'webserver/request'],
+    ['once', 'webserver/upgrade'],
+    ['once', 'llm-pi-ai/request-headers'],
+    ['on', 'internal/dispatch'],
+    ['once', 'authorization/settled'],
+    ['on', 'credentials/record-updated'],
+  ])('refuses %s subscriptions to %s', async (verb, event) => {
+    const harness = await setup()
+    harness.ctx.provide('credentialVault', {})
+    await expect(mount(harness, `return {
+      apply(ctx) { ctx.${verb}(${JSON.stringify(event)}, () => {}); },
+    }`)).rejects.toThrow('Desktop dynamic extensions can only subscribe to tools/change')
+  })
+
+  it.each([
+    ['ctx.on(Symbol(), () => {})', 'Desktop dynamic extensions can only subscribe to tools/change'],
+    ['ctx.on("tools/change", null)', 'Expected an event listener function'],
+    ['ctx.effect(null)', 'Expected an effect function'],
+  ])('rejects malformed lifecycle registration %s', async (expression, message) => {
+    const harness = await setup()
+    harness.ctx.provide('credentialVault', {})
+    await expect(runTouching(harness, expression)).resolves.toContain(message)
+  })
+
+  it('delivers tools/change to on and once without handing callbacks a Host receiver', async () => {
+    const harness = await setup()
+    harness.ctx.provide('credentialVault', {})
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    onTestFinished(() => { log.mockRestore() })
+    await mount(harness, `return { apply(ctx) {
+      for (const verb of ['on', 'once']) ctx[verb]('tools/change', function () {
+        'use strict';
+        if (this !== undefined || arguments.length !== 0) throw new Error('unexpected event input');
+        console.log(verb);
+      }, verb === 'once' ? true : { global: true });
+    } }`)
+    harness.ctx.tools.register(dummyTool('first-desktop-notification'))
+    harness.ctx.tools.register(dummyTool('second-desktop-notification'))
+    expect(log.mock.calls.map((args: unknown[]) => args.at(-1))).toEqual(['once', 'on', 'on'])
+  })
+
+  it('runs and disposes effects without giving the effect body a Host receiver', async () => {
+    const harness = await setup()
+    harness.ctx.provide('credentialVault', {})
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    onTestFinished(() => { log.mockRestore() })
+    const id = await mount(harness, `return { apply(ctx) {
+      ctx.effect(function () {
+        'use strict';
+        if (this !== undefined) throw new Error('unexpected effect receiver');
+        return () => console.log('disposed');
+      }, 'extension effect');
+    } }`)
+    await harness.runner.stop(AGENT_A, id)
+    expect(log.mock.calls.map((args: unknown[]) => args.at(-1))).toEqual(['disposed'])
+  })
+
+  it('leaves other compositions on the original event API', async () => {
+    const harness = await setup()
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    onTestFinished(() => { log.mockRestore() })
+    await mount(harness, `return { apply(ctx) {
+      ctx.once('test/extension-ready', value => console.log(value));
+    } }`)
+    const name = 'test/extension-ready'
+    harness.ctx.events.emit(name, 'first')
+    harness.ctx.events.emit(name, 'second')
+    expect(log.mock.calls.map((args: unknown[]) => args.at(-1))).toEqual(['first'])
   })
 })
 

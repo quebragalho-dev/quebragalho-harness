@@ -311,7 +311,7 @@ export interface SettingsControllerInternals {
 ## `@deepseek-ai/dsh-api-terminal-controller`
 
 - `inject`: `subprocess` · `sandboxPolicy` · `workingDirectory` · `typert`
-- `source`: [`packages/api/terminal-controller/src/index.ts:32`](../packages/api/terminal-controller/src/index.ts)
+- `source`: [`packages/api/terminal-controller/src/index.ts:33`](../packages/api/terminal-controller/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits and an optional shell profile. */
@@ -362,11 +362,13 @@ export interface Config {
 ## `@deepseek-ai/dsh-api-workspace-controller`
 
 - `inject`: `remoteAccess` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/workspace-controller/src/index.ts:37`](../packages/api/workspace-controller/src/index.ts)
+- `source`: [`packages/api/workspace-controller/src/index.ts:41`](../packages/api/workspace-controller/src/index.ts)
 
 ```ts config-catalog
 /** First-use directory policy for the Host account. */
 export interface Config {
+  /** Location policy for the automatic first-use Workspace. */
+  defaultWorkspaceLocation: 'home' | 'documents'
   /** Override the system Documents directory with a fully qualified path. */
   documentsDirectory?: string
   /** Maximum duration of the operating system's Documents lookup. */
@@ -430,7 +432,7 @@ export interface SearchLimits {
 ```ts config-catalog
 /** Local attachment backend configuration. */
 export interface Config {
-  /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.dsh`. */
+  /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.qg-code`. */
   dshHome?: string
   /** Maximum encoded bytes accepted for one submitted image. Default: 50 MiB. */
   maxImageBytes?: number
@@ -689,6 +691,25 @@ export interface AccountNotificationsConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-account-notifications -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-brand-official -->
+<a id="deepseek-aidsh-client-ui-brand-official"></a>
+
+## `@deepseek-ai/dsh-client-ui-brand-official`
+
+- `source`: [`packages/client/ui-brand-official/src/index.ts:7`](../packages/client/ui-brand-official/src/index.ts)
+
+```ts config-catalog
+/** Brand selection synchronized to the browser. */
+export type Config = BrandConfig
+
+/** Brand selected by the application profile. */
+export interface BrandConfig {
+  /** Select the QG presentation or the upstream presentation. */
+  brand: 'original' | 'qg'
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-brand-official -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-context-menu -->
 <a id="deepseek-aidsh-client-ui-context-menu"></a>
 
@@ -861,15 +882,17 @@ export interface ModelsConfig {
 - `source`: [`packages/client/ui-sidebar-documentpreview/src/index.ts:8`](../packages/client/ui-sidebar-documentpreview/src/index.ts)
 
 ```ts config-catalog
-/** Preview limits synced to the browser. */
+/** Preview settings synced to the browser. */
 export type Config = DocumentPreviewConfig
 
-/** Preview limits; the browser receives each object through its synced Config and reads it once when the plugin activates. */
+/** Preview settings; the browser reads the synced values once when the plugin activates. */
 export interface DocumentPreviewConfig {
   /** Transient Office conversion reuse within one Client connection. */
   office: Volatile<OfficeLimits>
   /** Browser spreadsheet parser limits. */
   excel: Volatile<ExcelLimits>
+  /** Whether Coding Tools may enable interactive HTML; false always uses static previews. */
+  interactiveHtml: Volatile<boolean>
 }
 
 /** Retained PDF limits; pending conversions share cancellation by reader lifetime. */
@@ -1039,14 +1062,14 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-credentials-local`
 
-- `source`: [`packages/credentials/credentials-local/src/index.ts:64`](../packages/credentials/credentials-local/src/index.ts)
+- `source`: [`packages/credentials/credentials-local/src/index.ts:67`](../packages/credentials/credentials-local/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: file location and hot-reload behavior. */
 export interface Config {
   /** Credentials document path; defaults to `.credentials.yaml` under the harness home. */
   path?: string
-  /** Harness home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** Harness home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.qg-code`. */
   dshHome?: string
   /** Watch the document and hot-publish external edits; defaults to true. */
   watch?: boolean
@@ -2143,6 +2166,27 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-goal -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-harness-dev-context -->
+<a id="deepseek-aidsh-harness-dev-context"></a>
+
+## `@deepseek-ai/dsh-harness-dev-context`
+
+- `inject`: `systemPrompt` · `sessionProjections` · `webApp`
+- `source`: [`packages/context/harness-dev-context/src/index.ts:29`](../packages/context/harness-dev-context/src/index.ts)
+
+```ts config-catalog
+/** Product label used in newly assembled model-visible guidance. */
+export interface Config {
+  /** Product name in checkout guidance. Defaults to DeepSeek Harness. */
+  productName?: string
+  /** Application name in GUI guidance and runtime context. Defaults to DeepSeek Harness Web GUI. */
+  surfaceName?: string
+  /** Explain which application supplies the Web shell instead of suggesting a public CLI. */
+  desktopHost?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-harness-dev-context -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-headless -->
 <a id="deepseek-aidsh-headless"></a>
 
@@ -2272,6 +2316,8 @@ export interface Config {
 export interface Config {
   /** Read the credential already validated on the private parent IPC channel. */
   readSecret: () => string
+  /** Read the per-Host generation delivered over the private parent IPC channel. */
+  readGeneration: () => string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-authentication-desktop -->
@@ -3029,6 +3075,32 @@ export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat['
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-pi-ai -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-qg -->
+<a id="deepseek-aidsh-llm-qg"></a>
+
+## `@deepseek-ai/dsh-llm-qg`
+
+- `inject`: `llm` · `credentials`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/llm-qg/src/config.ts:6`](../packages/llm/llm-qg/src/config.ts)
+
+```ts config-catalog
+/** Validated deployment settings for the QG provider. */
+export interface Config {
+  /** API root including `/v1`, without credentials, query or fragment. HTTP is allowed only on loopback. */
+  baseURL: Volatile<string>
+  /** Explicit fallback required by pi-ai for an undisclosed context capacity. */
+  defaultContextWindow: Volatile<number>
+  /** Explicit fallback required by pi-ai for an undisclosed output capacity. */
+  defaultMaxTokens: Volatile<number>
+  /** Maximum age of the in-memory `/models` response. */
+  catalogMaxAgeMs: Volatile<number>
+  /** Request deadline for one catalog read. */
+  catalogTimeoutMs: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-qg -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-replay -->
 <a id="deepseek-aidsh-llm-replay"></a>
 
@@ -3763,6 +3835,27 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-pwsh-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-qg-account -->
+<a id="deepseek-aidsh-qg-account"></a>
+
+## `@deepseek-ai/dsh-qg-account`
+
+- `inject`: `credentials` · `qgAccountLogin`
+- `source`: [`packages/account/qg-account/src/protocol.ts:8`](../packages/account/qg-account/src/protocol.ts)
+
+```ts config-catalog
+/** Monotonic request deadline and upper limit for server-directed cooldown, in milliseconds. */
+export interface Config {
+  /** HTTPS base URL ending in `/v1`. */
+  baseUrl: string
+  /** Maximum HTTP time, including response body. */
+  requestTimeoutMs: number
+  /** Maximum local cooldown after a 429. */
+  maxCooldownMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-qg-account -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-read-aloud -->
 <a id="deepseek-aidsh-read-aloud"></a>
 
@@ -3866,7 +3959,7 @@ export interface Config {
 
 - `inject`: `sessionProjections`
 - `refs`: [`SandboxMode`](subsystems/sandbox.zh.md)
-- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:96`](../packages/sandbox/sandbox-policy/src/index.ts)
+- `source`: [`packages/sandbox/sandbox-policy/src/index.ts:282`](../packages/sandbox/sandbox-policy/src/index.ts)
 
 ```ts config-catalog
 /**
@@ -3879,6 +3972,8 @@ export interface Config {
 export interface Config {
   /** File-sandbox mode a session starts from (default: `read-only`). */
   mode?: SandboxMode
+  /** Product name used only in the model-facing policy guidance (default: DSH). */
+  productName?: string
   /**
    * Absolute fallback root for agentless calls and, without the working-directory
    * service, sessions without a header directory (default: `process.cwd()`).
@@ -3894,6 +3989,12 @@ export interface Config {
    * `read-only`. Windows process confinement ignores them; harness file tools honor them.
    */
   additionalWritableRoots?: string[]
+  /** Relative file names protected from autonomous workspace-write mutations. */
+  protectedFiles?: string[]
+  /** Relative directory names protected from autonomous workspace-write mutations. */
+  protectedDirectories?: string[]
+  /** Relative paths under the user home protected from autonomous workspace-write mutations. */
+  protectedHomeDirectories?: string[]
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-sandbox-policy -->
@@ -4309,7 +4410,7 @@ export interface Config extends SessionTitleLlmConfig {
 ```ts config-catalog
 /** Plugin config (all optional — the built-in facts resolve without defaults). */
 export interface Config {
-  /** DeepSeek Harness home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** DeepSeek Harness home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.qg-code`. */
   dshHome?: string
 }
 ```
@@ -4346,7 +4447,7 @@ export interface Config {
   providerName?: string
   /** Whether project and user roots are included around custom roots. */
   includeDefaultRoots?: boolean
-  /** DeepSeek Harness config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** DeepSeek Harness config root. Defaults to `$DSH_HOME` or `~/.qg-code`. */
   dshHome?: string
   /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
@@ -4837,8 +4938,10 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the harness identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
+  /** First-party opener when the harness identity is included. */
+  harnessIdentity?: string
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
   /**
@@ -5943,6 +6046,8 @@ export interface Config {
    * non-interactive layer can turn it off when its user is not in the GUI.
    */
   surfaceContext: boolean
+  /** Application label in the DSH_WEB_URL variable description. */
+  surfaceName?: string
   /**
    * Canonical HTTP(S) root to advertise in the printed and opened URL,
    * `DSH_WEB_URL`, and `webApp.getAdvertisedUrl()`, which supplies the Web GUI
@@ -6200,7 +6305,6 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-agent-team` | — | [`packages/client/ui-agent-team/src/index.ts`](../packages/client/ui-agent-team/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-approval` | — | [`packages/client/ui-approval/src/index.ts`](../packages/client/ui-approval/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-attachment` | — | [`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-brand-official` | — | [`packages/client/ui-brand-official/src/index.ts`](../packages/client/ui-brand-official/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-chat` | — | [`packages/client/ui-chat/src/index.ts`](../packages/client/ui-chat/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-commands` | — | [`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-connector-account` | — | [`packages/client/ui-connector-account/src/index.ts`](../packages/client/ui-connector-account/src/index.ts) |
@@ -6280,7 +6384,6 @@ export interface Config {
 | `@deepseek-ai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
 | `@deepseek-ai/dsh-fs-ssh` | `ssh` · `sandboxPolicy` | [`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts) |
 | `@deepseek-ai/dsh-goal-round-driver` | `agents` · `goals` · `sessions` | [`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts) |
-| `@deepseek-ai/dsh-harness-dev-context` | `systemPrompt` · `sessionProjections` · `webApp` | [`packages/context/harness-dev-context/src/index.ts`](../packages/context/harness-dev-context/src/index.ts) |
 | `@deepseek-ai/dsh-host-directory-picker-auto` | `webServer` · `connection` · `loader` | [`packages/host/directory-picker-auto/src/index.ts`](../packages/host/directory-picker-auto/src/index.ts) |
 | `@deepseek-ai/dsh-host-directory-picker-native` | — | [`packages/host/directory-picker-native/src/index.ts`](../packages/host/directory-picker-native/src/index.ts) |
 | `@deepseek-ai/dsh-host-plugin-inventory` | `loader` | [`packages/host/plugin-inventory/src/index.ts`](../packages/host/plugin-inventory/src/index.ts) |

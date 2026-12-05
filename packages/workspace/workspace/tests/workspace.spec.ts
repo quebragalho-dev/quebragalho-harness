@@ -2,8 +2,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { z } from 'zod'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { basename, join, relative } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join, relative } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Storage from '@deepseek-ai/dsh-storage'
 import type { StorageBackend } from '@deepseek-ai/dsh-storage'
@@ -188,9 +188,27 @@ async function makeDir(name: string): Promise<string> {
   return dir
 }
 
+/**
+ * Stage a directory the default-folder switch may adopt. On macOS the suite
+ * temp root lives under the denied `/private/var`, so switch targets stage
+ * under the permitted `/tmp` instead; Windows keeps its user temp directory.
+ */
+let switchBase: string | undefined
+async function makeSwitchDir(name: string): Promise<string> {
+  if (switchBase === undefined) {
+    const root = process.platform === 'win32' ? tmpdir() : '/tmp'
+    switchBase = await realpath(await mkdtemp(join(root, 'dsh-workspace-default-')))
+    tempDirs.push(switchBase)
+  }
+  const dir = join(switchBase, name)
+  await mkdir(dir, { recursive: true })
+  return dir
+}
+
 afterEach(async () => {
   for (const dir of tempDirs.splice(0)) await rm(dir, { recursive: true, force: true })
   base = undefined as never
+  switchBase = undefined
 })
 
 describe('WorkspaceRegistry lifecycle and bootstrap', () => {
@@ -1411,7 +1429,7 @@ describe('first-use Workspace preparation', () => {
     const directoryRoot = await makeDir('first-use')
     const result = await harness({ liveSessions: [], ...options })
     contexts.push(result.ctx)
-    const resolveDirectory = vi.fn(async () => join(directoryRoot, 'nested', 'Workspace'))
+    const resolveDirectory = vi.fn(async () => ({ path: join(directoryRoot, 'nested', 'Workspace'), create: true }))
     return { ...result, directoryRoot, resolveDirectory }
   }
 
@@ -1444,6 +1462,15 @@ describe('first-use Workspace preparation', () => {
     expect(await readFile(join(directory, 'keep.txt'), 'utf8')).toBe('keep')
   })
 
+  it('rejects a denied first-use candidate without creating or marking', async () => {
+    const h = await firstUse()
+    h.resolveDirectory.mockResolvedValueOnce({ path: '/', create: false })
+    await expect(h.registry.initializeDefault(h.resolveDirectory)).rejects.toThrow('filesystem root')
+    expect(h.registry.getDefaultWorkspace()).toBeUndefined()
+    expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
+    expect(h.registry.list()).toEqual([])
+  })
+
   it('leaves initialization retryable when directory resolution fails', async () => {
     const h = await firstUse()
     h.resolveDirectory.mockRejectedValueOnce(new Error('lookup unavailable'))
@@ -1455,7 +1482,7 @@ describe('first-use Workspace preparation', () => {
   it('rejects a relative candidate before creating its directory', async () => {
     const h = await firstUse()
     const candidate = join(h.directoryRoot, 'relative')
-    h.resolveDirectory.mockResolvedValueOnce(relative(h.directoryRoot, candidate))
+    h.resolveDirectory.mockResolvedValueOnce({ path: relative(h.directoryRoot, candidate), create: true })
     await expect(h.registry.initializeDefault(h.resolveDirectory)).rejects.toThrow('fully qualified')
     await expect(realpath(candidate)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(h.registry.list()).toEqual([])
@@ -1600,5 +1627,109 @@ describe('archive follow-up lifecycle', () => {
       expect(storedState(result.pool).archivedSessionIds).toEqual(['cleanup-error'])
       expect(warning).toHaveBeenCalled()
     } finally { await result.ctx.fiber.dispose() }
+  })
+})
+
+describe('default Workspace switching', () => {
+  const contexts: Context[] = []
+
+  afterEach(async () => {
+    for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
+  })
+
+  async function switched(options: HarnessOptions = {}) {
+    const result = await harness({ liveSessions: [], ...options })
+    contexts.push(result.ctx)
+    return result
+  }
+
+  it('reports no default before one is marked and the marked Workspace afterwards', async () => {
+    const h = await switched()
+    expect(h.registry.getDefaultWorkspace()).toBeUndefined()
+    const dir = await makeSwitchDir('switch-target')
+    const marked = await h.registry.setDefaultWorkspaceByPath(dir)
+    expect(marked.path).toBe(await realpath(dir))
+    expect(h.registry.getDefaultWorkspace()?.id).toBe(marked.id)
+    expect(storedState(h.pool).defaultWorkspaceId).toBe(marked.id)
+  })
+
+  it('reuses an existing Workspace without changing its title, sessions, or order', async () => {
+    const h = await switched()
+    const first = await makeSwitchDir('switch-first')
+    const second = await makeSwitchDir('switch-second')
+    const keep = await h.registry.create(first)
+    await keep.setTitle('Kept')
+    const other = await h.registry.create(second)
+    const marked = await h.registry.setDefaultWorkspaceByPath(first)
+    expect(marked.id).toBe(keep.id)
+    expect(marked.title).toBe('Kept')
+    expect(h.registry.getDefaultWorkspace()?.id).toBe(keep.id)
+    expect(h.registry.list().map(workspace => workspace.id)).toEqual([other.id, keep.id])
+    expect(storedState(h.pool).defaultWorkspaceId).toBe(keep.id)
+  })
+
+  it('rejects relative, nonexistent, and non-directory paths without marking', async () => {
+    const h = await switched()
+    const dir = await makeDir('switch-invalid')
+    const file = join(dir, 'file.txt')
+    await writeFile(file, 'data')
+    await expect(h.registry.setDefaultWorkspaceByPath(relative(dir, dir))).rejects.toThrow()
+    await expect(h.registry.setDefaultWorkspaceByPath(join(dir, 'missing'))).rejects.toThrow()
+    await expect(h.registry.setDefaultWorkspaceByPath(file)).rejects.toThrow('not a directory')
+    expect(h.registry.getDefaultWorkspace()).toBeUndefined()
+    expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
+    expect(h.registry.list()).toEqual([])
+  })
+
+  it.each(['init-first', 'switch-first'] as const)('serializes a concurrent first-use boot and explicit switch into one default (%s)', async (order) => {
+    const h = await switched()
+    const homeDir = await makeSwitchDir('switch-home')
+    const switchDir = await makeSwitchDir('switch-explicit')
+    const resolveDirectory = vi.fn(async () => ({ path: join(homeDir, 'nested', 'Home'), create: true }))
+    const init = (): Promise<unknown> => h.registry.initializeDefault(resolveDirectory)
+    const switchedCall = (): Promise<unknown> => h.registry.setDefaultWorkspaceByPath(switchDir)
+    const [first, second] = order === 'init-first'
+      ? await Promise.all([init(), switchedCall()])
+      : await Promise.all([switchedCall(), init()])
+    expect(first).toBeDefined()
+    expect(second).toBeDefined()
+    const current = h.registry.getDefaultWorkspace()
+    expect(current?.path).toBe(await realpath(switchDir))
+    expect(storedState(h.pool).defaultWorkspaceId).toBe(current?.id)
+    const paths = h.registry.list().map(workspace => workspace.path)
+    expect(new Set(paths).size).toBe(paths.length)
+    expect(paths).toContain(await realpath(switchDir))
+  })
+})
+
+describe('default Workspace protection', () => {
+  const contexts: Context[] = []
+
+  afterEach(async () => {
+    for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
+  })
+
+  it('rejects the filesystem root', async () => {
+    const h = await harness({ liveSessions: [] })
+    contexts.push(h.ctx)
+    await expect(h.registry.setDefaultWorkspaceByPath('/')).rejects.toThrow('filesystem root')
+    expect(h.registry.getDefaultWorkspace()).toBeUndefined()
+  })
+
+  it('rejects the filesystem root through a symlink', async () => {
+    const h = await harness({ liveSessions: [] })
+    contexts.push(h.ctx)
+    const link = join(await makeDir('switch-link-root'), 'root-link')
+    const { symlink } = await import('node:fs/promises')
+    await symlink('/', link)
+    await expect(h.registry.setDefaultWorkspaceByPath(link)).rejects.toThrow('filesystem root')
+    expect(h.registry.getDefaultWorkspace()).toBeUndefined()
+  })
+
+  it('rejects a strict ancestor of the personal folder', async () => {
+    const h = await harness({ liveSessions: [] })
+    contexts.push(h.ctx)
+    await expect(h.registry.setDefaultWorkspaceByPath(dirname(homedir()))).rejects.toThrow('personal folder')
+    expect(h.registry.getDefaultWorkspace()).toBeUndefined()
   })
 })

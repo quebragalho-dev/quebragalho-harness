@@ -83,6 +83,21 @@ export interface WorkspaceValue {
   readonly workspace: WorkspaceView
 }
 
+/** Existing directory requested as the new default Workspace. */
+export interface WorkspaceSetDefaultDirectoryRequest {
+  readonly path: string
+}
+
+/** Effective default Workspace directory for settings surfaces. */
+export interface WorkspaceDefaultDirectoryValue {
+  /** Canonical path of the marked default, or the composed first-use candidate while none is marked. */
+  readonly path: string
+  /** Detected personal folder: the `restore default` target. */
+  readonly systemDefault: string
+  /** Whether an explicit switch moved the default away from the personal folder. */
+  readonly userOverridden: boolean
+}
+
 /** Workspace registration deletion. */
 export interface WorkspaceDeleteRequest {
   readonly workspaceId: WorkspaceId

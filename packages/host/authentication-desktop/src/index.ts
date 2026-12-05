@@ -1,5 +1,5 @@
 /** Desktop's private credential verifier, registered as an ordinary Connection provider. */
-import { timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 
@@ -12,6 +12,8 @@ export const inject = ['connection', 'connection.authentication']
 export interface Config {
   /** Read the credential already validated on the private parent IPC channel. */
   readSecret: () => string
+  /** Read the per-Host generation delivered over the private parent IPC channel. */
+  readGeneration: () => string
 }
 
 /**
@@ -21,7 +23,9 @@ export interface Config {
  * @param config - in-memory credential reader from the Desktop startup owner.
  */
 export function apply(ctx: Context, config: Config): void {
-  const expected = Buffer.from(config.readSecret(), 'ascii')
+  const secret = config.readSecret()
+  const expected = Buffer.from(secret, 'ascii')
+  const generation = config.readGeneration()
   const peer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
   ctx.connection.authentication.register({
     authenticate(request) {
@@ -36,7 +40,23 @@ export function apply(ctx: Context, config: Config): void {
       }
       if (value === undefined || !/^[A-Za-z0-9_-]{43}$/u.test(value)) return undefined
       const actual = Buffer.from(value, 'ascii')
-      return actual.length === expected.length && timingSafeEqual(actual, expected) ? peer : undefined
+      if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return undefined
+      const binding = request.headers instanceof Headers ? request.headers.get('x-dsh-desktop-binding') : request.headers['x-dsh-desktop-binding']
+      const internal = request.headers instanceof Headers ? request.headers.get('x-dsh-desktop-internal') : request.headers['x-dsh-desktop-internal']
+      if (typeof internal === 'string') {
+        const actualInternal = Buffer.from(internal, 'ascii')
+        if (actualInternal.length === expected.length && timingSafeEqual(actualInternal, expected)) return peer
+      }
+      if (typeof binding !== 'string') return undefined
+      const parts = binding.split('.')
+      const [bindingGeneration, webContentsId, bindingMac] = parts
+      if (parts.length !== 3 || bindingGeneration !== generation || !/^\d+$/u.test(webContentsId ?? '')
+        || !/^[A-Za-z0-9_-]{43}$/u.test(bindingMac ?? '')) return undefined
+      const message = `${bindingGeneration}:${webContentsId}`
+      const expectedBinding = createHmac('sha256', secret).update(message).digest('base64url')
+      const actualBinding = Buffer.from(bindingMac ?? '', 'ascii')
+      const expectedBytes = Buffer.from(expectedBinding, 'ascii')
+      return actualBinding.length === expectedBytes.length && timingSafeEqual(actualBinding, expectedBytes) ? peer : undefined
     },
   })
 }

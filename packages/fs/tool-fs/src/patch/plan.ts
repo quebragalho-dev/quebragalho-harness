@@ -52,7 +52,7 @@ export async function planPatch(
             failurePath = operation.moveTo
             const destination = await resolve(operation.moveTo)
             record.destination = destination.displayPath
-            result.operations.push({ ...base, kind: 'move', destination, hunks: operation.hunks })
+            result.operations.push({ ...base, kind: 'move', destination, rawDestination: operation.moveTo, hunks: operation.hunks })
           }
           break
         }

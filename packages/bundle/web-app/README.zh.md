@@ -7,9 +7,7 @@ kind: "package-bundle"
 
 [English](README.md) | 中文
 
-桌面埋点遵循[产品采集策略](../../client/product-analytics/README.zh.md)及其动态应用配置，不包含 Web 使用情况。
-
-桌面埋点每 30 秒调度未满批次，exporter 超时为 15 秒，processor 超时为 20 秒。退出时允许 2 秒排空，随后取消待完成的请求和重试等待，避免埋点阻止 Host 退出。尚未发送完成的事件可能丢失。
+Web 和桌面端均不上报产品使用情况，设置也不提供会话日志上传开关。
 
 ## 概述
 
@@ -58,6 +56,7 @@ dsh --profile web --no-open --port 8080
 |---|---|---|
 | `printUrl` | `true` | 启动就绪后打印贡献的入口 URL |
 | `openBrowser` | `true` | 启动后打开首个允许自动打开的入口，SSH 下除外 |
+| `surfaceName` | `DeepSeek Harness Web GUI` | shell 变量描述中的应用名称；不改变 URL |
 | `surfaceContext` | `true` | 把 `DSH_WEB_URL` 暴露给 agent 的 shell 命令 |
 | `publicUrl` | 未设置 | 对外公告的 HTTP(S) 应用根；否则公告绑定地址 URL |
 

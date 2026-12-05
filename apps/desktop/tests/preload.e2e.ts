@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
+import type { WelcomeApi } from '../src/welcome-api.ts'
 
 const preload = (name: string): string => fileURLToPath(new URL(`../lib/${name}.cjs`, import.meta.url))
 
@@ -57,7 +58,7 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
     const browser = browserEnvironment()
     const electron = {
       contextBridge: { exposeInMainWorld: (key: string, value: Record<string, unknown>) => { exposed.set(key, value) } },
-      ipcRenderer: { invoke, send, on, off: vi.fn() },
+      ipcRenderer: { invoke, send, on, off: vi.fn(), removeListener: vi.fn() },
       sharedTexture: { subtle: { finishTransferSharedTexture: vi.fn() } },
     }
     runInNewContext(readFileSync(preload(name), 'utf8'), {
@@ -91,11 +92,20 @@ describe.skipIf(!existsSync(preload('preload-app')))('built sandboxed Desktop pr
       expect(invoke).toHaveBeenCalledWith('dsh-desktop:locale-bootstrap')
       bridge.onChange('zh')
       expect(send).toHaveBeenCalledWith('dsh-desktop:locale-changed', 'zh')
+      const onboarding = exposed.get('dshOnboarding') as {
+        openWelcome(): Promise<void>
+        onWorkspaceEntered(listener: () => void): () => void
+      }
+      await onboarding.openWelcome()
+      expect(invoke).toHaveBeenCalledWith('dsh-desktop:onboarding-open')
+      const dispose = onboarding.onWorkspaceEntered(() => {})
+      expect(on).toHaveBeenCalledWith('dsh-desktop:enter-workspace', expect.any(Function))
+      dispose()
     } else {
       expect(exposed.has('dshWelcome')).toBe(true)
-      const bridge = exposed.get('dshWelcome') as { takeNotice(): Promise<unknown> }
-      void bridge.takeNotice()
-      expect(invoke).toHaveBeenCalledWith('dsh-welcome:take-notice')
+      const bridge = exposed.get('dshWelcome') as Pick<WelcomeApi, 'startSignIn'>
+      await bridge.startSignIn()
+      expect(invoke).toHaveBeenCalledWith('dsh-welcome:start')
     }
   })
 })

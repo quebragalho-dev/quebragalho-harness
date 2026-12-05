@@ -1,53 +1,57 @@
 {
   "darwin:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness", "role": "about" },
+      { "label": "About QG Code", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "QG Code",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",
+      "credits": "",
       "iconPath": "<app icon>"
     }
   },
   "darwin:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness", "role": "about" },
+      { "label": "关于 QG Code", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "QG Code",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",
+      "credits": "",
       "iconPath": "<app icon>"
     }
   },
   "win32:zh-CN": {
     "menu": [
-      { "label": "关于 DeepSeek Harness" },
+      { "label": "关于 QG Code" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "QG Code",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",
+      "credits": "",
       "iconPath": "<app icon>"
     }
   },
   "win32:en-US": {
     "menu": [
-      { "label": "About DeepSeek Harness" },
+      { "label": "About QG Code" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "DeepSeek Harness",
+      "applicationName": "QG Code",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",
+      "credits": "",
       "iconPath": "<app icon>"
     }
   }

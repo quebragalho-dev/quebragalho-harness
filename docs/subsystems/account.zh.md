@@ -20,6 +20,10 @@ AccountDetails.balance 将充值钱包投影为 value、赠送钱包投影为 bo
 
 通知查询返回 AccountNotificationBatch，包含服务端的 nextPollAfterSeconds 和按服务端顺序排列的通知。每条 AccountNotification 携带不透明 id、createdAt、可为 null 的 displayUntil、本地化的 title 与 body、有序 actions 以及可选的 JSON data，绝不包含凭证。getNotificationContent 按 id 读取一条通知，包括已消费的通知；reportNotificationEvent 为其上报 displayed、cta_clicked 或 dismissed。通知操作通过 x-client-locale 传递发起界面的语言，不使用语言查询参数。
 
+## Desktop 的 QG 账号
+
+[QG 账号服务](../../packages/account/qg-account/README.zh.md) 独立于 `deepseekAccount`。在 Desktop 配置中，只允许所有者调用 `qgAccount` 读取数据并退出本地登录。通过 `ctx.remote.$mount` 挂载生成的 `@deepseek-ai/dsh-qg-account/remote` 后，客户端获得有类型的调用方法。Web 和 CLI 配置不启用此服务。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -213,6 +217,66 @@ async authorize(request: DeepSeekAuthRequest, signal?: AbortSignal): Promise<Dee
 ```
 
 Source: [`packages/account/deepseek-auth/src/index.ts`](../../packages/account/deepseek-auth/src/index.ts)
+
+<a id="ctxqgaccount--qgaccount"></a>
+
+### `ctx.qgAccount` — `QgAccount`
+
+Owner-facing account operations for the credential held by the Desktop Host.
+
+```ts cordis-catalog
+/**
+ * Inspect local credential storage without contacting QG.
+ * @returns credential presence, storage failure, or a pending sign-out.
+ */
+@Remote async state(): Promise<QgAccountState>
+
+/**
+ * Read the live wallet without caching a settled response.
+ * @returns wallet balances with their original decimal precision.
+ */
+@Remote balance(): Promise<QgRead<QgBalance>>
+
+/**
+ * Read token usage for the account or this key.
+ * @param query - optional window and scope; omitted fields use QG defaults.
+ * @returns usage counters with the input-plus-output total, or `null` for an unknown total.
+ */
+@Remote usage(query: QgUsageQuery): Promise<QgRead<QgUsage>>
+
+/**
+ * Read non-secret metadata for the current QG key.
+ * @returns the key's metadata without the credential value.
+ */
+@Remote keyInfo(): Promise<QgRead<QgKeyInfo>>
+
+/**
+ * Close admission, cancel local login and reads, and verify credential removal.
+ * @returns the local removal result and a notice that site deletion is separate.
+ */
+@Remote signOut(): Promise<QgSignOut>
+```
+
+Source: [`packages/account/qg-account/src/index.ts`](../../packages/account/qg-account/src/index.ts)
+
+<a id="ctxqgaccountlogin--qgaccountlogin"></a>
+
+### `ctx.qgAccountLogin` — `QgAccountLogin`
+
+Host control of Desktop device-login admission during local removal.
+
+```ts cordis-catalog
+/**
+ * Refuse new attempts immediately and cancel the active one.
+ * @returns completion of the cancellation or any previously admitted commit.
+ */
+pause(): Promise<void>
+
+/** Reopen admission after verified removal. */
+resume(): void
+```
+
+Source: [`packages/account/qg-account/src/types.ts`](../../packages/account/qg-account/src/types.ts)
 
 <a id="deepseek-account-events"></a>
 

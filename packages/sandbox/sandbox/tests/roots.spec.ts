@@ -24,7 +24,17 @@ describe('canonicalPath', () => {
     expect(canonicalPath(dir)).toBe(realpathSync.native(dir))
   })
 
-  it('returns the spelling as-is when the path cannot be resolved (conservative — matches nothing until it exists)', () => {
+  it('keeps a missing path under an existing symlinked ancestor on the physical target', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-roots-'))
+    const physical = join(root, 'physical')
+    mkdirSync(physical)
+    const link = join(root, 'link')
+    symlinkSync(physical, link, 'dir')
+    roots.push(root)
+    expect(canonicalPath(join(link, 'missing.txt'))).toBe(join(realpathSync.native(physical), 'missing.txt'))
+  })
+
+  it('returns the spelling as-is when no ancestor can be resolved', () => {
     expect(canonicalPath('/does/not/exist/anywhere-xyz')).toBe('/does/not/exist/anywhere-xyz')
   })
 })

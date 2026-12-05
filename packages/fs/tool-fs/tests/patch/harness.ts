@@ -17,6 +17,7 @@ import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
 import type { ToolExecution, ToolExecutionToken } from '@deepseek-ai/dsh-tools'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import ApprovalService from '@deepseek-ai/dsh-user-approval'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { onTestFinished, vi } from 'vitest'
@@ -32,7 +33,15 @@ export const remove = (path: string) => `*** Delete File: ${path}`
 export const move = (source: string, destination: string, before = 'old', after = 'new') =>
   `*** Update File: ${source}\n*** Move to: ${destination}\n@@\n-${before}\n+${after}`
 
-export async function setup(options: { policy?: boolean; mode?: SandboxMode; provider?: typeof LocalFileSystem; applyPatch?: boolean; toolMode?: 'native' | 'ptc' } = {}) {
+export async function setup(options: {
+  policy?: boolean
+  mode?: SandboxMode
+  provider?: typeof LocalFileSystem
+  applyPatch?: boolean
+  toolMode?: 'native' | 'ptc'
+  approval?: boolean
+  protectedPaths?: string[]
+} = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-patch-executor-')))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const workspace = join(root, 'workspace')
@@ -48,9 +57,10 @@ export async function setup(options: { policy?: boolean; mode?: SandboxMode; pro
   await ctx.plugin(ToolRuntime)
   await ctx.plugin((options.toolMode ?? 'native') === 'ptc' ? PtcToolRegistry : NativeToolRegistry)
   if (options.mode !== undefined) {
-    await ctx.plugin(SandboxPolicyService, { mode: options.mode })
+    await ctx.plugin(SandboxPolicyService, { mode: options.mode, workspaceRoot: workspace })
     await ctx.plugin(SandboxedFileSystem, { cwd: providerRoot })
   } else await ctx.plugin(options.provider ?? LocalFileSystem, { cwd: providerRoot })
+  if (options.approval === true) await ctx.plugin(ApprovalService)
   if (options.policy !== false) await ctx.plugin(FsPolicy)
   const toolFiber = await ctx.plugin(ToolFs, { applyPatch: options.applyPatch ?? true })
   const fs = ctx.fs as LocalFileSystem
@@ -62,7 +72,11 @@ export async function setup(options: { policy?: boolean; mode?: SandboxMode; pro
     agent: { session: { header: { cwd: workspace } } } as never,
   }
   const sandbox = new FsSandboxController(ctx)
-  const policy = options.mode === undefined ? undefined : { mode: options.mode, workspaceRoot: workspace }
+  const policy = options.mode === undefined ? undefined : {
+    mode: options.mode,
+    workspaceRoot: workspace,
+    ...(options.protectedPaths === undefined ? {} : { protectedPaths: options.protectedPaths }),
+  }
   const observations: { path: string; observation: FsObservation }[] = []
   ctx.on('fs/observed', (target, observation) => { observations.push({ path: target.displayPath, observation }) })
   const target = (name: string) => fs.resolve(name, { cwd: workspace })

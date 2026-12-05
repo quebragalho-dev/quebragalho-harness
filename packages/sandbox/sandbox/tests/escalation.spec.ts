@@ -11,7 +11,10 @@ import {
   ESCALATION_TARGETS,
   SandboxEscalationError,
   WIDER_MODES,
+  approveCriticalRemoval,
   approveEscalation,
+  cloneSandboxPolicy,
+  approveProtectedPath,
   escalationHintMarker,
   sandboxDenialMarker,
   sandboxPermissionsDescription,
@@ -76,6 +79,32 @@ describe('the model-facing markers', () => {
   it('the hint marker names the family subject', () => {
     expect(escalationHintMarker('command')).toContain('retry this exact command once with sandbox_permissions')
     expect(escalationHintMarker('operation')).toContain('retry this exact operation once with sandbox_permissions')
+  })
+})
+
+describe('protected and critical approvals', () => {
+  it('preserves protected paths when a consumer clones a resolved policy', () => {
+    const policy = { mode: 'workspace-write' as const, workspaceRoot: '/workspace' }
+    Object.defineProperty(policy, 'protectedPaths', { value: Object.freeze(['/workspace/.secret']) })
+    const copy = cloneSandboxPolicy(policy, { mode: 'danger-full-access' })
+    expect(copy.mode).toBe('danger-full-access')
+    expect(copy.protectedPaths).toEqual(['/workspace/.secret'])
+  })
+
+  const ingredients = (outcome: EscalationOutcome): Parameters<typeof approveProtectedPath>[1] => ({
+    approver: { request: async () => outcome }, agent: {}, callId: 'call-1', toolName: 'write',
+  })
+
+  it('asks before a protected path mutation and critical removal', async () => {
+    await expect(approveProtectedPath({ path: '/workspace/.git/config', operation: 'write' }, ingredients('allowed-once')))
+      .resolves.toBeUndefined()
+    await expect(approveCriticalRemoval({ target: 'user home' }, ingredients('allowed-once')))
+      .resolves.toBeUndefined()
+  })
+
+  it.each(['rejected', 'cancelled', 'unavailable'] as const)('fails closed for protected approval outcome %s', async (outcome) => {
+    await expect(approveProtectedPath({ path: '/workspace/.git/config', operation: 'edit' }, ingredients(outcome)))
+      .rejects.toEqual(escalationError(`SANDBOX_ESCALATION_${outcome === 'rejected' ? 'REJECTED' : outcome === 'cancelled' ? 'CANCELLED' : 'UNAVAILABLE'}`))
   })
 })
 

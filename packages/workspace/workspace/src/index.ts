@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { mkdir, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-persistence'
@@ -17,6 +18,7 @@ import type { WorkspaceEntityHost } from './entity.ts'
 
 export { WorkspaceMoveInvalidError } from './entity.ts'
 import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize } from './paths.ts'
+import { assertPermittedDefaultDirectory } from './default-directory-guard.ts'
 import { workspaceDomainSpec } from './spec.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 import type { SessionActivity, Workspace, WorkspaceId as WorkspaceIdBrand } from './types.ts'
@@ -272,15 +274,15 @@ export class WorkspaceRegistry extends Service {
    * Initialize the default Workspace only while both the registry and Session
    * history are empty. Repeated requests reuse its durable identity; deleting
    * that registration permanently disables automatic creation.
-   * @param resolveDirectory - resolve the absolute directory; called only for
-   * eligible creation, inside the registry mutation queue. Missing directories
-   * are created recursively before registration, and the initial title is the
-   * requested directory's own final segment — not the canonical one, so a
-   * symlink at that path does not retitle the Workspace after its target.
+   * @param resolveDirectory - resolve the absolute directory and whether it may
+   * be created; called only for eligible creation, inside the registry mutation
+   * queue. The initial title is the requested directory's own final segment —
+   * not the canonical one, so a symlink at that path does not retitle the
+   * Workspace after its target.
    * After resolution, caller cancellation does not roll back creation or registration.
    * @returns the initialized Workspace, or undefined when automatic creation is ineligible.
    */
-  initializeDefault(resolveDirectory: () => Promise<string>): Promise<Workspace | undefined> {
+  initializeDefault(resolveDirectory: () => Promise<{ readonly path: string; readonly create: boolean }>): Promise<Workspace | undefined> {
     return this.enqueueOperation(async () => {
       const state = this.requireState()
       if (state.defaultWorkspaceId !== undefined) return this.entities.get(state.defaultWorkspaceId)
@@ -289,13 +291,58 @@ export class WorkspaceRegistry extends Service {
       if (state.workspaceIds.length > 0 || state.archivedSessionIds.length > 0
         || sessions.list().length > 0 || (await this.listStoredHeaders()).length > 0) return undefined
 
-      const path = await resolveDirectory()
+      const candidate = await resolveDirectory()
+      const path = candidate.path
       if (!fullyQualifiedWorkspacePath(path)) throw new TypeError(`Workspace path is not fully qualified: '${path}'`)
-      await mkdir(path, { recursive: true })
+      assertPermittedDefaultDirectory(path, homedir())
+      if (candidate.create) await mkdir(path, { recursive: true })
       const canonical = await realpathNormalize(path)
+      assertPermittedDefaultDirectory(canonical, homedir())
       // A Session can start outside the registry queue while directory preparation awaits I/O.
       if ((await this.listStoredHeaders()).length > 0 || sessions.list().length > 0) return undefined
       return this.createCanonical(canonical, defaultWorkspaceTitle(path), true)
+    })
+  }
+
+  /**
+   * Look up the default Workspace without creating one. Unlike
+   * {@link initializeDefault}, a missing registration stays missing, so
+   * settings surfaces can read the effective default without first-use
+   * side effects.
+   * @returns the marked default Workspace, or `undefined` when none is marked.
+   */
+  getDefaultWorkspace(): Workspace | undefined {
+    const id = this.requireState().defaultWorkspaceId
+    return id === undefined ? undefined : this.entities.get(id)
+  }
+
+  /**
+   * Mark the Workspace owning an existing directory as the default, reusing
+   * its registration (title, sessions, and order stay untouched) or creating
+   * one for it. Nothing is renamed, moved, or deleted: the previous default
+   * keeps its registration as an ordinary Workspace. Runs inside the same
+   * mutation queue as {@link initializeDefault}, so a concurrent first-use
+   * boot and an explicit switch serialize instead of racing.
+   * @param path - existing directory to mark as the default Workspace, in a fully qualified spelling.
+   * @returns the Workspace now marked as the default.
+   */
+  setDefaultWorkspaceByPath(path: string): Promise<Workspace> {
+    return this.enqueueOperation(async () => {
+      const canonical = await realpathNormalize(path)
+      if (!(await stat(canonical)).isDirectory()) {
+        throw new Error(`cannot use '${canonical}' as the default Workspace: path is not a directory`)
+      }
+      assertPermittedDefaultDirectory(canonical, homedir())
+      let entity: WorkspaceEntity | undefined
+      for (const candidate of this.entities.values()) {
+        if (candidate.path === canonical) {
+          entity = candidate
+          break
+        }
+      }
+      entity ??= await this.createCanonical(canonical, defaultWorkspaceTitle(canonical))
+      await this.setState({ ...this.requireState(), defaultWorkspaceId: entity.id })
+      return entity
     })
   }
 

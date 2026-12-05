@@ -15,6 +15,8 @@ export const remoteDefaultResponses: RemoteTable = {
     'session/list': ok({ items: [] }),
     // ui-workspace startup with no entries; first-use initialization is ineligible.
     'workspace/initializeDefault': ok(undefined),
+    // ui-workspace default-directory settings row on first render.
+    'workspace/resolveDefaultDirectory': ok({ path: '/home/test', systemDefault: '/home/test', userOverridden: false }),
     // ui-settings `mirror.ensure()` at apply and again on `connection/reset`.
     'settings/describe': ok({ writable: true, hasDocument: false, namespaces: [] }),
     // remote-connection reads the advertised address when its settings section registers.
@@ -42,6 +44,8 @@ export const remoteDefaultResponses: RemoteTable = {
     // ui-settings-account refreshes details after a stored-grant snapshot.
     'account/getProfile': ok(null),
     'account/getBalance': ok(null),
+    // Desktop account settings read the local QG sign-in state at startup.
+    'qgAccount/state': ok({ status: 'signed-out' }),
     // ui-settings-account bonus notice read and acknowledgement at signing in.
     'account/getNotifications': ok(null),
     'account/getNotificationContent': ok(null),

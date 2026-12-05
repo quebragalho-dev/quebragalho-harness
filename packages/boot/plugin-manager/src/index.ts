@@ -401,7 +401,7 @@ export class PluginManager extends TypertRemoteService {
       {
         listBundles: names => Promise.resolve().then(() => this.listing(new Set(names))),
         readInventory: () => readPluginInventory(ctx),
-        bundleDir: name => resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir),
+        bundleDir: name => this.resolveBundle(name),
         profile: this.profile,
       },
     ), 'plugin-manager: plugin references')
@@ -462,7 +462,7 @@ export class PluginManager extends TypertRemoteService {
    */
   @Remote
   listVersionExemptions(): { exemptions: Record<string, string[]>; warnings: string[] } {
-    const { exemptions, warnings } = readProfileCompatibility(this.profile.dir)
+    const { exemptions, warnings } = readProfileCompatibility(this.profile.dir, this.profile.guidance)
     return { exemptions, warnings }
   }
 
@@ -476,7 +476,8 @@ export class PluginManager extends TypertRemoteService {
   @Remote
   setVersionExemption(packageVersion: string, runtimeVersion: string, enabled: boolean, acceptRisk?: boolean): Promise<ChangeResult> {
     return this.change(result => this.configure(async () => {
-      await setProfileVersionExemption(this.profile.dir, packageVersion, runtimeVersion, enabled, acceptRisk === true)
+      await setProfileVersionExemption(this.profile.dir, packageVersion, runtimeVersion,
+        enabled, acceptRisk === true, this.profile.guidance)
       Object.assign(result, await this.reload())
     }), { stage: 'enable', target: packageVersion, enabled }, 'bundle', exemptionOperationIdentity(packageVersion, runtimeVersion))
   }
@@ -557,7 +558,7 @@ export class PluginManager extends TypertRemoteService {
       const catalogMeta = offered === undefined ? {} : { meta: offered.meta }
       if (offered !== undefined && !installed && !shipped) {
         let platformError: ManagementError | undefined
-        try { assertBundlePlatform(offered.platforms, process.platform) }
+        try { assertBundlePlatform(offered.platforms, process.platform, {}, this.profile.guidance) }
         catch (error) { platformError = managementError(error) }
         const error = platformError ?? targetError ?? (enabled ? { code: 'not-bundle' as const } : undefined)
         bundles.push({ name, official, availability: 'missing', ...catalogMeta, ...target, enabled, installed, optional,
@@ -576,7 +577,7 @@ export class PluginManager extends TypertRemoteService {
       let version: string | undefined
       let listing: Pick<BundleInfo, 'listedByDefault'> = {}
       try {
-        const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
+        const info = this.manifestOf(name)
         availability = shipped ? 'installation' : 'profile'
         if (info === undefined) {
           if (enabled || offered !== undefined) bundles.push({ name, official, availability, ...catalogMeta, ...target,
@@ -593,13 +594,13 @@ export class PluginManager extends TypertRemoteService {
         if (typeof listedByDefault === 'boolean') listing = { listedByDefault }
         const compatibility = evaluatePluginCompatibility(info, exemptions)
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
-        const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
+        const dir = this.resolveBundle(name)
         const read: BundleInfo['meta'] = offered?.meta ?? readPluginMeta(info.name ?? name, pathToFileURL(join(dir, 'package.json')).href)
         const meta = listingDiagnostic === undefined
           ? read
           : { ...read, error: read?.error === undefined ? listingDiagnostic : `${read.error}; ${listingDiagnostic}` }
         let platformError: ManagementError | undefined
-        try { assertBundlePlatform(info.dsh?.bundle?.platforms, process.platform) }
+        try { assertBundlePlatform(info.dsh?.bundle?.platforms, process.platform, {}, this.profile.guidance) }
         catch (error) { platformError = managementError(error) }
         if (platformError?.code === 'unsupported-platform') listing = { listedByDefault: false }
         const error = platformError ?? targetError
@@ -1126,8 +1127,8 @@ export class PluginManager extends TypertRemoteService {
         const target = installed[0]
         if (installed.length !== 1 || target === undefined) throw new ManagementFailure('ambiguous-install')
         name = target
-        const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
-        const manifest = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
+        const dir = this.resolveBundle(name)
+        const manifest = this.manifestOf(name)
         if (manifest?.dsh?.bundle === undefined) throw new ManagementFailure('not-bundle')
         const compatibility = evaluatePluginCompatibility(manifest, readProfileVersionExemptions(this.profile.dir))
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
@@ -1230,7 +1231,7 @@ export class PluginManager extends TypertRemoteService {
     const bundle = info.dsh?.bundle
     /* v8 ignore next -- bundleManifest answers only manifests that declare a patch */
     if (bundle === undefined) return { rows: [], overrides: [] }
-    const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
+    const dir = this.resolveBundle(name)
     const patches: PatchOptions[] = bundlePatchPaths(dir, bundle).flatMap(file => loadOverlayPatches('dsh', file))
     // One entry per row id: the Loader keeps a single entry for an id, whichever layer declared it last.
     const live = new Map<string, { entryId: PluginEntryId; baseUrl: string | undefined }>()
@@ -1313,14 +1314,22 @@ export class PluginManager extends TypertRemoteService {
     }
   }
 
+  private manifestOf(name: string): ProfileManifest | undefined {
+    return bundleManifest(name, this.profile.dir, this.profile.installAnchor, this.profile.guidance)
+  }
+
+  private resolveBundle(name: string): string {
+    return resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir, this.profile.guidance)
+  }
+
   private async selectBundle(name: string, enabled: boolean): Promise<void> {
     const manifest = readProfileManifest('dsh', this.profile.dir)
     const previous = bundleSelection(manifest)
     if (enabled || !previous.includes(name)) {
-      const metadata = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
+      const metadata = this.manifestOf(name)
       if (metadata === undefined) throw new ManagementFailure('not-bundle')
       if (enabled) {
-        assertBundlePlatform(metadata.dsh?.bundle?.platforms, process.platform)
+        assertBundlePlatform(metadata.dsh?.bundle?.platforms, process.platform, {}, this.profile.guidance)
         const compatibility = evaluatePluginCompatibility(metadata, readProfileVersionExemptions(this.profile.dir))
         if (compatibility !== undefined && !compatibility.exempted) throw new ManagementFailure('incompatible-version', [incompatiblePlugin(compatibility)])
         this.bundleRows(name)
@@ -1337,9 +1346,9 @@ export class PluginManager extends TypertRemoteService {
   }
 
   private bundleRows(name: string): EntryOptions[] {
-    const info = bundleManifest(name, this.profile.dir, this.profile.installAnchor)
+    const info = this.manifestOf(name)
     if (info?.dsh?.bundle === undefined) return []
-    const dir = resolveBundleDir('dsh', name, this.profile.installAnchor, this.profile.dir)
+    const dir = this.resolveBundle(name)
     return flatten(composeEntries([bundlePatchPaths(dir, info.dsh.bundle).flatMap(file => loadOverlayPatches('dsh', file))]))
   }
 
@@ -1481,7 +1490,7 @@ export class PluginManager extends TypertRemoteService {
   private operationVersion(reason: PluginChange['reason'], target: string | null): string | undefined {
     if (reason === 'install' || target === null) return undefined
     try {
-      if (reason !== 'plugin') return diagnosticVersion(bundleManifest(target, this.profile.dir, this.profile.installAnchor)?.version)
+      if (reason !== 'plugin') return diagnosticVersion(this.manifestOf(target)?.version)
       const entry = [...this.ctx.loader.entries()].find(row => row.id === target)
       const source = entry?.parent.tree.ctx.baseUrl
       if (entry === undefined || source === undefined) return undefined

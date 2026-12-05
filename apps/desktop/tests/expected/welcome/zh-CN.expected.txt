@@ -1,6 +1,6 @@
-DeepSeek Harness
-DeepSeek Harness
-欢迎使用 DeepSeek Harness
-组装无限可能，共探智能上限
+QG Code
+QG Code
+欢迎使用 QG Code
+使用 QG 模型的代码代理。
 登录
-添加 API Key
+创建账户

@@ -1,6 +1,6 @@
 {
   "card": {
-    "radius": "20px",
+    "radius": "16px",
     "border": "1px",
     "stroke": "rgba(0, 0, 0, 0.16)",
     "fill": "rgb(255, 255, 255)"
@@ -13,14 +13,14 @@
     "height": 36
   },
   "selectedChoice": {
-    "radius": "20px",
+    "radius": "16px",
     "border": "1px",
     "stroke": "rgb(97, 102, 107)",
     "fill": "rgb(235, 238, 242)",
     "height": 84
   },
   "unselectedChoice": {
-    "radius": "20px",
+    "radius": "16px",
     "border": "1px",
     "stroke": "rgba(0, 0, 0, 0)",
     "fill": "rgb(245, 246, 247)",

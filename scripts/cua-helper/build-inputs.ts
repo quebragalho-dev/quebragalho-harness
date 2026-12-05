@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, lstatSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { isEntry } from '../release/process.ts'
 import { readDesktopPackageSettings } from '../../apps/desktop/scripts/desktop-file-settings.mjs'
@@ -12,7 +12,7 @@ const sourceDirectories = [
   'packages/experimental/cua-macos/native', 'scripts/cua-helper', 'apps/desktop/scripts', 'patches',
 ]
 const sourceFiles = new Set([
-  '.github/workflows/cua-helper-package-macos.yml', '.github/workflows/release-publish.yml',
+  '.github/workflows/desktop-release.yml',
   'package.json', 'scripts/package.json', 'apps/package.json', 'apps/desktop/package.json', 'scripts/release/process.ts',
   'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs', '.pnpmfile.mjs',
 ])
@@ -25,7 +25,7 @@ function isSourceFile(path: string): boolean {
 
 function trackedSources(root: string): string[] {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
-    .split('\0').filter(isSourceFile).sort()
+    .split('\0').filter(path => isSourceFile(path) && existsSync(join(root, path))).sort()
   for (const required of ['packages/experimental/cua-macos/native/Package.swift', 'scripts/cua-helper/package.ts',
     'package.json', 'pnpm-lock.yaml']) {
     if (!files.includes(required)) throw new Error(`CUA source: missing tracked build input ${required}`)

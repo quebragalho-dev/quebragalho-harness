@@ -2,6 +2,27 @@
    font-weight: 500 in this UI — non-variable webfonts snap intermediate
    weights unpredictably across platforms. */
 body {
+  --dsw-static-qg-lime-500: #b7fe60;
+  --dsw-static-qg-lime-400: #d6ffa3;
+  --dsw-static-qg-ink: #0a0a0a;
+  --dsw-static-qg-card: #141414;
+  --dsw-static-qg-composer: #111111;
+  --dsw-static-qg-field: #171717;
+  --dsw-static-qg-surface-raised-dark: #1a1a1a;
+  --dsw-static-qg-chip: #1f1f1f;
+  --dsw-static-qg-border: #2a2a2a;
+  --dsw-static-qg-divider: #1c1c1c;
+  --dsw-static-qg-divider-strong: #222222;
+  --dsw-static-qg-label-dark: #fafafa;
+  --dsw-static-qg-secondary-dark: #a3a3a3;
+  --dsw-static-qg-tertiary-dark: #8a8a8a;
+  --dsw-static-qg-secondary-light: #525252;
+  --dsw-static-qg-tertiary-light: #6f6f6f;
+  --dsw-static-qg-sidebar-dark: #0c0c0c;
+  --dsw-static-qg-surface-light: #f5f5f5;
+  --dsw-static-qg-surface-raised-light: #eaeaea;
+  --dsw-static-qg-canvas-light: #fafafa;
+  --dsw-static-qg-danger: #b91c1c;
   --dsw-static-amber-100: rgb(254, 245, 231);
   --dsw-static-amber-400: rgb(247, 173, 49);
   --dsw-static-amber-500: rgb(245, 158, 11);
@@ -174,7 +195,14 @@ body[data-ds-dark-theme] {
 }
 
 body {
-  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-qg-action-fill: var(--dsw-static-qg-lime-500);
+  --dsw-alias-qg-action-hover: var(--dsw-static-qg-lime-400);
+  --dsw-alias-qg-action-label: var(--dsw-static-qg-ink);
+  --dsw-alias-qg-danger-fill: var(--dsw-static-qg-danger);
+  --dsw-alias-qg-danger-label: var(--dsw-static-neutral-00);
+  --dsw-alias-qg-composer-fill: var(--dsw-static-neutral-00);
+  --dsw-alias-qg-bubble-fill: var(--dsw-static-qg-surface-raised-light);
+  --dsw-alias-bg-base: var(--dsw-static-qg-canvas-light);
   --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-100);
   --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);
   --dsw-alias-bg-presentation-stage: var(--dsw-static-neutral-1000);
@@ -250,7 +278,7 @@ body {
   --dsw-alias-json-tree-property: #881391;
   --dsw-alias-json-tree-punctuation: #202124;
   --dsw-alias-json-tree-string: #c41a16;
-  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-label-caption: var(--dsw-static-qg-tertiary-light);
   --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-500) 70%, var(--dsw-static-blue-950));
   --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-deepseek-500) 30%, var(--dsw-static-blue-950));
   --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
@@ -260,9 +288,9 @@ body {
   --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
   --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-00);
   --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
-  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-700);
+  --dsw-alias-label-secondary: var(--dsw-static-qg-secondary-light);
   --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-1000) 30%, transparent);
-  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-tertiary: var(--dsw-static-qg-tertiary-light);
   --dsw-alias-menu-icon: var(--dsw-static-neutral-bluish-800);
   --dsw-alias-link: var(--dsw-static-deepseek-500);
   --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-100);
@@ -320,7 +348,7 @@ body {
   --dsw-alias-menu-group-header-fill: rgba(248, 249, 250, 0.94);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
   --dsw-specific-selector: var(--dsw-static-neutral-bluish-60);
-  --dsw-specific-sidebar-fill: var(--dsw-static-neutral-bluish-50);
+  --dsw-specific-sidebar-fill: var(--dsw-static-qg-surface-light);
   --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-deepseek-100);
   --dsw-specific-sidebar-nav-item-active: var(--dsw-static-neutral-bluish-100);
   --dsw-specific-tip: var(--dsw-static-neutral-bluish-60);
@@ -329,14 +357,16 @@ body {
 }
 
 body[data-ds-dark-theme] {
-  --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-950);
+  --dsw-alias-qg-composer-fill: var(--dsw-static-qg-composer);
+  --dsw-alias-qg-bubble-fill: var(--dsw-static-qg-surface-raised-dark);
+  --dsw-alias-bg-base: var(--dsw-static-qg-ink);
   --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-950);
   --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);
   --dsw-alias-bg-presentation-stage: var(--dsw-static-neutral-1000);
   --dsw-alias-label-document-preview: var(--dsw-static-neutral-bluish-300);
-  --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-875);
-  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-850);
-  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-800);
+  --dsw-alias-bg-layer-1: var(--dsw-static-qg-card);
+  --dsw-alias-bg-layer-2: var(--dsw-static-qg-field);
+  --dsw-alias-bg-layer-3: var(--dsw-static-qg-chip);
   --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);
   --dsw-alias-bg-mask-2: rgba(0, 0, 0, 0.2);
   --dsw-alias-bg-mask-3: rgba(0, 0, 0, 0.48);
@@ -350,9 +380,9 @@ body[data-ds-dark-theme] {
   --dsw-alias-bg-skeleton: rgba(255, 255, 255, 0.08);
   --dsw-alias-border-inverted2: rgba(255, 255, 255, 0.08);
   --dsw-alias-border-inverted: rgba(255, 255, 255, 0.06);
-  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
-  --dsw-alias-border-l2-darkmode-thin: rgba(255, 255, 255, 0.06);
-  --dsw-alias-border-l2: rgba(255, 255, 255, 0.12);
+  --dsw-alias-border-l1: var(--dsw-static-qg-divider);
+  --dsw-alias-border-l2-darkmode-thin: var(--dsw-static-qg-divider-strong);
+  --dsw-alias-border-l2: var(--dsw-static-qg-border);
   --dsw-alias-border-l3: rgba(255, 255, 255, 0.16);
   --dsw-alias-border-l4: rgba(255, 255, 255, 0.2);
   --dsw-alias-border-selected: var(--dsw-static-neutral-bluish-400);
@@ -405,7 +435,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-json-tree-property: #5db0d7;
   --dsw-alias-json-tree-punctuation: #e8eaed;
   --dsw-alias-json-tree-string: #f28b82;
-  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-caption: var(--dsw-static-qg-tertiary-dark);
   --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-450) 55%, var(--dsw-static-neutral-bluish-400));
   --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-blue-300) 65%, var(--dsw-static-deepseek-400));
   --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-750);
@@ -414,10 +444,10 @@ body[data-ds-dark-theme] {
   --dsw-alias-label-primary-dimmed: var(--dsw-static-neutral-bluish-100);
   --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-1000);
   --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-800);
-  --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
+  --dsw-alias-label-primary: var(--dsw-static-qg-label-dark);
+  --dsw-alias-label-secondary: var(--dsw-static-qg-secondary-dark);
   --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-00) 45%, transparent);
-  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
+  --dsw-alias-label-tertiary: var(--dsw-static-qg-tertiary-dark);
   --dsw-alias-menu-icon: var(--dsw-alias-label-primary-dimmed);
   --dsw-alias-link: var(--dsw-static-deepseek-400);
   --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-800);
@@ -474,7 +504,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-menu-group-header-fill: rgba(48, 49, 54, 0.94);
   --dsw-specific-menu: var(--dsw-menu-surface-fill);
   --dsw-specific-selector: var(--dsw-static-neutral-bluish-800);
-  --dsw-specific-sidebar-fill: var(--dsw-static-neutral-bluish-900);
+  --dsw-specific-sidebar-fill: var(--dsw-static-qg-sidebar-dark);
   --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-neutral-bluish-800);
   --dsw-specific-sidebar-nav-item-active: var(--dsw-static-neutral-bluish-750);
   --dsw-specific-tip: var(--dsw-static-neutral-bluish-800);

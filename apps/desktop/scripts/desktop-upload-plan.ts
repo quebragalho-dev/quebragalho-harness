@@ -1,6 +1,6 @@
 /** Validate packaged Desktop update artifacts before any network upload begins. */
 
-import type { DesktopPackageTargetName } from './package-target.ts'
+import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -10,9 +10,10 @@ import { dump, load } from 'js-yaml'
 import {
   desktopBuildRecordFilename,
   desktopLatestInstallerFilename,
-  desktopUpdateMetadataFilename,
   resolveDesktopUploadConfig,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { desktopGitHubMetadataName } from '@deepseek-ai/dsh-desktop-publisher/desktop-github-update.mjs'
+import { desktopArtifactBase } from '@deepseek-ai/dsh-desktop-publisher/desktop-product-names.mjs'
 import { desktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { validateDesktopBuildVersion } from './desktop-build-version.mjs'
 
@@ -24,7 +25,8 @@ const TARGETS = {
   'mac-arm64': { platform: 'darwin', arch: 'arm64', os: 'mac' },
   'mac-x64': { platform: 'darwin', arch: 'x64', os: 'mac' },
   'win-x64': { platform: 'win32', arch: 'x64', os: 'win' },
-} as const satisfies Record<DesktopPackageTargetName, {
+  'linux-x64': { platform: 'linux', arch: 'x64', os: 'linux' },
+} as const satisfies Record<DesktopAutoUpdateTarget, {
   readonly platform: NodeJS.Platform
   readonly arch: string
   readonly os: string
@@ -158,9 +160,10 @@ function uploadArtifact(
  * @returns A fixed installer upload or an update plan with channel metadata ordered last.
  */
 export async function createDesktopUploadPlan(
-  targetName: DesktopPackageTargetName,
+  targetName: DesktopAutoUpdateTarget,
   options: DesktopUploadPlanOptions = {},
 ): Promise<DesktopUploadPlan> {
+  if (targetName === 'linux-x64') throw new Error('desktop upload: Linux releases use GitHub Releases and have no COS upload plan')
   const target = TARGETS[targetName]
   if (target === undefined) {
     throw new Error(`desktop upload: unsupported target ${String(targetName)}`)
@@ -199,8 +202,8 @@ export async function createDesktopUploadPlan(
     throw new Error(`desktop upload: ${targetName} package completion record for ${buildVersion} does not match the ${update.environment} update destination`)
   }
 
-  const metadataFilename = desktopUpdateMetadataFilename(buildVersion, target.platform, expectedPackagedChannel)
-  const targetMetadataFilename = desktopUpdateMetadataFilename(buildVersion, target.platform, update.channel)
+  const metadataFilename = desktopGitHubMetadataName(targetName, expectedPackagedChannel)
+  const targetMetadataFilename = desktopGitHubMetadataName(targetName, update.channel)
   const metadataPath = join(artifactsRoot, metadataFilename)
   let metadataValue: unknown
   try {
@@ -218,7 +221,7 @@ export async function createDesktopUploadPlan(
     throw new Error(`desktop upload: ${metadataFilename}.files must contain exactly one target update file`)
   }
 
-  const base = `deepseek-harness-${buildVersion}-${target.os}-${target.arch}`
+  const base = desktopArtifactBase(buildVersion, `${target.os}-${target.arch}`)
   const updaterExtension = target.platform === 'darwin' ? 'zip' : 'exe'
   const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, `${base}.${updaterExtension}`)
   const updaterPath = await verifyChecksummedArtifact(artifactsRoot, updaterInfo)

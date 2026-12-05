@@ -14,8 +14,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
+import { ESCALATION_TARGETS, approveEscalation, approveProtectedPath, cloneSandboxPolicy, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
+import type { FsTarget } from '@deepseek-ai/dsh-fs'
 import { FsError } from '@deepseek-ai/dsh-fs'
 
 /** The two escalation arguments a mutating tool may carry (advertised only under a confining backend). */
@@ -111,7 +112,38 @@ export class FsSandboxController {
         signal: exec.signal,
       },
     )
-    return { ...policy, mode: approvedMode }
+    return cloneSandboxPolicy(policy, { mode: approvedMode })
+  }
+
+  /**
+   * Ask the user before one workspace-write mutation targets a protected path.
+   * @param toolName - mutating tool requesting approval.
+   * @param target - resolved filesystem target.
+   * @param policy - per-call sandbox policy, when a confining filesystem is mounted.
+   * @param exec - tool execution identity and cancellation signal.
+   * @returns a promise that settles after approval or a fail-closed rejection.
+   */
+  async approveProtectedMutation(
+    toolName: string, target: FsTarget, policy: SandboxExecutionPolicy | undefined, exec: ToolExecution,
+  ): Promise<void> {
+    if (policy === undefined || policy.mode !== 'workspace-write' || this.policy === undefined) return
+    const identity = String(target.targetKey)
+    const writable = this.policy.isWritablePath(identity, policy)
+    const protectedPath = writable && this.policy.isProtectedPath(identity, policy)
+    let info
+    try {
+      info = await this.ctx.fs.stat(target, exec.signal)
+    } catch (error: unknown) {
+      if (!(error instanceof FsError)) throw error
+      info = undefined
+    }
+    const hardlinked = writable && info?.type === 'file' && (info.nlink ?? 1) > 1
+    if (!protectedPath && !hardlinked) return
+    const operation = hardlinked && protectedPath ? `${toolName} on protected hard-linked file` : hardlinked ? `${toolName} on hard-linked file` : toolName
+    await approveProtectedPath(
+      { path: target.displayPath, operation },
+      { approver: this.ctx.get('approval'), agent: exec.agent, callId: exec.callId, toolName, signal: exec.signal },
+    )
   }
 
   /**

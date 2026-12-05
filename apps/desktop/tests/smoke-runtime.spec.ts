@@ -1,5 +1,6 @@
 /** Packaged runtime HTTP authentication and Office skill probe results. */
 
+import { createHmac } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -14,12 +15,14 @@ import { runtimeFixture } from './runtime-fixture.ts'
 
 const boundary = vi.hoisted(() => ({
   start: vi.fn<() => Promise<{ url: string; injections: []; authenticationCookie: string }>>(),
+  bindingProof: vi.fn<(webContentsId: number) => string>(),
   stop: vi.fn(async () => {}),
   run: vi.fn<(_executable: string, _args: string[], _options: { cwd?: string }) => Promise<{ stdout: string; stderr: string }>>(),
 }))
 vi.mock('../src/host-process.ts', () => ({
   DesktopHostProcess: class {
     start = boundary.start
+    bindingProof = boundary.bindingProof
     stop = boundary.stop
   },
 }))
@@ -30,6 +33,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 })
 afterEach(() => {
   boundary.start.mockReset()
+  boundary.bindingProof.mockReset()
   boundary.stop.mockClear()
   boundary.run.mockReset()
   vi.restoreAllMocks()
@@ -39,7 +43,7 @@ const loadedSkills = [
   { name: 'office', bytes: 1317 },
 ]
 
-it('uses the private readiness Cookie for every packaged runtime HTTP probe', async () => {
+it('authenticates every packaged runtime HTTP probe as the owning Desktop parent', async () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-smoke-auth-'))
   const ctx = new Context()
   onTestFinished(async () => {
@@ -59,14 +63,23 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
   }))
   const secret = Buffer.alloc(32, 7).toString('base64url')
   const cookie = `dsh-desktop-session=${secret}`
+  const generation = Buffer.alloc(16, 8).toString('base64url')
   await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
   await ctx.plugin(Connection).await()
-  await ctx.plugin(DesktopAuthentication, { readSecret: () => secret }).await()
+  await ctx.plugin(DesktopAuthentication, { readSecret: () => secret, readGeneration: () => generation }).await()
   const requests: { path: string | undefined; cookie: string | undefined }[] = []
-  ctx.on('webserver/request', async (request, _response, next) => {
+  ctx.on('webserver/request', async (request, response, next) => {
+    const admission = ctx.connection.admit(request)
+    if ('rejection' in admission) { response.writeHead(admission.rejection).end(); return }
     requests.push({ path: request.url, cookie: request.headers.cookie })
     await next()
   })
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact', path: '/api/qgAccount/usage',
+    handler(_request, response) {
+      response.end(JSON.stringify({ result: { ok: true, value: { status: 'failed', code: 'invalid-range' } } }))
+    },
+  }))
   ctx.effect(() => ctx.webServer.registerFallback({
     handler(request, response) {
       const path = request.url
@@ -83,6 +96,10 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
     },
   }))
   boundary.start.mockResolvedValue({ url: ctx.webServer.getOrigin(), injections: [], authenticationCookie: cookie })
+  boundary.bindingProof.mockImplementation((id) => {
+    const mac = createHmac('sha256', secret).update(`${generation}:${String(id)}`).digest('base64url')
+    return `${generation}.${String(id)}.${mac}`
+  })
   let smokeHome: string | undefined
   // Only package-manager and Office subprocess work is substituted; HTTP admission is real.
   boundary.run.mockImplementation(async (_executable, args, options) => {
@@ -106,7 +123,7 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, {}, resources)
   expect(requests.map(request => request.path)).toEqual([
-    '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
+    '/', '/api/qgAccount/usage', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
     '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
     '/desktop-smoke-office-operations/docx', '/desktop-smoke-office-operations/xlsx', '/desktop-smoke-office-operations/pptx',
   ])

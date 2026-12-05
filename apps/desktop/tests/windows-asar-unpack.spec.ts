@@ -32,7 +32,6 @@ vi.mock('../scripts/verify-shared-texture.mjs', async importOriginal => ({
 }))
 // Vite's root-relative IDs also resolve mocked build outputs on a clean checkout.
 vi.mock('/apps/desktop/lib/types/runtime-tree.js', () => ({ verifyDesktopRuntime: async () => {} }))
-vi.mock('/apps/desktop/lib/types/mandatory-update-policy.js', async () => import('../src/mandatory-update-policy.ts'))
 vi.mock('node:crypto', async importOriginal => ({
   ...await importOriginal<typeof import('node:crypto')>(),
   X509Certificate: class { fingerprint = 'AA:BB' },
@@ -317,6 +316,17 @@ it('verifies archived bytes against the preparation descriptor', async () => {
   await expect(verifyRuntimeArchive(archive, expected)).resolves.toBeUndefined()
   await writeFile(join(input.resources, 'app.asar.unpacked/dsh/node_modules/foo/native.node'), 'tampered')
   await expect(verifyRuntimeArchive(archive, expected)).rejects.toThrow('ASAR integrity')
+})
+
+it('requires the keyring addon outside ASAR even when all runtime bytes match', async () => {
+  const input = await fixture(false)
+  const addon = join(input.source, 'node_modules/@napi-rs/keyring-win32-x64-msvc/keyring.win32-x64-msvc.node')
+  await mkdir(dirname(addon), { recursive: true })
+  await writeFile(addon, 'native payload fixture')
+  const expected = await seal(input)
+  input.config.asarUnpack = ['**/foo/native.node']
+  await packageFixture(input)
+  await expect(verifyRuntimeArchive(join(input.resources, 'app.asar'), expected)).rejects.toThrow('native keyring must be unpacked')
 })
 
 it.each(['sharedPackages', 'release', 'files'] as const)('rejects changed archived descriptor %s', async (field) => {

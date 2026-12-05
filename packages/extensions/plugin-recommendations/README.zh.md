@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+桌面启动器在发现条目、官方目录说明、操作指引与重启提示中使用 QG Code 名称。包名与生成卡片的条件不变。
+
 Web 和桌面端组合（[`dsh-web-app`](../../bundle/web-app/README.zh.md)）会挂载本包、共享的[操作卡片服务](../../interaction/action-cards/README.zh.md)及其浏览器端。“设置 → 通用设置 → 个性化推荐”可以关闭新卡片。本插件没有自己的配置项。
 
 「个性化页面」行（`creation-recommendations`）停用后，插件推荐仍可使用，两个包互不依赖。两种卡片合计每轮最多一张：本轮第一个合格的 `action-card` 代码块成为卡片。多个独立需求时，指引优先遵循用户明确的优先级，否则现成插件优先于新建页面；其余需求在回答正文中说明。

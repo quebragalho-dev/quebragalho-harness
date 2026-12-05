@@ -89,11 +89,6 @@ extern "C" __declspec(dllexport) DWORD __cdecl UninstallRemoveData(LPCWSTR path,
     return uninstall_data::Remove(path, installation, protectedRoot);
 }
 
-// Returns a Win32 error code; only ordinary empty directories strictly below the stop directory are removed.
-extern "C" __declspec(dllexport) DWORD __cdecl UninstallRemoveEmptyParents(LPCWSTR path, LPCWSTR stop) {
-    return uninstall_data::RemoveEmptyParents(path, stop);
-}
-
 // Match the affected executable, not another user's or directory's same-named application.
 // Returns 0 while running, 1 when absent, and -1 if the process list cannot be read.
 extern "C" __declspec(dllexport) int __cdecl InstallerFindProcess(LPCWSTR executable) {
