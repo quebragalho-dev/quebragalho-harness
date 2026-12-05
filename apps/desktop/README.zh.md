@@ -89,7 +89,7 @@ Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单
 
 ## 关键技术决策
 
-`resources/icon*` 下的桌面资产使用临时 QG 吉祥物。SVG 文件嵌入从吉祥物源图裁剪得到的 1024×1024 PNG，图像生成器据此生成应用 PNG。electron-builder 为 Windows 应用、安装程序和卸载程序生成多尺寸 ICO（[Windows 图标要求](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)）。安装页面在两种主题下使用匹配的图案；卸载程序的欢迎和完成页共用 `installer/assets/uninstaller-sidebar.png`，准备阶段将其转换为 164×314 BMP。
+`resources/icon*` 下的桌面资产使用临时 QG 吉祥物。SVG 文件嵌入从吉祥物源图裁剪得到的 1024×1024 PNG，图像生成器据此生成应用 PNG。electron-builder 为 Windows 应用、安装程序和卸载程序生成多尺寸 ICO（[Windows 图标要求](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)）。安装器的起始页和完成页使用 `renderer/assets/qg.png` 中与应用欢迎页相同的吉祥物和 `quebra galho` 字标。`installer/assets/` 中的位图涵盖浅色和深色主题的 1× 与 2× 缩放；卸载器的起始页和完成页共用 `uninstaller-sidebar.png`，准备阶段将其转换为 164×314 BMP。
 
 快捷键覆盖保存在 `app.getPath('userData')/keybindings.json`，与 `DSH_HOME` 分离。主进程校验并串行保存修改后才发布已接受键位。读取失败保留上次接受的键位并阻止编辑，包括全部恢复；不可读和未来版本的文件保持不变。开发时可通过 `DSH_DESKTOP_USER_DATA_DIR` 隔离这些偏好，启动器会输出解析后的路径。格式和冲突语义见[快捷键服务](../../packages/client/shortcuts/README.zh.md)。
 
@@ -240,7 +240,7 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
 
 ### 欢迎窗口外观
 
-600 × 700 的欢迎窗口保留原生控件、macOS menu vibrancy 或 Windows acrylic、可拖动标题区、本地品牌 SVG，以及非按钮文字使用的内置 Montserrat Light 字体。本地 React 入口通过隔离的 preload 和共享的 `StateDot` 加载指示器运行，不加载 Web 应用。入口与登录状态共用固定的底部操作行。“减少动态效果”会关闭按钮过渡。操作系统控制模糊效果和外部圆角；macOS 的“降低透明度”会关闭半透明效果。[窗口记录](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.zh.md)说明窗口材质。
+600 × 700 的欢迎窗口保留原生控件、macOS menu vibrancy 或 Windows acrylic、可拖动标题区和本地品牌图像。在 Windows 上，浅色标题栏图标与欢迎窗口固定的深色背景形成对比。本地 React 入口通过隔离的 preload 和共享的 `StateDot` 加载指示器运行，不加载 Web 应用。入口与登录状态共用固定的底部操作行。“减少动态效果”会关闭按钮过渡。操作系统控制模糊效果和外部圆角；macOS 的“降低透明度”会关闭半透明效果。[窗口记录](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.zh.md)说明窗口材质。
 
 <a id="package"></a>
 

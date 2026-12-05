@@ -89,7 +89,7 @@ The tray renderer keeps the Windows application icon proportions.
 
 ## Key technical decisions
 
-The desktop assets under `resources/icon*` use the provisional QG mascot. The SVG files embed a cropped 1024×1024 PNG derived from the mascot source; image generators produce the application PNGs. Electron-builder generates the multi-size ICO for the Windows application, installer, and uninstaller ([Windows icon requirements](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)). The installation pages use matching artwork in both themes; the uninstaller's welcome and finish pages share `installer/assets/uninstaller-sidebar.png`, converted to a 164×314 BMP during preparation.
+The desktop assets under `resources/icon*` use the provisional QG mascot. The SVG files embed a cropped 1024×1024 PNG derived from the mascot source; image generators produce the application PNGs. Electron-builder generates the multi-size ICO for the Windows application, installer, and uninstaller ([Windows icon requirements](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)). The installer’s opening and completion pages use the welcome mascot from `renderer/assets/qg.png` and the `quebra galho` wordmark. The `installer/assets/` rasters cover light and dark at 1× and 2×; the uninstaller’s opening and completion pages share `uninstaller-sidebar.png`, converted to a 164×314 BMP during preparation.
 
 Shortcut overrides are stored in `app.getPath('userData')/keybindings.json`, separately from `DSH_HOME`. The main process validates and serializes changes before publishing accepted bindings. Failed reads retain the last accepted bindings and block edits, including Restore All; unreadable and future-version files remain unchanged. Development can isolate these preferences with `DSH_DESKTOP_USER_DATA_DIR`; the launcher prints its resolved path. See the [shortcut service](../../packages/client/shortcuts/README.md) for format and conflict semantics.
 
@@ -240,7 +240,7 @@ The browser-login waiting page offers a copy-link action for the current pending
 
 ### Welcome window appearance
 
-The 600 × 700 welcome window retains native controls, macOS menu vibrancy or Windows acrylic, a draggable title area, a local brand SVG, and bundled Montserrat Light for non-button text. The local React entry uses the isolated preload and shared `StateDot` loading indicator without loading the Web application. The entry and sign-in states share a fixed bottom action row. Reduce Motion disables button transitions. The OS owns blur and outer corners; macOS Reduce Transparency suppresses translucency. [The window note](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.md) describes the window materials.
+The 600 × 700 welcome window retains native controls, macOS menu vibrancy or Windows acrylic, a draggable title area, and local brand artwork. On Windows, light caption symbols contrast with the welcome window’s fixed dark background. The local React entry uses the isolated preload and shared `StateDot` loading indicator without loading the Web application. The entry and sign-in states share a fixed bottom action row. Reduce Motion disables button transitions. The OS owns blur and outer corners; macOS Reduce Transparency suppresses translucency. [The window note](../../.agents/notes/implemented/architecture/2026-09-08-desktop-welcome-window-material.md) describes the window materials.
 
 <a id="package"></a>
 

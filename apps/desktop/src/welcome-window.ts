@@ -8,6 +8,7 @@ import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
 
 /**
  * Resolve the fixed-size welcome window's native material and controls.
+ * Windows caption symbols match the welcome page's light ink on its fixed dark background.
  * @param platform - operating system hosting Electron.
  * @param locale - shell-owned localized copy.
  * @returns sandboxed window options with a locale-only preload.
@@ -32,7 +33,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     } as const : {}),
     ...(platform === 'win32' ? {
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#00000000', symbolColor: '#0F1115', height: 42 },
+      titleBarOverlay: { color: '#00000000', symbolColor: '#FAFAFA', height: 42 },
       backgroundMaterial: 'acrylic',
     } as const : {}),
     webPreferences: {

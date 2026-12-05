@@ -1,12 +1,12 @@
 {
   "name": "@deepseek-ai/dsh-desktop",
   "productName": "QG Code",
-  "description": "Electron desktop shell for a bundled dsh runtime and external plugins",
+  "description": "QG Code: seu agente de código, com os modelos do QG",
   "version": "0.2.3-alpha.3",
   "private": true,
   "license": "MIT",
   "author": {
-    "name": "Hangzhou DeepSeek Artificial Intelligence Co., Ltd."
+    "name": "Quebra-Galho"
   },
   "type": "module",
   "main": "lib/main.js",
