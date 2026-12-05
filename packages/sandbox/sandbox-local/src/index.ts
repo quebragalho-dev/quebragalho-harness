@@ -343,19 +343,18 @@ export class LocalSandboxProvider extends SandboxProvider {
   async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
     signal?.throwIfAborted()
     policy = cloneSandboxPolicy(policy, { workspaceRoot: canonicalPath(policy.workspaceRoot) })
+    const hasProtectedWrites = policy.mode === 'workspace-write' && (policy.protectedPaths?.length ?? 0) > 0
     if (this.runnerCommand !== undefined) {
       return Promise.resolve<ConfinedArgv>({
         argv: [...this.runnerCommand, ...bwrapProfileArgs(policy), '--', ...argv],
-        enforcement: (policy.protectedPaths?.length ?? 0) === 0 ? 'full' : 'partial',
+        enforcement: hasProtectedWrites ? 'partial' : 'full',
         denialSignatures: DENIAL_SIGNATURES.runnerCommand,
         runnerFailureRules: [{ fatalSignatures: this.configuredRunnerFailureSignatures }],
       })
     }
     const selected = this.selectRunner(policy.mode)
     const runnerArgv = this.runnerArgv(selected.runner, policy)
-    const enforcement = (policy.protectedPaths?.length ?? 0) === 0 || selected.runner === 'seatbelt'
-      ? selected.enforcement
-      : 'partial'
+    const enforcement = hasProtectedWrites && selected.runner !== 'seatbelt' ? 'partial' : selected.enforcement
     return Promise.resolve<ConfinedArgv>({
       argv: [...runnerArgv, '--', ...argv],
       enforcement,

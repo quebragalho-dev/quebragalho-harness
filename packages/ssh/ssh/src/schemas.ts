@@ -17,8 +17,8 @@ export const textStreamIdSchema = z.uuid().transform((value): SshTextStreamId =>
 export const remotePath = z.string().min(1).refine(value => value.startsWith('/') && !value.includes('\0'), 'expected an absolute POSIX path')
 /** Filesystem identity returned by the remote filesystem provider. */
 export const targetSchema = z.object({ targetKey: remotePath, displayPath: z.string() }).strict()
-/** Remote metadata observation. */
-export const infoSchema = z.object({ version: z.string(), type: z.enum(['file', 'directory', 'other']), size: z.number().nonnegative().optional() }).strict()
+/** Remote metadata observation; `nlink` is optional so older helpers without it still parse. */
+export const infoSchema = z.object({ version: z.string(), type: z.enum(['file', 'directory', 'other']), size: z.number().nonnegative().optional(), nlink: z.number().int().nonnegative().optional() }).strict()
 /** Metadata that preserves a final symlink. */
 export const pathInfoSchema = infoSchema.extend({ type: z.enum(['file', 'directory', 'symlink', 'other']) })
 /** A resolved file-effect policy; the remote helper owns path canonicalization. */
