@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ root: '', directory: '', requestedRoot: '', reject: false }))
+const state = vi.hoisted(() => ({ root: '', directory: '', requestedRoot: '', reject: false, architectureChecks: [] as string[][] }))
 vi.mock('../../apps/desktop/scripts/desktop-package-environment.mjs', () => ({
   loadDesktopPackageEnvironment: () => ({ APPLE_ID: 'private@example.test', APPLE_PASSWORD: 'secret-sentinel' }),
 }))
@@ -40,7 +40,8 @@ vi.mock('../../apps/desktop/scripts/notarize-macos.mjs', () => ({
     })
   },
 }))
-vi.mock('execa', () => ({ execa: async (_command: string, args: string[]) => {
+vi.mock('execa', () => ({ execa: async (command: string, args: string[]) => {
+  if (command === '/usr/bin/lipo') state.architectureChecks.push(args)
   const output = args.indexOf('--output-directory')
   if (output !== -1) await mkdir(args[output + 1]!, { recursive: true })
 } }))
@@ -60,6 +61,7 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
   state.root = await mkdtemp(join(tmpdir(), 'cua-package-log-'))
   state.directory = ''
   state.reject = reject
+  state.architectureChecks.length = 0
   const output = join(state.root, 'dist', 'cua-helper')
   const savedPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const savedArgv = process.argv
@@ -100,6 +102,14 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
     } else {
       expect(events).toContain('"status":"Accepted"')
       expect(await readFile(join(output, 'cua-helper.tgz'), 'utf8')).toBe('fixture archive')
+      const verify = (tree: string, directory: string, arch: string): readonly unknown[] => [
+        expect.stringContaining(join(tree, 'native', 'bin', directory, 'fixture', 'DSH Computer Use.app', 'Contents', 'MacOS', 'dsh-cua-native')),
+        '-verify_arch', arch,
+      ]
+      expect(state.architectureChecks).toEqual([
+        verify('payload', 'darwin-arm64', 'arm64'), verify('payload', 'darwin-x64', 'x86_64'),
+        verify('extracted', 'darwin-arm64', 'arm64'), verify('extracted', 'darwin-x64', 'x86_64'),
+      ])
     }
     expect(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR).toBe(inherited)
     expect(['SIGINT', 'SIGTERM'].map(signal => process.listenerCount(signal))).toEqual(listeners)
