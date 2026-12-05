@@ -7,6 +7,14 @@ describe('desktop locale dictionaries', () => {
     expect(resolveDesktopLocale(id).messages.aboutCredits).not.toMatch(/DeepSeek|DSH/iu)
   })
 
+  it.each(SHIPPED_LOCALE_IDS)('guards all new Welcome copy for %s', (id) => {
+    const messages = resolveDesktopLocale(id).messages
+    for (const key of ['welcomeBrand', 'welcomeTaglineBefore', 'welcomeTaglineBrand', 'welcomeTaglineAfter',
+      'welcomeDescription', 'welcomeSignIn', 'welcomeCreateAccount'] as const) {
+      expect(messages[key], `${id}.${key}`).not.toMatch(/DeepSeek|DSH/iu)
+    }
+  })
+
   it('uses the same concise Chinese configuration error in the toast and details', () => {
     for (const message of [zh.updateConfigurationRead, zh.updateConfigurationFormat, zh.updateConfigurationChannel]) {
       expect(message).toBe('配置文件异常，更新已暂停')

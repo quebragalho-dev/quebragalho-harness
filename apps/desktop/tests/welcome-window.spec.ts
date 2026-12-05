@@ -43,6 +43,7 @@ const operations = {
   startSignIn: () => Promise.resolve(),
   cancelSignIn: () => Promise.resolve(),
   openBrowser: () => Promise.resolve(true),
+  openCreateAccount: vi.fn(() => Promise.resolve(true)),
 }
 
 describe('desktop welcome window', () => {
@@ -113,13 +114,17 @@ describe('desktop welcome window', () => {
     const openBrowser = vi.fn(operations.openBrowser)
     await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, openBrowser })
     const own = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
-    expect([...electron.handlers.keys()].sort()).toEqual([WELCOME_IPC.cancel, WELCOME_IPC.openBrowser, WELCOME_IPC.start].sort())
+    expect([...electron.handlers.keys()].sort()).toEqual([
+      WELCOME_IPC.cancel, WELCOME_IPC.createAccount, WELCOME_IPC.openBrowser, WELCOME_IPC.start,
+    ].sort())
     for (const invoke of electron.handlers.values()) {
       await expect(invoke({ ...own, senderFrame: {} })).rejects.toThrow('unowned frame')
     }
     expect(openBrowser).not.toHaveBeenCalled()
     expect(await electron.handlers.get(WELCOME_IPC.openBrowser)!(own, 'https://untrusted.invalid')).toBe(true)
     expect(openBrowser).toHaveBeenCalledExactlyOnceWith()
+    await electron.handlers.get(WELCOME_IPC.createAccount)!(own)
+    expect(operations.openCreateAccount).toHaveBeenCalledOnce()
     window.once.mock.calls[0]![1]()
     expect(electron.handlers.size).toBe(0)
   })

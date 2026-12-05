@@ -3,7 +3,8 @@ import type { DesktopLocale } from './locale.ts'
 
 /** Private native welcome channels, installed only while its window exists. */
 export const WELCOME_IPC = {
-  start: 'dsh-welcome:start', cancel: 'dsh-welcome:cancel', openBrowser: 'dsh-welcome:open-browser', state: 'dsh-welcome:state',
+  start: 'dsh-welcome:start', cancel: 'dsh-welcome:cancel', openBrowser: 'dsh-welcome:open-browser',
+  createAccount: 'dsh-welcome:create-account', state: 'dsh-welcome:state',
 } as const
 
 /** Public fields of a QG sign-in attempt; browser-launch metadata stays in Main. */
@@ -22,6 +23,8 @@ export interface WelcomeOperations {
   cancelSignIn(): Promise<void>
   /** @returns whether Main opened the current approved browser destination. */
   openBrowser(): Promise<boolean>
+  /** @returns whether Main opened the validated QG account creation URL. */
+  openCreateAccount(): Promise<boolean>
 }
 
 /** The renderer receives localized copy and the safe sign-in projection. */

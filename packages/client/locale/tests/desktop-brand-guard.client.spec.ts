@@ -5,6 +5,7 @@ import { ok } from '@deepseek-ai/dsh-remote-mock'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createClientTest } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import { bundleRoster, WEB_PROFILE_BUNDLES } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/bundle-roster.ts'
+import { qgAccount } from '../../ui-settings-account/src/client/locales/qg.ts'
 
 const desktopRoster = bundleRoster(WEB_PROFILE_BUNDLES, undefined, { get: (name: string) => name === 'profileContext' ? { name: 'desktop' } : undefined })
 const it = createClientTest({ roster: desktopRoster }, { allowInactiveEntries: true })
@@ -43,6 +44,14 @@ it('has no Desktop brand residue in resolved strings', async ({ start, mock }) =
     }
   }
   expect(() => { assertNoBrandResidue(resolved) }).not.toThrow()
+}, 15000)
+
+it('guards every QG account locale value against upstream branding', () => {
+  for (const [language, dictionary] of Object.entries(qgAccount)) {
+    for (const [key, value] of Object.entries(dictionary)) {
+      expect(value, `${language}.${key}`).not.toMatch(FORBIDDEN_BRAND)
+    }
+  }
 })
 
 it('rejects forbidden residues in injected dictionary values', () => {

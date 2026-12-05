@@ -139,7 +139,7 @@ export function apply(ctx: ClientContext): void {
   }
 
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action', id: 'desktop-update-ready', locale: NS,
+    name: 'sidebar.footer.action', id: 'desktop-update-ready', order: 10, locale: NS,
     inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store }, openDesktopUpdate: () => { desktopUpdate.open() } }),
   }, DesktopReadyCard))
 

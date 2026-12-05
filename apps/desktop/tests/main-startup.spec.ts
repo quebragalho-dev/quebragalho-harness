@@ -1670,6 +1670,16 @@ describe('desktop main startup', () => {
     await expect(handler({ ...event, sender: {} })).rejects.toThrow()
   })
 
+  it('opens the welcome window only for the main application renderer', async () => {
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    const handler = harness.handlers.get(DESKTOP_IPC.onboardingOpen)!
+    const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    await expect(handler(event)).resolves.toBeUndefined()
+    expect(harness.windows).toHaveLength(2)
+    await expect(handler({ ...event, sender: {} })).rejects.toThrow()
+  })
+
   it('enlarges only an active onboarding window and keeps its size after completion', async () => {
     await import('../src/main.ts')
     await harness.preparing.promise

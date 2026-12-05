@@ -6787,6 +6787,9 @@ importers:
       '@deepseek-ai/dsh-host-webserver':
         specifier: workspace:*
         version: link:../../host/webserver
+      '@deepseek-ai/dsh-qg-account':
+        specifier: workspace:*
+        version: link:../../account/qg-account
       '@deepseek-ai/dsh-settings':
         specifier: workspace:*
         version: link:../../settings/settings

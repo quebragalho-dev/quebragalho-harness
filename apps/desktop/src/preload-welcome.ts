@@ -11,6 +11,7 @@ const api: WelcomeApi = {
   startSignIn: () => ipcRenderer.invoke(WELCOME_IPC.start) as Promise<void>,
   cancelSignIn: () => ipcRenderer.invoke(WELCOME_IPC.cancel) as Promise<void>,
   openBrowser: () => ipcRenderer.invoke(WELCOME_IPC.openBrowser) as Promise<boolean>,
+  openCreateAccount: () => ipcRenderer.invoke(WELCOME_IPC.createAccount) as Promise<boolean>,
   onAccountState: (listener) => {
     const receive = (_event: Electron.IpcRendererEvent, state: WelcomeState): void => { listener(state) }
     ipcRenderer.on(WELCOME_IPC.state, receive)

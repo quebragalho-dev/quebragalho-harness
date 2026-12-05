@@ -58,7 +58,10 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   return <>
     <div className="titlebar" aria-hidden="true" />
     <main className="welcome" aria-labelledby={phase === undefined ? 'welcome-heading' : 'auth-status'}>
-      <img className="brand" src="assets/welcome-brand.svg" alt={m.welcomeBrand} width="472" height="40" />
+      <div className="brand">
+        <img className="mascot" src="assets/qg.png" alt={m.welcomeBrand} width="40" height="40" />
+        <span className="brand-name">quebra <em>galho</em></span>
+      </div>
       <div id="tagline" className="tagline" hidden={phase !== undefined}>
         <h1 id="welcome-heading"><span>{m.welcomeTaglineBefore}</span><em>{m.welcomeTaglineBrand}</em><span>{m.welcomeTaglineAfter}</span></h1>
         <p id="welcome-description">{m.welcomeDescription}</p>
@@ -84,6 +87,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       </div>
       <div id="entry-actions" className="actions" hidden={phase !== undefined}>
         <button id="sign-in" className="primary" type="button" onClick={() => { void start() }}>{m.welcomeSignIn}</button>
+        <button id="create-account" className="secondary" type="button" onClick={() => { void api.openCreateAccount() }}>{m.welcomeCreateAccount}</button>
       </div>
     </main>
   </>

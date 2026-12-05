@@ -16,6 +16,7 @@ function mount(language = 'en') {
     startSignIn: vi.fn(() => Promise.resolve()),
     cancelSignIn: vi.fn(() => Promise.resolve()),
     openBrowser: vi.fn(() => Promise.resolve(true)),
+    openCreateAccount: vi.fn(() => Promise.resolve(true)),
   }
   const { unmount } = render(<Welcome api={api} />)
   return { api, stop, unmount, publish: (state: WelcomeState) => { act(() => listener?.(state)) } }
@@ -31,6 +32,12 @@ it.each(['en', 'zh-CN'])('shows the %s entry without a key field or bypass', asy
     document.querySelector('#welcome-description')?.textContent, ...screen.getAllByRole('button').map(button => button.textContent), '',
   ].join('\n')
   await expect(view).toMatchFileSnapshot(`./expected/welcome/${language}.expected.txt`)
+})
+
+it('opens the QG account creation link through the native external opener', () => {
+  const view = mount()
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+  expect(view.api.openCreateAccount).toHaveBeenCalledExactlyOnceWith()
 })
 
 it('keeps the code visible on browser failure and leaves only sign-in actions', async () => {

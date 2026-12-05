@@ -1455,6 +1455,7 @@ async function main(): Promise<void> {
           if (state?.phase !== 'waiting' || state.challenge === undefined) return false
           return openExternalUrl(state.challenge.browserUrl, state.origin)
         },
+        openCreateAccount: () => openExternalUrl('https://app.quebragalho.dev/r/A738P886', 'https://app.quebragalho.dev'),
       })
       const window = welcomeWindow
       window.once('closed', () => {
@@ -1478,6 +1479,10 @@ async function main(): Promise<void> {
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
+  ipcMain.handle(DESKTOP_IPC.onboardingOpen, async (event) => {
+    assertProductSender(event)
+    await showWelcome()
+  })
   const openInitialWindow = async (): Promise<void> => {
     if (quitting || recovery.active) return
     const state = await readWelcomeState()
