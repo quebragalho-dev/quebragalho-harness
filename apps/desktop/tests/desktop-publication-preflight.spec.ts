@@ -24,7 +24,7 @@ it.each(['mac-arm64', 'win-x64'] as const)('preflights a complete retained %s bu
       bucket: 'fixture-1250000000', origin: 'https://EXAMPLE.com:443/', credentialsFile: join(root, 'absent-credentials.json'),
     }))
     const commit = 'b'.repeat(40)
-    const base = `deepseek-harness-1.0.0-${target}`
+    const base = `qg-code-1.0.0-${target}`
     const extension = target === 'win-x64' ? 'exe' : 'zip'
     const bytes = 'fixture installer bytes'
     await writeFile(join(artifacts, `${base}.${extension}`), bytes)
@@ -34,7 +34,7 @@ it.each(['mac-arm64', 'win-x64'] as const)('preflights a complete retained %s bu
       schemaVersion: 1, target, environment: 'test', version: '1.0.0', commit, dirty: false,
       publicUrl: `https://example.com/dsh-desk/${releaseId}/feeds/${target}/`,
     }))
-    await writeFile(join(artifacts, target === 'win-x64' ? 'nightly.yml' : 'nightly-mac.yml'), JSON.stringify({
+    await writeFile(join(artifacts, `${target}-nightly.yml`), JSON.stringify({
       version: '1.0.0', files: [{ url: `${base}.${extension}`, size: Buffer.byteLength(bytes),
         sha512: createHash('sha512').update(bytes).digest('base64') }],
     }))
@@ -107,7 +107,7 @@ it('verifies signatures once when publishing a stable-marked build to both chann
       githubApp: { clientId: 'app', privateKeyFile: join(root, 'absent-app.pem') },
     }))
     const commit = 'b'.repeat(40)
-    const base = 'deepseek-harness-1.0.0-mac-arm64'
+    const base = 'qg-code-1.0.0-mac-arm64'
     const bytes = 'fixture zip bytes'
     await writeFile(join(artifacts, `${base}.zip`), bytes)
     await writeFile(join(artifacts, `${base}.zip.blockmap`), 'fixture blockmap')
@@ -116,7 +116,7 @@ it('verifies signatures once when publishing a stable-marked build to both chann
       schemaVersion: 1, channel: 'stable', target: 'mac-arm64', environment: 'production', version: '1.0.0', commit, dirty: false,
       publicUrl: 'https://download.deepseek.com/dsh-desk/feeds/mac-arm64/',
     }))
-    await writeFile(join(artifacts, 'stable-mac.yml'), JSON.stringify({
+    await writeFile(join(artifacts, 'mac-arm64-stable.yml'), JSON.stringify({
       version: '1.0.0', files: [{ url: `${base}.zip`, size: Buffer.byteLength(bytes),
         sha512: createHash('sha512').update(bytes).digest('base64') }],
     }))
@@ -137,7 +137,7 @@ it('verifies signatures once when publishing a stable-marked build to both chann
     expect(signatureChecks).toBe(1)
     expect(dual.channels).toEqual(['stable', 'nightly'])
     expect(dual.plans.map(entry => entry.plan.artifacts.find(file => file.channelMetadata)!.filename))
-      .toEqual(['stable-mac.yml', 'nightly-mac.yml'])
+      .toEqual(['mac-arm64-stable.yml', 'mac-arm64-nightly.yml'])
     const dualSummary = await desktopPublicationSummary(
       dual.manifest.source, dual.plans, dual.approval, true, dual.config.bucket,
     )
@@ -158,7 +158,7 @@ it('verifies signatures once when publishing a stable-marked build to both chann
 
     // Dual-channel publish creates desktop-v<version> as soon as stable finishes even if nightly is superseded.
     const objects = new Map<string, { contents: string; size: number; sha512: string }>([
-      ['dsh-desk/feeds/mac-arm64/nightly-mac.yml', {
+      ['dsh-desk/feeds/mac-arm64/mac-arm64-nightly.yml', {
         contents: 'version: 2.0.0\n',
         size: Buffer.byteLength('version: 2.0.0\n'),
         sha512: createHash('sha512').update('version: 2.0.0\n').digest('base64'),
@@ -188,6 +188,6 @@ it('verifies signatures once when publishing a stable-marked build to both chann
     expect(outputDuringUpload).toContain('record=')
     expect((await readFile(publishOutput, 'utf8')).match(/^record=/gmu)).toHaveLength(2)
     expect(tagCalls).toEqual([`owner/repo@1.0.0#${commit}:fixture-app-token`])
-    expect(objects.get('dsh-desk/feeds/mac-arm64/stable-mac.yml')?.contents).toContain('version: 1.0.0')
+    expect(objects.get('dsh-desk/feeds/mac-arm64/mac-arm64-stable.yml')?.contents).toContain('version: 1.0.0')
   } finally { await rm(root, { recursive: true, force: true }) }
 })

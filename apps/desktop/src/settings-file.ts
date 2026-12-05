@@ -8,7 +8,6 @@ import { z } from 'zod'
 export const DESKTOP_SETTINGS_VERSION = '1' as const
 
 const preferencesSchema = z.object({
-  allowTestAuthPopupWindow: z.boolean(),
   channel: z.enum(['nightly', 'stable']),
   channelUnlocked: z.boolean(),
 })
@@ -66,9 +65,7 @@ function field<T>(schema: z.ZodType<T>, value: unknown, name: keyof DesktopUpdat
 }
 
 function hasInvalidField(fields: DesktopSettingsFields): boolean {
-  return fields.allowTestAuthPopupWindow.kind === 'invalid'
-    || fields.channel.kind === 'invalid'
-    || fields.channelUnlocked.kind === 'invalid'
+  return fields.channel.kind === 'invalid' || fields.channelUnlocked.kind === 'invalid'
 }
 
 function migrateLegacyDocument(document: DesktopSettingsDocument): DesktopSettingsDocument {
@@ -123,8 +120,6 @@ export class DesktopSettingsFile {
     if (!result.success) return { kind: 'error', error: new DesktopSettingsFileError({ kind: 'invalid', reason: 'structure' }, this.path) }
     const document = result.data
     return { kind: 'ready', document, fields: {
-      allowTestAuthPopupWindow: field(preferencesSchema.shape.allowTestAuthPopupWindow,
-        document.updates?.allowTestAuthPopupWindow, 'allowTestAuthPopupWindow', this.path),
       channel: field(preferencesSchema.shape.channel, document.updates?.channel, 'channel', this.path),
       channelUnlocked: field(preferencesSchema.shape.channelUnlocked,
         document.updates?.channelUnlocked, 'channelUnlocked', this.path),
@@ -179,7 +174,7 @@ export class DesktopSettingsFile {
             effect = 'written'
             return this.inspect(next)
           }
-          const next = { version: DESKTOP_SETTINGS_VERSION, updates: { allowTestAuthPopupWindow: false } }
+          const next = { version: DESKTOP_SETTINGS_VERSION, updates: {} }
           const raw = `${JSON.stringify(next, null, 2)}\n`
           effect = 'unknown'
           try { await writeFile(this.path, raw, { flag: 'wx', mode: 0o600 }) } catch (error) {

@@ -58,9 +58,7 @@ export async function serveWebDocument(request: Request, root: string, host?: st
     headers.set('cache-control', 'no-store')
     content = body.toString().replace('<head>', `<head><script id="dsh-desktop-boot" nonce="${nonce}">globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>`)
   } else if (url.hostname === 'shell' && extname(target) === '.html') {
-    // Windows embeds the mandatory dialog in the application; other shell pages are never framed.
-    const ancestors = pathname === '/mandatory-update.html' ? 'dsh-app://app' : "'none'"
-    headers.set(CONTENT_POLICY, `${BASE_POLICY}; connect-src 'none'; frame-ancestors ${ancestors}`)
+    headers.set(CONTENT_POLICY, `${BASE_POLICY}; connect-src 'none'; frame-ancestors 'none'`)
   }
   return new Response(request.method === 'HEAD' ? null : content, { headers })
 }
