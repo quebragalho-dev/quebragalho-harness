@@ -1,33 +1,27 @@
-# Use the Web UI
+# Usar a Web UI
 
-English | [中文](index.zh.md)
+Este guia começa com o servidor rodando pelo [README da raiz](../../../README.md#instalar); o comando imprime o endereço. O espaço de trabalho padrão é a sua pasta de usuário: nada é criado, escrito ou apagado nela, só o registro fica guardado na pasta do QG Code (`~/.qg-code`).
 
-Start the Web UI through the [root README](../../../README.md#run); the command prints its URL. This guide begins after that server is running. The `dsh` process uses its invoking directory as the default filesystem location, but a fresh Web UI has no selected workspace until you add one.
+## Entrar com a conta do Quebra-Galho
 
-## Configure a model
+Abra **Configurações → Conta QG** e escolha entrar. O app mostra um código: confirme no site do Quebra-Galho e a chave fica guardada no cofre do sistema (Keychain no macOS, Gerenciador de Credenciais no Windows, Secret Service no Linux). O cliente nunca recebe a chave em texto.
 
-Open **Settings → Models**, enter a [DeepSeek API key](https://platform.deepseek.com/), and save it. The model route becomes usable immediately without restarting the server.
+## Escolher o espaço de trabalho
 
-The [model configuration guide](./providers.md) covers other providers and custom OpenAI-compatible endpoints.
+O app começa na sua pasta de usuário. Para trabalhar num projeto, clique em **Escolher espaço de trabalho** e selecione a pasta do projeto.
 
-## Choose a workspace
+Se nenhuma pasta estiver selecionada, o compositor de sessão fica indisponível até você escolher uma.
 
-Click **Choose workspace**, add the project directory where you started `dsh`, and select it. The session composer remains unavailable until a workspace is selected.
+## Rodar uma tarefa
 
-## Run a task
+Inicie uma sessão e envie:
 
-Start a session and send:
+> Resuma este repositório e identifique seus principais pacotes.
 
-> Summarize this repository and identify its main packages.
+O agente pode ler e editar arquivos do espaço, rodar comandos, delegar trabalho e manter um plano. A Web UI pede confirmação antes das operações que exigem aprovação pela política de permissão ativa.
 
-The agent can read and edit workspace files, run commands, delegate work, and maintain a plan. The Web UI asks before operations that require approval under the active permission policy.
+## Continuar
 
-## Continue
-
-- [Configure models](./providers.md)
-- [Send messages between Sessions](../session-control.md)
-- [Use the Python SDK](./python-sdk.md)
-- [Publish the Web UI behind a reverse proxy](./public-deployments.md)
-- [Uninstall DSH Desktop](./desktop-uninstall-cleanup.md)
-- [Use other CLI modes](../../../apps/cli/README.md)
-- [Develop a plugin](../develop/basic/index.md)
+- [Configurar modelos](./providers.md)
+- [Criar um plugin](../develop/basic/index.md)
+- [Usar outros modos de CLI](../../../apps/cli/README.md)

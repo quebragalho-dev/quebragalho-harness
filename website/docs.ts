@@ -10,6 +10,9 @@
 /** Locale key used by the VitePress site. */
 export type DocsLocale = 'root' | 'en'
 
+/** Language of the canonical source projected at a route. */
+export type DocsContentLocale = 'zh-CN' | 'en-US' | 'pt-BR'
+
 /** Sidebar collection rendered for one locale and top-level module. */
 export type DocsSidebar =
   | 'zh-guide'
@@ -24,7 +27,7 @@ export interface DocsPage {
   /** VitePress locale whose route tree owns this projection. */
   locale: DocsLocale
   /** Language of the canonical source currently projected at this route. */
-  contentLocale: 'zh-CN' | 'en-US'
+  contentLocale: DocsContentLocale
   /** Repository-relative canonical Markdown source. */
   source: string
   /** VitePress route, including the `.md` suffix. */
@@ -104,105 +107,103 @@ function pairedPages(pages: PairedPage[]): DocsPage[] {
   }))
 }
 
-const homeAndGuide = pairedPages([
-  {
-    source: 'docs/user/index.md',
-    route: 'index.md',
-    label: { root: 'DeepSeek Harness', en: 'DeepSeek Harness' },
-    sidebar: { root: null, en: null },
-    section: { root: '首页', en: 'Home' },
-    order: 0,
-  },
-  {
-    source: 'docs/user/guide/index.md',
-    route: 'guide/quickstart.md',
-    label: { root: '使用 Web UI', en: 'Use the Web UI' },
+const homeAndGuide = [
+  ...mirroredPages(([
+    ['docs/user/guide/index.md', 'guide/quickstart.md', 'Usar a Web UI', 1, ['docs/user/guide']],
+    ['docs/user/guide/providers.md', 'guide/providers.md', 'Configurar modelos', 2, []],
+  ] as const).map(([file, route, label, order, aliases]): MirroredPage => ({
+    source: file,
+    route,
+    contentLocale: 'pt-BR',
+    label: { root: label, en: label },
     sidebar: { root: 'zh-guide', en: 'en-guide' },
     section: { root: '入门', en: 'Guide' },
-    order: 1,
-    sourceAliases: ['docs/user/guide'],
-  },
-  {
-    source: 'docs/user/guide/providers.md',
-    route: 'guide/providers.md',
-    label: { root: '配置模型', en: 'Configure models' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '入门', en: 'Guide' },
-    order: 2,
-  },
-  {
-    source: 'docs/user/guide/network-proxy.md',
-    route: 'guide/network-proxy.md',
-    label: { root: '网络代理', en: 'Network proxy' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '入门', en: 'Guide' },
-    order: 3,
-  },
-  {
-    source: 'docs/user/guide/public-deployments.md',
-    route: 'guide/public-deployments.md',
-    label: { root: '公开部署', en: 'Public deployments' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '入门', en: 'Guide' },
-    order: 4,
-  },
-  {
-    source: 'docs/user/guide/desktop-uninstall-cleanup.md',
-    route: 'guide/desktop-uninstall-cleanup.md',
-    label: { root: '卸载 DSH 桌面端', en: 'Uninstall DSH Desktop' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '入门', en: 'Guide' },
-    order: 5,
-  },
-  {
-    source: 'docs/user/guide/python-sdk.md',
-    route: 'guide/python-sdk.md',
-    label: { root: 'Python', en: 'Python' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: 'SDK', en: 'SDK' },
-    order: 1,
-  },
-  {
-    source: 'docs/user/guide/github-review.md',
-    route: 'guide/github-review.md',
-    label: { root: 'GitHub 评审会话', en: 'GitHub review sessions' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '自动化', en: 'Automation' },
-    order: 1,
-  },
-  {
-    source: 'docs/user/guide/schedule.md',
-    route: 'guide/schedule.md',
-    label: { root: '会话内提醒', en: 'Session reminders' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '自动化', en: 'Automation' },
-    order: 2,
-  },
-  {
-    source: 'docs/user/session-control.md',
-    route: 'guide/session-control.md',
-    label: { root: '跨会话消息', en: 'Cross-Session messages' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '自动化', en: 'Automation' },
-    order: 3,
-  },
-  {
-    source: 'docs/user/guide/plugin-market.md',
-    route: 'guide/plugin-market.md',
-    label: { root: '插件索引', en: 'Plugin indexes' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '集成', en: 'Integrations' },
-    order: 2,
-  },
-  {
-    source: 'docs/user/guide/mcp-memory.md',
-    route: 'guide/mcp-memory.md',
-    label: { root: '记忆 MCP', en: 'Memory MCP' },
-    sidebar: { root: 'zh-guide', en: 'en-guide' },
-    section: { root: '集成', en: 'Integrations' },
-    order: 1,
-  },
-])
+    order,
+    ...(aliases.length === 0 ? {} : { sourceAliases: [...aliases] }),
+  }))),
+  ...pairedPages([
+    {
+      source: 'docs/user/index.md',
+      route: 'index.md',
+      label: { root: 'DeepSeek Harness', en: 'DeepSeek Harness' },
+      sidebar: { root: null, en: null },
+      section: { root: '首页', en: 'Home' },
+      order: 0,
+    },
+    {
+      source: 'docs/user/guide/network-proxy.md',
+      route: 'guide/network-proxy.md',
+      label: { root: '网络代理', en: 'Network proxy' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '入门', en: 'Guide' },
+      order: 3,
+    },
+    {
+      source: 'docs/user/guide/public-deployments.md',
+      route: 'guide/public-deployments.md',
+      label: { root: '公开部署', en: 'Public deployments' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '入门', en: 'Guide' },
+      order: 4,
+    },
+    {
+      source: 'docs/user/guide/desktop-uninstall-cleanup.md',
+      route: 'guide/desktop-uninstall-cleanup.md',
+      label: { root: '卸载 DSH 桌面端', en: 'Uninstall DSH Desktop' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '入门', en: 'Guide' },
+      order: 5,
+    },
+    {
+      source: 'docs/user/guide/python-sdk.md',
+      route: 'guide/python-sdk.md',
+      label: { root: 'Python', en: 'Python' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: 'SDK', en: 'SDK' },
+      order: 1,
+    },
+    {
+      source: 'docs/user/guide/github-review.md',
+      route: 'guide/github-review.md',
+      label: { root: 'GitHub 评审会话', en: 'GitHub review sessions' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '自动化', en: 'Automation' },
+      order: 1,
+    },
+    {
+      source: 'docs/user/guide/schedule.md',
+      route: 'guide/schedule.md',
+      label: { root: '会话内提醒', en: 'Session reminders' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '自动化', en: 'Automation' },
+      order: 2,
+    },
+    {
+      source: 'docs/user/session-control.md',
+      route: 'guide/session-control.md',
+      label: { root: '跨会话消息', en: 'Cross-Session messages' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '自动化', en: 'Automation' },
+      order: 3,
+    },
+    {
+      source: 'docs/user/guide/plugin-market.md',
+      route: 'guide/plugin-market.md',
+      label: { root: '插件索引', en: 'Plugin indexes' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '集成', en: 'Integrations' },
+      order: 2,
+    },
+    {
+      source: 'docs/user/guide/mcp-memory.md',
+      route: 'guide/mcp-memory.md',
+      label: { root: '记忆 MCP', en: 'Memory MCP' },
+      sidebar: { root: 'zh-guide', en: 'en-guide' },
+      section: { root: '集成', en: 'Integrations' },
+      order: 1,
+    },
+  ]),
+]
 
 const develop = pairedPages([
   {
