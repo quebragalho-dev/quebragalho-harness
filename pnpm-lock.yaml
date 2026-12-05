@@ -1847,6 +1847,9 @@ importers:
       '@deepseek-ai/dsh-plugin-recommendations':
         specifier: workspace:*
         version: link:../../extensions/plugin-recommendations
+      '@deepseek-ai/dsh-qg-account':
+        specifier: workspace:*
+        version: link:../../account/qg-account
       '@deepseek-ai/dsh-schedule':
         specifier: workspace:*
         version: link:../../schedule/schedule

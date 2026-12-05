@@ -42,6 +42,8 @@ export const remoteDefaultResponses: RemoteTable = {
     // ui-settings-account refreshes details after a stored-grant snapshot.
     'account/getProfile': ok(null),
     'account/getBalance': ok(null),
+    // Desktop account settings read the local QG sign-in state at startup.
+    'qgAccount/state': ok({ status: 'signed-out' }),
     // ui-settings-account bonus notice read and acknowledgement at signing in.
     'account/getNotifications': ok(null),
     'account/getNotificationContent': ok(null),

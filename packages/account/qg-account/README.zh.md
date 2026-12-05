@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-Desktop 配置加载 `ctx.qgAccount`；Web 和 CLI 配置不加载。仅所有者可访问 `ctx.remote.qgAccount`，供设置中的 QG 账号页面和侧栏底部的账号入口使用。Host 从凭据服务读取 `qg-account/default`，客户端不会收到密钥或上游错误内容。
+Desktop 配置加载 `ctx.qgAccount`；Web 和 CLI 配置不加载。仅所有者可访问 `ctx.remote.qgAccount`，供设置中的 QG 账号页面和侧栏底部的账号入口使用。设置页面显示连接状态和余额，支持设备登录和本地退出，并提示密钥在网站上仍然有效；页面不显示用量或密钥元数据。Host 从凭据服务读取 `qg-account/default`，客户端不会收到密钥或上游错误内容。
 
 ## 目录
 
