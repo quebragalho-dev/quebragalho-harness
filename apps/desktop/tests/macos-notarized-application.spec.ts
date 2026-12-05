@@ -21,6 +21,11 @@ const commands = [
 afterEach(() => { vi.resetAllMocks() })
 
 describe('notarized application qualification', () => {
+  it('reports the failed verification command, file and stderr', () => {
+    vi.mocked(spawnSync).mockReturnValue({ pid: 1, output: [], stdout: '', stderr: 'invalid signature', status: 1, signal: null })
+    expect(() => { verifyMacOSNotarizedApplication(appPath, expected) })
+      .toThrow(/\/usr\/bin\/codesign.*--verify.*DeepSeek Harness\.app.*invalid signature/su)
+  })
   it.each([undefined, 0, 1, 2, 3])('stops at failed command %s or verifies every qualification', (failedCommand) => {
     let index = 0
     vi.mocked(spawnSync).mockImplementation(() => ({

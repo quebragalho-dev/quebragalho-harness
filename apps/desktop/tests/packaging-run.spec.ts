@@ -1,8 +1,9 @@
 import { mkdtemp, readFile, rm, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { createPackagingRun, packagingOutputRedactor } from '../scripts/packaging-run.mjs'
+import { describe, expect, it, vi } from 'vitest'
+import { createPackagingRun, packagingOutputRedactor, packagingSecrets, withoutQGMacOSCredentials } from '../scripts/packaging-run.mjs'
+import { packagingErrorDetails } from '../scripts/packaging-step.mjs'
 
 const environment = Object.fromEntries(Object.entries(process.env)
   .filter(([name]) => !/KEY|SECRET|TOKEN|PASSWORD|^NODE_OPTIONS$/iu.test(name)))
@@ -21,6 +22,21 @@ describe('packaging run records', () => {
     }
   })
 
+  it('collects all QG release credentials for nested diagnostic redaction', () => {
+    const credentials = {
+      QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64: 'fixture-base64',
+      QG_MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD: 'fixture-password',
+      QG_MACOS_SIGNING_IDENTITY: 'fixture-identity',
+      QG_MACOS_TEAM_ID: 'fixture-team',
+      QG_MACOS_NOTARY_API_ISSUER: 'fixture-issuer',
+      QG_MACOS_NOTARY_API_KEY_BASE64: 'fixture-api-key',
+    }
+    const details = packagingErrorDetails(new AggregateError([new Error(Object.values(credentials).join(' '))], 'failure'),
+      packagingSecrets({ ...credentials, PATH: '/bin' }))
+    for (const value of Object.values(credentials)) expect(details).not.toContain(value)
+    expect(details.match(/\[REDACTED\]/gu)).toHaveLength(Object.keys(credentials).length)
+  })
+
   it('retains redacted output and prevents a later stage after a failed child', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-package-record-'))
     try {
@@ -36,6 +52,34 @@ describe('packaging run records', () => {
       expect(events).toContain('stage-end')
       expect(events).not.toContain('not-started')
       expect(JSON.parse(await readFile(join(run.directory, 'result.json'), 'utf8'))).toMatchObject({ success: false })
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
+
+  it('removes workflow credentials from the process until packaging settles and restores them on failure', async () => {
+    vi.stubEnv('QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64', 'fixture-base64')
+    vi.stubEnv('QG_MACOS_TEAM_ID', 'fixture-team')
+    try {
+      await expect(withoutQGMacOSCredentials(async (secrets) => {
+        expect(process.env.QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64).toBeUndefined()
+        expect(process.env.QG_MACOS_TEAM_ID).toBeUndefined()
+        expect(secrets).toEqual(expect.arrayContaining(['fixture-base64', 'fixture-team']))
+        throw new Error('fixture failure')
+      })).rejects.toThrow('fixture failure')
+      expect(process.env.QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64).toBe('fixture-base64')
+      expect(process.env.QG_MACOS_TEAM_ID).toBe('fixture-team')
+    } finally { vi.unstubAllEnvs() }
+  })
+
+  it('excludes raw QG macOS credentials from supervised child processes', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-package-qg-env-'))
+    try {
+      const run = createPackagingRun(root, {})
+      await run.run('environment', process.execPath, ['-e',
+        "process.stdout.write(JSON.stringify({qg:Object.keys(process.env).filter(k=>k.startsWith('QG_MACOS_')),apple:process.env.APPLE_API_KEY}))"], {
+        cwd: root, env: { ...environment, QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64: 'fixture-certificate',
+          QG_MACOS_NOTARY_API_ISSUER: 'fixture-issuer', APPLE_API_KEY: '/fixture/notary.p8' },
+      })
+      expect(JSON.parse(await readFile(join(run.directory, 'stdout.log'), 'utf8'))).toEqual({ qg: [], apple: '[REDACTED]' })
     } finally { await rm(root, { recursive: true, force: true }) }
   })
 

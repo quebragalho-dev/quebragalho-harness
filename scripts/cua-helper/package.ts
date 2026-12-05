@@ -13,13 +13,13 @@ import { withMacOSSigningKeychain } from '../../apps/desktop/scripts/macos-signi
 import { withMacOSNotarizationProxy } from '../../apps/desktop/scripts/macos-notarization-proxy.ts'
 import { resolveMacOSPackageSettings } from '../../apps/desktop/scripts/macos-package-settings.mjs'
 import { notarizeMacOS } from '../../apps/desktop/scripts/notarize-macos.mjs'
-import { createPackagingRun } from '../../apps/desktop/scripts/packaging-run.mjs'
+import { createPackagingRun, packagingSecrets, withoutQGMacOSCredentials } from '../../apps/desktop/scripts/packaging-run.mjs'
 import { packagingErrorDetails, packagingStep } from '../../apps/desktop/scripts/packaging-step.mjs'
 import { verifyMacOSRuntimeCode } from '../../apps/desktop/scripts/verify-macos-signature.mjs'
 import { cuaHelperBuildKey, cuaHelperSourceDigest } from './build-inputs.ts'
 import { CUA_APPLICATION, CUA_ARCHITECTURES, CUA_MANIFEST, readCuaApplication, sealCuaApplication, verifyCuaHelperPayload, type CuaHelperManifest } from './payload.ts'
 
-async function main(): Promise<void> {
+async function main(workflowSecrets: readonly string[]): Promise<void> {
   const { values } = parseArgs({ options: { out: { type: 'string' } }, allowPositionals: false })
   if (process.platform !== 'darwin' || !values.out) throw new Error('Usage on macOS: package.ts --out <new-output-directory>')
   const root = resolve(import.meta.dirname, '../..')
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   mkdirSync(dirname(output), { recursive: true })
   mkdirSync(output)
-  const secrets = Object.entries(environment).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
+  const secrets = [...workflowSecrets, ...packagingSecrets(environment)]
   const journal = createPackagingRun(join(root, 'apps/desktop/.desktop-build/packaging-runs'), {
     target: 'cua-helper', version, commit,
   })
@@ -51,7 +51,10 @@ async function main(): Promise<void> {
   process.once('SIGTERM', stop)
   const run = async (command: string, args: string[], env = environment): Promise<void> => {
     await packagingStep(journal.directory, basename(command), async () => {
-      await execa(command, args, { cwd: root, env, extendEnv: false, stdio: 'inherit', cancelSignal: controller.signal, killDescendants: true })
+      const childEnvironment = Object.fromEntries(Object.entries(env)
+        .filter(([name]) => !/^(?:QG_MACOS_|APPLE_|CSC_LINK$|CSC_KEY_PASSWORD$)/iu.test(name)))
+      await execa(command, args, { cwd: root, env: childEnvironment, extendEnv: false, stdio: 'inherit',
+        cancelSignal: controller.signal, killDescendants: true })
     }, secrets)
   }
   const verify = async (application: string, architecture: 'arm64' | 'x64'): Promise<void> => {
@@ -106,4 +109,4 @@ async function main(): Promise<void> {
   journal.finish(true)
 }
 
-if (isEntry(import.meta.url)) await main()
+if (isEntry(import.meta.url)) await withoutQGMacOSCredentials(main)

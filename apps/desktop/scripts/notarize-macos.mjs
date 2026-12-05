@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { notarize } from '@electron/notarize'
 import { packagingStep } from './packaging-step.mjs'
+import { packagingSecrets } from './packaging-run.mjs'
 
 /**
  * Notarize and staple one App or DMG through the measured notarytool adapter.
@@ -9,7 +10,7 @@ import { packagingStep } from './packaging-step.mjs'
  * @returns {Promise<void>} Resolves only after Apple acceptance and stapling.
  */
 export async function notarizeMacOS(options) {
-  const secrets = Object.entries(options).filter(([name]) => /password|key|appleId/iu.test(name)).map(([, value]) => String(value))
+  const secrets = [...packagingSecrets(process.env), ...packagingSecrets(options)]
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'notarize-and-staple',
     () => notarize({ ...options, notarytoolPath: fileURLToPath(new URL('./logged-notarytool.mjs', import.meta.url)) }), secrets)
 }

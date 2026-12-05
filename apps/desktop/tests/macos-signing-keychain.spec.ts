@@ -36,6 +36,27 @@ describe('temporary macOS signing identity', () => {
     expect(run.mock.calls.findIndex(([, args]) => args[0] === 'list-keychains')).toBeLessThan(run.mock.calls.findIndex(([, args]) => args[0] === '--force'))
   })
 
+  it('keeps QG release credentials out of the build environment while retaining required Apple settings', async () => {
+    const credentials = {
+      QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64: 'fixture-p12-base64',
+      QG_MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD: 'fixture-p12-password',
+      QG_MACOS_NOTARY_API_KEY_BASE64: 'fixture-notary-base64',
+      QG_MACOS_SIGNING_IDENTITY: 'fixture-identity',
+      QG_MACOS_TEAM_ID: 'fixture-team',
+      QG_MACOS_NOTARY_API_ISSUER: 'fixture-issuer',
+    }
+    const input = { ...environment, ...credentials, APPLE_API_KEY: '/fixture/notary.p8', APPLE_API_ISSUER: 'issuer',
+      DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234' }
+    await withMacOSSigningKeychain(input, async (child) => {
+      for (const name of Object.keys(credentials)) expect(child).not.toHaveProperty(name)
+      expect(child).not.toHaveProperty('CSC_LINK')
+      expect(child).not.toHaveProperty('CSC_KEY_PASSWORD')
+      expect(child).toMatchObject({ APPLE_API_KEY: '/fixture/notary.p8', APPLE_API_ISSUER: 'issuer',
+        DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234', DSH_DESKTOP_MACOS_SIGNING_IDENTITY: environment.DSH_DESKTOP_MACOS_SIGNING_IDENTITY })
+      expect(child.CSC_KEYCHAIN).toBeDefined()
+    }, runKeychainList)
+  })
+
   it.each(['import', '--force', 'build'])('cleans up and prevents subsequent work after %s fails', async (stage) => {
     const action = vi.fn(async () => { if (stage === 'build') throw Error('build failure') })
     const run = vi.fn<(command: string, args: string[]) => string>((_command, args) => {

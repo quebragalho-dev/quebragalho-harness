@@ -4,9 +4,12 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ root: '', directory: '', requestedRoot: '', reject: false, architectureChecks: [] as string[][] }))
+const state = vi.hoisted(() => ({ root: '', directory: '', requestedRoot: '', reject: false, architectureChecks: [] as string[][],
+  childEnvironments: [] as NodeJS.ProcessEnv[] }))
 vi.mock('../../apps/desktop/scripts/desktop-package-environment.mjs', () => ({
-  loadDesktopPackageEnvironment: () => ({ APPLE_ID: 'private@example.test', APPLE_PASSWORD: 'secret-sentinel' }),
+  loadDesktopPackageEnvironment: () => ({ APPLE_ID: 'private@example.test', APPLE_PASSWORD: 'secret-sentinel',
+    QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64: 'certificate-sentinel', CSC_LINK: '/fixture/signing.p12',
+    CSC_KEY_PASSWORD: 'certificate-password' }),
 }))
 vi.mock('../../apps/desktop/scripts/desktop-release-environment.mjs', () => ({
   resolveMacOSSigningEnvironment: () => ({ signingIdentity: 'Fixture (ABCDEFGHIJ)', teamId: 'ABCDEFGHIJ' }),
@@ -40,7 +43,8 @@ vi.mock('../../apps/desktop/scripts/notarize-macos.mjs', () => ({
     })
   },
 }))
-vi.mock('execa', () => ({ execa: async (command: string, args: string[]) => {
+vi.mock('execa', () => ({ execa: async (command: string, args: string[], options: { env: NodeJS.ProcessEnv }) => {
+  state.childEnvironments.push(options.env)
   if (command === '/usr/bin/lipo') state.architectureChecks.push(args)
   const output = args.indexOf('--output-directory')
   if (output !== -1) await mkdir(args[output + 1]!, { recursive: true })
@@ -62,6 +66,7 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
   state.directory = ''
   state.reject = reject
   state.architectureChecks.length = 0
+  state.childEnvironments.length = 0
   const output = join(state.root, 'dist', 'cua-helper')
   const savedPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const savedArgv = process.argv
@@ -82,6 +87,13 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
       try { await work } catch (error) {
         throw new Error(stderr.mock.calls.map(([chunk]) => String(chunk)).join(''), { cause: error })
       }
+    }
+    expect(state.childEnvironments.length).toBeGreaterThan(0)
+    for (const child of state.childEnvironments) {
+      expect(child).not.toHaveProperty('QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64')
+      expect(child).not.toHaveProperty('CSC_LINK')
+      expect(child).not.toHaveProperty('CSC_KEY_PASSWORD')
+      expect(child).not.toHaveProperty('APPLE_PASSWORD')
     }
     expect(state.requestedRoot).toBe(resolve('apps/desktop/.desktop-build/packaging-runs'))
     expect(state.directory).not.toBe('')

@@ -81,13 +81,17 @@ export async function signMacOSRuntime(
         ? 'node-x64-entitlements.plist' : 'jit-entitlements.plist'
       const entitlements = needsJit ? join(import.meta.dirname, entitlementsFile) : undefined
       const file = join(root, path)
-      const thin = ['cefaedfe', 'cffaedfe', 'feedface', 'feedfacf'].includes(magic(file))
-      if (cacheDirectory !== undefined && policy !== undefined && thin) {
-        if (await cachedMacOSSignature(file, cacheDirectory, policy(identifier, expected, entitlements))) hits++
-        else misses++
-      } else {
-        await signMacOSRuntimeCode(file, identifier, expected, entitlements)
-        verifyMacOSRuntimeCode(file, expected)
+      try {
+        const thin = ['cefaedfe', 'cffaedfe', 'feedface', 'feedfacf'].includes(magic(file))
+        if (cacheDirectory !== undefined && policy !== undefined && thin) {
+          if (await cachedMacOSSignature(file, cacheDirectory, policy(identifier, expected, entitlements))) hits++
+          else misses++
+        } else {
+          await signMacOSRuntimeCode(file, identifier, expected, entitlements)
+          verifyMacOSRuntimeCode(file, expected)
+        }
+      } catch (error) {
+        throw new Error(`desktop runtime: signing or verification failed for ${file}`, { cause: error })
       }
     }
   })

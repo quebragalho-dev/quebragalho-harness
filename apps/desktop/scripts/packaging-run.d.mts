@@ -13,6 +13,18 @@ export function recordPackagingEvent(directory: string, event: object): void
  */
 export function failPackagingRun(directory: string, reason: string): void
 /**
+ * Collect credential values from a packaging environment for output redaction.
+ * @param environment Packaging or child-process environment.
+ * @returns Nonempty credential values.
+ */
+export function packagingSecrets(environment: NodeJS.ProcessEnv): string[]
+/**
+ * Remove raw QG workflow credentials for a dedicated packaging entry point and restore them after it settles.
+ * @param action Packaging entry point receiving the removed values for redaction.
+ * @returns Resolves after packaging and environment restoration.
+ */
+export function withoutQGMacOSCredentials(action: (secrets: string[]) => Promise<void>): Promise<void>
+/**
  * Redact inherited secret values across arbitrary output chunk boundaries.
  * @param secrets Exact credential values to remove.
  * @param emit Redacted output sink.

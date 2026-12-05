@@ -15,7 +15,7 @@ import { desktopGitHubMetadataName, desktopGitHubUpdateUrl } from '@deepseek-ai/
 import { desktopArtifactOutput, desktopTargetBuildPaths, macOSApplicationPath, type DesktopBuildTarget } from './desktop-build-paths.mjs'
 import { packageMacOSArtifacts, type DesktopPrepackagedArtifact } from './package-macos.ts'
 import { loadDesktopPackageEnvironment, localDesktopPackageEnvironment, validateDesktopPackageEnvironment } from './desktop-package-environment.mjs'
-import { createPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
+import { createPackagingRun, packagingSecrets, recordPackagingEvent, withoutQGMacOSCredentials } from './packaging-run.mjs'
 import { withWindowsSigningStage } from './windows-signing-stage.mjs'
 import { prepareWindowsSignatureCacheDirectory, resolveWindowsSignatureCacheDirectory } from './windows-signature-cache-directory.mjs'
 import { withMacOSSigningKeychain } from './macos-signing-keychain.mjs'
@@ -357,7 +357,7 @@ async function resolveRequestedBuildVersion(
   })
 }
 
-async function main(): Promise<void> {
+async function main(workflowSecrets: readonly string[]): Promise<void> {
   const invocation = parseDesktopPackageInvocation(process.argv.slice(2))
   const { target } = invocation
   if (invocation.skipNotarization) {
@@ -383,7 +383,7 @@ async function main(): Promise<void> {
   process.stdout.write(`desktop package: ${target.name} publishes ${buildVersion}${buildVersion === productVersion ? '' : ` for product version ${productVersion}`}\n`)
   const packaged = readDesktopBuildCommit(REPOSITORY_ROOT)
   Object.assign(environment, desktopBuildCommitEnvironment(packaged))
-  const secrets = Object.entries(environment).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
+  const secrets = [...workflowSecrets, ...packagingSecrets(environment)]
   const run = createPackagingRun(join(APP_ROOT, '.desktop-build', 'packaging-runs'), {
     target: target.name, unsigned: invocation.unsigned, preview: invocation.preview, skipNotarization: invocation.skipNotarization,
     directory: invocation.directory, prepareOnly: invocation.prepareOnly,
@@ -600,4 +600,4 @@ export async function packageTarget(
   if (journal) recordPackagingEvent(journal, { type: 'artifacts', directory: artifactsRoot })
 }
 
-if (process.argv[1] !== undefined && import.meta.filename === resolve(process.argv[1])) await main()
+if (process.argv[1] !== undefined && import.meta.filename === resolve(process.argv[1])) await withoutQGMacOSCredentials(main)
