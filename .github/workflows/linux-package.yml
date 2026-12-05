@@ -1,0 +1,114 @@
+name: Package Desktop · Linux · x64
+
+# Linux builds are preview/release inputs only. Publication is owned by the
+# manual desktop-release workflow, which signs Windows and Linux manifests.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Source branch or matching dsh-v* tag
+        type: string
+        default: master
+        required: true
+      version_mode:
+        description: Version selection mode
+        type: choice
+        options: [default, follow-dsh, build-number, manual]
+        default: default
+        required: true
+      build_version:
+        description: Required only for manual mode
+        type: string
+        default: ''
+        required: false
+      update_channel:
+        description: Embedded update channel
+        type: choice
+        options: [stable, nightly]
+        default: stable
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-desktop-package
+  cancel-in-progress: false
+
+env:
+  DSH_DESKTOP_TARGET_PLATFORM: linux
+  DSH_DESKTOP_TARGET_ARCH: x64
+  DSH_DESKTOP_UPDATE_CHANNEL: ${{ inputs.update_channel }}
+  DSH_TELEMETRY_DISABLED: '1'
+  PACKAGE_SOURCE_REF: ${{ inputs.source_ref }}
+  PACKAGE_VERSION_MODE: ${{ inputs.version_mode == 'follow-dsh' && 'product' || inputs.version_mode == 'build-number' && 'auto' || inputs.version_mode }}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with:
+          persist-credentials: false
+          clean: true
+          ref: ${{ inputs.source_ref }}
+      - name: Validate selected source
+        env:
+          PRESET: production
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const ref = process.env.PACKAGE_SOURCE_REF;
+          if (!ref || ref.startsWith('refs/') || ref === '') throw new Error('Select a repository branch or dsh-v* tag');
+          if (/^dsh-v\d/.test(ref)) {
+            const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+            if (ref !== `dsh-v${version}`) throw new Error('Source tag must match product version');
+            if (execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== execFileSync('git', ['rev-parse', `refs/tags/${ref}^{commit}`], { encoding: 'utf8' }).trim()) throw new Error('Checkout does not match source tag');
+          }
+          JS
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Resolve build version
+        id: settings
+        env:
+          PACKAGE_BUILD_VERSION: ${{ inputs.build_version }}
+          DSH_PACKAGING_PRESET: production
+        run: node apps/desktop/scripts/prepare-linux-ci.mjs
+      - name: Check Linux package
+        env:
+          PACKAGE_VERSION: ${{ steps.settings.outputs.version }}
+        run: pnpm run package:desktop:linux:x64 --check --build-version "$PACKAGE_VERSION"
+      - name: Build Linux AppImage
+        env:
+          PACKAGE_VERSION: ${{ steps.settings.outputs.version }}
+        run: pnpm run package:desktop:linux:x64 --build-version "$PACKAGE_VERSION"
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-x64-${{ steps.settings.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            apps/desktop/.desktop-build/targets/linux-x64/artifacts/*.AppImage
+            apps/desktop/.desktop-build/targets/linux-x64/artifacts/*.yml
+          if-no-files-found: error
+          include-hidden-files: true
+          archive: false
+          retention-days: 14
+      - name: Upload Linux packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-x64-package-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/desktop/.desktop-build/packaging-runs/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14

@@ -55,11 +55,11 @@ describe('ordinary update polling', () => {
     expect(f.downloadUpdate).not.toHaveBeenCalled()
   })
 
-  it.each([[0, 8_000, 32_000], [0.5, 10_000, 36_000], [0.9999, 12_000, 39_999]])(
-    'samples jitter %s without exceeding the final backoff cap', async (sample, healthyDelay, cappedDelay) => {
+  it.each([[0, 32_000], [0.5, 36_000], [0.9999, 39_999]])(
+    'samples only retry jitter %s without exceeding the final backoff cap', async (sample, cappedDelay) => {
       const f = fixture(0.2, () => sample)
       await f.schedule.check()
-      await vi.advanceTimersByTimeAsync(healthyDelay - 1)
+      await vi.advanceTimersByTimeAsync(9_999)
       expect(f.checkForUpdates).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(1)
       expect(f.checkForUpdates).toHaveBeenCalledTimes(2)
@@ -94,7 +94,7 @@ describe('ordinary update polling', () => {
     expect(f.checkForUpdates).toHaveBeenCalledTimes(2)
   })
 
-  it('ignores wall-clock changes and lets policy arrival bypass the automatic deadline silently', async () => {
+  it('ignores wall-clock changes and lets a forced automatic check bypass the automatic deadline silently', async () => {
     const f = fixture()
     await f.schedule.check()
     vi.setSystemTime(Date.now() + 86_400_000)
@@ -171,7 +171,7 @@ describe('ordinary update polling disposal', () => {
 
 describe('ordinary update polling configuration', () => {
   it('resolves defaults and supports an explicit interval longer than the default backoff cap', () => {
-    expect(resolveDesktopUpdateScheduleConfig({})).toEqual({ intervalMs: 600_000, maxBackoffMs: 3_600_000, jitter: 0.2 })
+    expect(resolveDesktopUpdateScheduleConfig({})).toEqual({ intervalMs: 1_800_000, maxBackoffMs: 3_600_000, jitter: 0.2 })
     expect(resolveDesktopUpdateScheduleConfig({ DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS: '7200000' }))
       .toEqual({ intervalMs: 7_200_000, maxBackoffMs: 7_200_000, jitter: 0.2 })
   })

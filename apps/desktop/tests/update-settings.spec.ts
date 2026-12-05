@@ -2,7 +2,6 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { readDesktopSettings } from '../src/settings.ts'
 import { DesktopUpdateSettings } from '../src/update-settings.ts'
 import { DesktopSettingsFile, DesktopSettingsFileError } from '../src/settings-file.ts'
 
@@ -22,19 +21,19 @@ it('forces stable with config version 0 for missing settings without recreating 
 it('locks effective channel to stable until unlocked and keeps unlocked true when switching back to stable', async () => {
   const settings = await fixture()
   await writeFile(settings.path, JSON.stringify({
-    updates: { allowTestAuthPopupWindow: true, channel: 'nightly', channelUnlocked: true },
+    updates: { channel: 'nightly', channelUnlocked: true },
     other: 4,
   }))
   expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0' })
   await writeFile(settings.path, JSON.stringify({
     version: '1',
-    updates: { allowTestAuthPopupWindow: true, channel: 'nightly' },
+    updates: { channel: 'nightly' },
     other: 4,
   }))
   expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '1' })
   await writeFile(settings.path, JSON.stringify({
     version: '1',
-    updates: { allowTestAuthPopupWindow: true, channel: 'nightly', channelUnlocked: false },
+    updates: { channel: 'nightly', channelUnlocked: false },
     other: 4,
   }))
   expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '1' })
@@ -42,7 +41,7 @@ it('locks effective channel to stable until unlocked and keeps unlocked true whe
   await settings.save('nightly')
   expect(JSON.parse(await readFile(settings.path, 'utf8'))).toEqual({
     version: '1',
-    updates: { allowTestAuthPopupWindow: true, channel: 'nightly', channelUnlocked: true },
+    updates: { channel: 'nightly', channelUnlocked: true },
     other: 4,
   })
   expect(await settings.load()).toEqual({ kind: 'ready', channel: 'nightly', unlocked: true, configVersion: '1' })
@@ -50,7 +49,7 @@ it('locks effective channel to stable until unlocked and keeps unlocked true whe
   await settings.save('stable')
   expect(JSON.parse(await readFile(settings.path, 'utf8'))).toEqual({
     version: '1',
-    updates: { allowTestAuthPopupWindow: true, channel: 'stable', channelUnlocked: true },
+    updates: { channel: 'stable', channelUnlocked: true },
     other: 4,
   })
   expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: true, configVersion: '1' })
@@ -80,18 +79,16 @@ it('reports unreadable configuration instead of silently choosing a default', as
   expect(await settings.load()).toMatchObject({ kind: 'error', error: { problem: { kind: 'read' } } })
 })
 
-it('updates the document initialized by shell settings without losing the popup preference', async () => {
+it('saves a channel selection without adding unrelated preferences', async () => {
   const root = await mkdtemp(join(tmpdir(), 'desktop-shared-settings-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
-  expect((await readDesktopSettings(root)).updates.allowTestAuthPopupWindow).toBe(false)
   const settings = new DesktopUpdateSettings(root)
-  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '1' })
+  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0' })
   await settings.save('nightly')
   expect(JSON.parse(await readFile(settings.path, 'utf8'))).toEqual({
     version: '1',
-    updates: { allowTestAuthPopupWindow: false, channel: 'nightly', channelUnlocked: true },
+    updates: { channel: 'nightly', channelUnlocked: true },
   })
-  expect((await readDesktopSettings(root)).updates.allowTestAuthPopupWindow).toBe(false)
   expect(await settings.load()).toEqual({ kind: 'ready', channel: 'nightly', unlocked: true, configVersion: '1' })
 })
 

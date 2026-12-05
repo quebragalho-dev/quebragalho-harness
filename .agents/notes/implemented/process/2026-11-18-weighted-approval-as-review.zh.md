@@ -33,7 +33,7 @@ job token 读取试点所需的全部仓库输入（拉取请求、review、评�
 
 ## Verification
 
-审批策略套件用 `pnpm run test:approval-policy` 运行 keyless 测试，覆盖两个 publisher：旧版 status 发布；按 `github-actions[bot]` 账号和首行标记识别 workflow 评论；用机器 PAT 发布和 dismiss approving review；读/写 token 分工、其惰性身份校验和凭据失败；撤回；scope 选择；机器身份；head 绑定；委托；计分；以及 API 失败。`scripts/ci-workflow.spec.ts` 中的 workflow 测试钉住可信 checkout、无权限的 review 事件转交、旧版 status 与 App 标签 token、`evaluate` job 上的字面量 `weighted-approval` 环境、`required: true` 的 `workflow_call` secret 声明与调用方只转发名称、机器 workflow 的 `contents: read`、`pull-requests: read` 和 `issues: write` 权限与调用方相同的授权、试点不签发 App token、scope 变量、workflow-dispatch 输入、事件和命令。
+审批策略套件用 `pnpm run test:approval-policy` 运行 keyless 测试，覆盖两个 publisher：旧版 status 发布；按 `github-actions[bot]` 账号和首行标记识别 workflow 评论；用机器 PAT 发布和 dismiss approving review；读/写 token 分工、其惰性身份校验和凭据失败；撤回；scope 选择；机器身份；head 绑定；委托；计分；以及 API 失败。`QG-CHANGES.md` 中的 workflow 测试钉住可信 checkout、无权限的 review 事件转交、旧版 status 与 App 标签 token、`evaluate` job 上的字面量 `weighted-approval` 环境、`required: true` 的 `workflow_call` secret 声明与调用方只转发名称、机器 workflow 的 `contents: read`、`pull-requests: read` 和 `issues: write` 权限与调用方相同的授权、试点不签发 App token、scope 变量、workflow-dispatch 输入、事件和命令。
 
 已合并的 #9005 探针只在一个专用探针环境上测量了手动 `workflow_dispatch` 运行的环境隔离：其受保护的 job 在 `master` 读到 marker secret，同一个 job 在 topic 分支上的任何步骤执行前被拒绝，而没有环境的独立 control job 在 topic 分支上运行，并断言 marker 不存在。它没有测量 `pull_request_target`、`workflow_run`，也没有测量旧版 publisher 发起的委托 `workflow_call`。在试点覆盖第二个拉取请求之前，先在一个隔离的拉取请求上验证 `evaluate` job 能到达 `weighted-approval` 环境，并在这三条路径上读取 `DSH_APPROVAL_BOT_TOKEN`。确认每次运行都为该环境记录一次部署，并完成其评估状态所需的写入：job token 的 status 评论，或 PAT 的身份校验与 approving review。测试期间把 scope 设为该拉取请求的编号，在三条路径全部通过前不要设为 `all`。
 

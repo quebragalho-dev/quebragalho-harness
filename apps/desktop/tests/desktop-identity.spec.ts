@@ -22,6 +22,23 @@ it('packages QG Code with its own app ID, activation scheme, and artifact name',
   expect(JSON.stringify(config)).not.toContain('DeepSeek Harness')
 })
 
+it('configures the signed preview for a single QG Code DMG without update services', () => {
+  const config = createElectronBuilderConfig({
+    DSH_DESKTOP_MACOS_PREVIEW: '1',
+    DSH_DESKTOP_APP_ID: 'dev.quebragalho.code',
+    DSH_DESKTOP_MACOS_SIGNING_IDENTITY: 'Example Company (TEAMID1234)',
+    DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
+    APPLE_KEYCHAIN_PROFILE: 'fixture-profile',
+    DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com',
+    DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+  }, 'darwin', 'arm64')
+  expect(config.productName).toBe('QG Code')
+  expect(config.artifactName).toBe('qg-code-${version}-${os}-${arch}-preview.${ext}')
+  expect(config.mac).toMatchObject({ notarize: true, forceCodeSigning: true, target: ['dmg'] })
+  expect(config.publish).toBeNull()
+  expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+})
+
 it('ships the QG Code product name in the manifest Electron reads at startup', async () => {
   // Use the builder's manifest writer rather than assuming config.productName reaches app.asar.
   const { createTransformer } = createRequire(import.meta.url)('app-builder-lib/out/fileTransformer.js') as {
