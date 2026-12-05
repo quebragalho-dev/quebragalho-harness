@@ -180,12 +180,12 @@ body {
 }
 
 .primary {
-  background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-label-primary-inverted);
+  background: #b7fe60;
+  color: #0a0a0a;
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--dsw-alias-button-primary-hover);
+  background: #d6ffa3;
 }
 
 .actions .secondary {
