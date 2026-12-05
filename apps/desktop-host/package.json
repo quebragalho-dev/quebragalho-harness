@@ -4,7 +4,7 @@
   "version": "0.2.3-alpha.3",
   "private": true,
   "license": "MIT",
-  "bugs": { "url": "https://github.com/quebragalho-dev/quebragalho-harness/issues" },
+  "dsh": { "issueUrl": "https://github.com/quebragalho-dev/quebragalho-harness/issues" },
   "type": "module",
   "main": "lib/index.js",
   "exports": {
