@@ -33,6 +33,7 @@ concurrency:
 
 env:
   DSH_TELEMETRY_DISABLED: '1'
+  # The packager reads the channel from the process environment, not the platform dotenv.
   DSH_DESKTOP_UPDATE_CHANNEL: ${{ inputs.update_channel }}
   RELEASE_VERSION: ${{ inputs.version }}
 
@@ -101,7 +102,6 @@ jobs:
           cat > apps/desktop/.env.macos <<EOF
           DSH_DESKTOP_APP_ID=dev.quebragalho.code
           DSH_DESKTOP_AUTO_UPDATE_ENV=production
-          DSH_DESKTOP_UPDATE_CHANNEL=$DSH_DESKTOP_UPDATE_CHANNEL
           DSH_DESKTOP_MACOS_SIGNING_IDENTITY=$QG_MACOS_SIGNING_IDENTITY
           DSH_DESKTOP_MACOS_TEAM_ID=$QG_MACOS_TEAM_ID
           CSC_LINK=$CERT_FILE
@@ -181,7 +181,6 @@ jobs:
           cat > apps/desktop/.env.macos <<EOF
           DSH_DESKTOP_APP_ID=dev.quebragalho.code
           DSH_DESKTOP_AUTO_UPDATE_ENV=production
-          DSH_DESKTOP_UPDATE_CHANNEL=$DSH_DESKTOP_UPDATE_CHANNEL
           DSH_DESKTOP_MACOS_SIGNING_IDENTITY=$QG_MACOS_SIGNING_IDENTITY
           DSH_DESKTOP_MACOS_TEAM_ID=$QG_MACOS_TEAM_ID
           CSC_LINK=$CERT_FILE
