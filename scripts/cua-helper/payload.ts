@@ -8,11 +8,16 @@ import { z } from 'zod'
 export const CUA_ARCHITECTURES = ['arm64', 'x64'] as const
 /** Native application name shared with the provider receipt. */
 export const CUA_APPLICATION = 'DSH Computer Use.app'
+/** Explicit Desktop QG application name. */
+export const CUA_QG_APPLICATION = 'QG Code Computer Use.app'
+/** Application identity selected by the packager. */
+export type CuaVariant = 'release' | 'qg'
+const applicationName = (variant: CuaVariant): string => variant === 'qg' ? CUA_QG_APPLICATION : CUA_APPLICATION
 /** Completion record written only after both applications pass distribution checks. */
 export const CUA_MANIFEST = 'cua-helper.json'
 const Digest = z.string().regex(/^[a-f0-9]{64}$/u)
 const Manifest = z.object({
-  schemaVersion: z.literal(2), sourceDigest: Digest, buildKey: Digest,
+  schemaVersion: z.literal(2), variant: z.literal('qg').optional(), sourceDigest: Digest, buildKey: Digest,
   version: z.string().min(1), commit: z.string().regex(/^[a-f0-9]{40}$/u),
   teamId: z.string().regex(/^[A-Z0-9]{10}$/u),
   applications: z.array(z.object({ architecture: z.enum(CUA_ARCHITECTURES), bundle: Digest }).strict()).length(2),
@@ -53,11 +58,13 @@ export function cuaApplicationDigest(application: string): string {
  * @param directory - One architecture's native/bin directory.
  * @returns Selected application path and its content digest.
  */
-export function readCuaApplication(directory: string): { application: string; bundle: string } {
+export function readCuaApplication(directory: string, variant: CuaVariant = 'release'): { application: string; bundle: string } {
   if (!lstatSync(directory).isDirectory() || !lstatSync(join(directory, 'current.json')).isFile()) throw new Error('CUA receipt requires regular files and directories')
-  const { bundle } = z.object({ bundle: Digest }).strict().parse(JSON.parse(readFileSync(join(directory, 'current.json'), 'utf8')))
+  const { bundle, application: selected } = z.object({ bundle: Digest, application: z.literal(CUA_QG_APPLICATION).optional() }).strict()
+    .parse(JSON.parse(readFileSync(join(directory, 'current.json'), 'utf8')))
+  if (selected !== (variant === 'qg' ? CUA_QG_APPLICATION : undefined)) throw new Error('CUA receipt has the wrong application variant')
   if (!lstatSync(join(directory, bundle)).isDirectory()) throw new Error('CUA generation must be a real directory')
-  const application = join(directory, bundle, CUA_APPLICATION)
+  const application = join(directory, bundle, applicationName(variant))
   for (const path of ['Contents/Info.plist', 'Contents/MacOS/dsh-cua-native', 'Contents/Resources/DSHComputerUse.icns', 'Contents/_CodeSignature/CodeResources']) {
     if (!lstatSync(join(application, path)).isFile()) throw new Error(`CUA application omits ${path}`)
   }
@@ -73,9 +80,9 @@ export function readCuaApplication(directory: string): { application: string; bu
  * @param application - Application just notarized and verified by the producer.
  * @returns Final content digest; old build receipts are replaced.
  */
-export function sealCuaApplication(directory: string, application: string): string {
+export function sealCuaApplication(directory: string, application: string, variant: CuaVariant = 'release'): string {
   const bundle = cuaApplicationDigest(application)
-  const destination = join(directory, bundle, CUA_APPLICATION)
+  const destination = join(directory, bundle, applicationName(variant))
   if (destination !== application) {
     mkdirSync(join(directory, bundle))
     renameSync(application, destination)
@@ -83,8 +90,8 @@ export function sealCuaApplication(directory: string, application: string): stri
       if (name !== bundle && name !== 'current.json') rmSync(join(directory, name), { recursive: true, force: true })
     }
   }
-  writeFileSync(join(directory, 'current.json'), `${JSON.stringify({ bundle })}\n`)
-  readCuaApplication(directory)
+  writeFileSync(join(directory, 'current.json'), `${JSON.stringify({ bundle, ...(variant === 'qg' ? { application: CUA_QG_APPLICATION } : {}) })}\n`)
+  readCuaApplication(directory, variant)
   return bundle
 }
 
@@ -94,15 +101,18 @@ export function sealCuaApplication(directory: string, application: string): stri
  * @param expected - Source digest and, on the Mac-to-pack transfer, the selected build key.
  * @returns Validated producer metadata.
  */
-export function verifyCuaHelperPayload(root: string, expected: { sourceDigest: string; buildKey?: string }): CuaHelperManifest {
+export function verifyCuaHelperPayload(
+  root: string, expected: { sourceDigest: string; buildKey?: string; variant?: CuaVariant },
+): CuaHelperManifest {
   const manifest = Manifest.parse(JSON.parse(readFileSync(join(root, CUA_MANIFEST), 'utf8')))
+  if ((manifest.variant ?? 'release') !== (expected.variant ?? 'release')) throw new Error('CUA artifact has the wrong application variant')
   if (manifest.sourceDigest !== expected.sourceDigest) throw new Error('CUA artifact does not match the current helper source bytes')
   if (expected.buildKey !== undefined && manifest.buildKey !== expected.buildKey) throw new Error('CUA artifact does not match the selected build configuration')
   if (new Set(manifest.applications.map(entry => entry.architecture)).size !== 2) throw new Error('CUA artifact must contain arm64 and x64')
   const bin = join(root, 'native/bin')
   if (readdirSync(bin).sort().join(',') !== 'darwin-arm64,darwin-x64') throw new Error('CUA artifact has unexpected architecture directories')
   for (const entry of manifest.applications) {
-    const { bundle } = readCuaApplication(join(bin, `darwin-${entry.architecture}`))
+    const { bundle } = readCuaApplication(join(bin, `darwin-${entry.architecture}`), expected.variant)
     if (bundle !== entry.bundle) throw new Error('CUA application differs from the producer manifest')
   }
   return manifest
@@ -114,7 +124,9 @@ export function verifyCuaHelperPayload(root: string, expected: { sourceDigest: s
  * @param packageRoot - Provider package to receive native/bin.
  * @param expected - Source identity required by the release.
  */
-export function stageCuaHelperPayload(root: string, packageRoot: string, expected: { sourceDigest: string; buildKey?: string }): void {
+export function stageCuaHelperPayload(
+  root: string, packageRoot: string, expected: { sourceDigest: string; buildKey?: string; variant?: CuaVariant },
+): void {
   verifyCuaHelperPayload(root, expected)
   const destination = join(packageRoot, 'native/bin')
   if (existsSync(destination)) throw new Error('CUA staging requires an empty native/bin; use a clean release checkout')

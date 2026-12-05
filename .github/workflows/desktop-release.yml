@@ -142,10 +142,10 @@ jobs:
             echo '::error::This source ships Computer Use but lacks helper packaging support.'
             exit 1
           fi
-          pnpm exec tsx scripts/cua-helper/package.ts --out dist/cua-helper
+          pnpm exec tsx scripts/cua-helper/package.ts --out dist/cua-helper --variant qg
           mkdir -p dist/cua-helper/extracted
           tar -xzf dist/cua-helper/cua-helper.tgz -C dist/cua-helper/extracted
-          pnpm exec tsx scripts/cua-helper/stage.ts --from dist/cua-helper/extracted
+          pnpm exec tsx scripts/cua-helper/stage.ts --from dist/cua-helper/extracted --variant qg
       - name: Build signed and notarized macOS arm64 package
         run: pnpm run package:desktop:mac:arm64 --build-version "$RELEASE_VERSION"
       - name: Upload macOS arm64 release artifacts

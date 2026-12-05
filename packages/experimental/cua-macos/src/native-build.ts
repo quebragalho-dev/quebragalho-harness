@@ -6,7 +6,8 @@ import { buildNativeExecutable as compileExecutable, sourceNativePackage } from 
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { z } from 'zod'
 
-const NativeApplication = z.object({ bundle: z.string().regex(/^[a-f0-9]{64}$/) }).strict()
+const NativeApplication = z.object({ bundle: z.string().regex(/^[a-f0-9]{64}$/),
+  application: z.literal('QG Code Computer Use.app').optional() }).strict()
 
 /** Architecture names used by the platform-specific native payload. */
 export type NativeArchitecture = 'arm64' | 'x64'
@@ -52,7 +53,7 @@ export interface NativeBuildSpec {
  */
 export async function nativeExecutablePath(directory: string, variant: 'release' | 'dev'): Promise<string> {
   const receipt = NativeApplication.parse(JSON.parse(await readFile(join(directory, 'current.json'), 'utf8')))
-  const application = variant === 'dev' ? 'DSH Computer Use Dev.app' : 'DSH Computer Use.app'
+  const application = variant === 'dev' ? 'DSH Computer Use Dev.app' : receipt.application ?? 'DSH Computer Use.app'
   const executable = join(directory, receipt.bundle, application, 'Contents', 'MacOS', 'dsh-cua-native')
   await access(executable, constants.X_OK)
   return executable

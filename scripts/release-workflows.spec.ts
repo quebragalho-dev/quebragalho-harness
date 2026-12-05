@@ -67,7 +67,8 @@ describe('QG GitHub workflows', () => {
     expect(workflow.jobs.publish?.env).not.toHaveProperty('QG_CODE_UPDATE_ED25519_PRIVATE_KEY')
     expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64')
     expect(workflow.jobs['mac-arm64']?.env).not.toHaveProperty('QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64')
-    expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('scripts/cua-helper/stage.ts')
+    expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('scripts/cua-helper/package.ts --out dist/cua-helper --variant qg')
+    expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('scripts/cua-helper/stage.ts --from dist/cua-helper/extracted --variant qg')
   })
 
   it('pins and validates Xcode before building the macOS helper', () => {

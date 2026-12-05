@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ root: '', directory: '', requestedRoot: '', reject: false, architectureChecks: [] as string[][],
-  childEnvironments: [] as NodeJS.ProcessEnv[] }))
+  childEnvironments: [] as NodeJS.ProcessEnv[], builds: [] as string[][] }))
 vi.mock('../../apps/desktop/scripts/desktop-package-environment.mjs', () => ({
   loadDesktopPackageEnvironment: () => ({ APPLE_ID: 'private@example.test', APPLE_PASSWORD: 'secret-sentinel',
     QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64: 'certificate-sentinel', CSC_LINK: '/fixture/signing.p12',
@@ -46,6 +46,7 @@ vi.mock('../../apps/desktop/scripts/notarize-macos.mjs', () => ({
 vi.mock('execa', () => ({ execa: async (command: string, args: string[], options: { env: NodeJS.ProcessEnv }) => {
   state.childEnvironments.push(options.env)
   if (command === '/usr/bin/lipo') state.architectureChecks.push(args)
+  if (args.includes('python3')) state.builds.push(args)
   const output = args.indexOf('--output-directory')
   if (output !== -1) await mkdir(args[output + 1]!, { recursive: true })
 } }))
@@ -56,17 +57,20 @@ vi.mock('tar', () => ({
 vi.mock('./build-inputs.ts', () => ({ cuaHelperSourceDigest: () => 'a'.repeat(64), cuaHelperBuildKey: () => 'b'.repeat(64) }))
 vi.mock('./payload.ts', async importOriginal => ({
   ...await importOriginal<typeof import('./payload.ts')>(),
-  readCuaApplication: (directory: string) => ({ application: join(directory, 'fixture/DSH Computer Use.app') }),
+  readCuaApplication: (directory: string, variant: string) => ({
+    application: join(directory, `fixture/${variant === 'qg' ? 'QG Code Computer Use.app' : 'DSH Computer Use.app'}`),
+  }),
   sealCuaApplication: () => 'fixture',
   verifyCuaHelperPayload: () => {},
 }))
 
-it.each([false, true])('retains helper packaging outcome and restores the inherited journal when Apple rejects=%s', async (reject) => {
+it.each([[false, 'release'], [true, 'release'], [false, 'qg']] as const)('helper rejects=%s variant=%s', async (reject, variant) => {
   state.root = await mkdtemp(join(tmpdir(), 'cua-package-log-'))
   state.directory = ''
   state.reject = reject
   state.architectureChecks.length = 0
   state.childEnvironments.length = 0
+  state.builds.length = 0
   const output = join(state.root, 'dist', 'cua-helper')
   const savedPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
   const savedArgv = process.argv
@@ -77,7 +81,7 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
   const listeners = ['SIGINT', 'SIGTERM'].map(signal => process.listenerCount(signal))
   try {
     Object.defineProperty(process, 'platform', { ...savedPlatform, value: 'darwin' })
-    process.argv = [process.execPath, resolve('scripts/cua-helper/package.ts'), '--out', output]
+    process.argv = [process.execPath, resolve('scripts/cua-helper/package.ts'), '--out', output, '--variant', variant]
     if (inherited === undefined) delete process.env.DSH_DESKTOP_PACKAGING_RUN_DIR
     else process.env.DSH_DESKTOP_PACKAGING_RUN_DIR = inherited
     vi.resetModules()
@@ -88,6 +92,7 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
         throw new Error(stderr.mock.calls.map(([chunk]) => String(chunk)).join(''), { cause: error })
       }
     }
+    expect(state.builds[0]).toContain(variant)
     expect(state.childEnvironments.length).toBeGreaterThan(0)
     for (const child of state.childEnvironments) {
       expect(child).not.toHaveProperty('QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64')
@@ -115,7 +120,8 @@ it.each([false, true])('retains helper packaging outcome and restores the inheri
       expect(events).toContain('"status":"Accepted"')
       expect(await readFile(join(output, 'cua-helper.tgz'), 'utf8')).toBe('fixture archive')
       const verify = (tree: string, directory: string, arch: string): readonly unknown[] => [
-        expect.stringContaining(join(tree, 'native', 'bin', directory, 'fixture', 'DSH Computer Use.app', 'Contents', 'MacOS', 'dsh-cua-native')),
+        expect.stringContaining(join(tree, 'native', 'bin', directory, 'fixture',
+          variant === 'qg' ? 'QG Code Computer Use.app' : 'DSH Computer Use.app', 'Contents', 'MacOS', 'dsh-cua-native')),
         '-verify_arch', arch,
       ]
       expect(state.architectureChecks).toEqual([

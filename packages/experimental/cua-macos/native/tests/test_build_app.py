@@ -101,6 +101,30 @@ class ReleasePublicationTests(PublicationCases, unittest.TestCase):
         self.assertEqual(sorted(path.name for path in self.output.iterdir()), sorted([first.parents[3].name, "current.json"]))
 
 
+class QgPublicationTests(unittest.TestCase):
+    def test_qg_identity_is_rendered_before_signing_and_recorded(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            binary = root / "native"
+            binary.write_bytes(b"executable")
+            binary.chmod(0o755)
+            plist = root / "Info.plist"
+            plist.write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.example.helper", "CFBundleName": "Helper",
+                                              "CFBundleDisplayName": "Helper", "CFBundleExecutable": "dsh-cua-native"}))
+            for name in ["DSHComputerUse.icns", "LICENSE.computer-use-icon", "LICENSE.cua-driver"]:
+                (root / name).write_bytes(b"fixture")
+            def sign(command, check):
+                if "--force" in command:
+                    info = plistlib.loads((Path(command[-1]) / "Contents/Info.plist").read_bytes())
+                    self.assertEqual(info["CFBundleIdentifier"], "dev.quebragalho.code.computer-use")
+                    self.assertEqual(info["CFBundleName"], "QG Code Computer Use")
+                    self.assertEqual(info["CFBundleDisplayName"], "QG Code Computer Use")
+            with patch.object(builder.subprocess, "run", side_effect=sign):
+                executable = builder.publish(binary, root / "out", "-", plist, "qg")
+            self.assertEqual(executable.parents[2].name, "QG Code Computer Use.app")
+            self.assertEqual(json.loads((root / "out/current.json").read_text())["application"], "QG Code Computer Use.app")
+
+
 class DevelopmentPublicationTests(PublicationCases, unittest.TestCase):
     def setUp(self):
         super().setUp()

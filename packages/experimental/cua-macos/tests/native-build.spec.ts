@@ -121,6 +121,20 @@ it('reads an application that an Electron archive installation keeps beside app.
   expect(f.spawn).not.toHaveBeenCalled()
 })
 
+it('resolves the explicit QG release receipt without affecting the upstream release name', async () => {
+  const f = await fixture()
+  const directory = join(f.spec.packageRoot, 'native/bin/darwin-arm64')
+  const original = await publish(directory, f.output, 'release')
+  const qg = original.replace('DSH Computer Use.app', 'QG Code Computer Use.app')
+  await mkdir(dirname(qg), { recursive: true })
+  await writeFile(qg, f.output, { mode: 0o755 })
+  const receipt = JSON.parse(await readFile(join(directory, 'current.json'), 'utf8')) as { bundle: string }
+  await writeFile(join(directory, 'current.json'), JSON.stringify({ ...receipt, application: 'QG Code Computer Use.app' }))
+  expect(await prepareNativeExecutable(f.spec)).toBe(qg)
+  await writeFile(join(directory, 'current.json'), JSON.stringify({ ...receipt, application: '../outside' }))
+  await expect(prepareNativeExecutable(f.spec)).rejects.toThrow()
+})
+
 it('names the expected directory when an installed package carries no helper application', async () => {
   const f = await fixture()
   const installed = join(f.root, 'node_modules/@deepseek-ai/dsh-cua-macos.asar/package')

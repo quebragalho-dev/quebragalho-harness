@@ -53,6 +53,12 @@ private struct ApplicationFixture {
     }
 }
 
+@Test func qgAndUpstreamUseSeparateApplicationStorage() {
+    #expect(StandaloneApplication.storagePath(bundleIdentifier: "dev.quebragalho.code.computer-use") == "QG Code/Computer Use")
+    #expect(StandaloneApplication.storagePath(bundleIdentifier: "com.deepseek.harness.computer-use") == "DeepSeek Harness/Computer Use")
+    #expect(StandaloneApplication.storagePath(bundleIdentifier: nil) == "DeepSeek Harness/Computer Use")
+}
+
 @Test func onlyNestedApplicationsNeedAnIndependentInstallation() throws {
     #expect(StandaloneApplication.hasApplicationAncestor(URL(fileURLWithPath: "/Applications/Desktop.app/Contents/Helper.app")))
     #expect(StandaloneApplication.hasApplicationAncestor(URL(fileURLWithPath: "/Applications/Desktop.APP/Helper.app")))

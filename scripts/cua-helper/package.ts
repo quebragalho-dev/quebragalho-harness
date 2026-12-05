@@ -17,11 +17,14 @@ import { createPackagingRun, packagingSecrets, withoutQGMacOSCredentials } from 
 import { packagingErrorDetails, packagingStep } from '../../apps/desktop/scripts/packaging-step.mjs'
 import { verifyMacOSRuntimeCode } from '../../apps/desktop/scripts/verify-macos-signature.mjs'
 import { cuaHelperBuildKey, cuaHelperSourceDigest } from './build-inputs.ts'
-import { CUA_APPLICATION, CUA_ARCHITECTURES, CUA_MANIFEST, readCuaApplication, sealCuaApplication, verifyCuaHelperPayload, type CuaHelperManifest } from './payload.ts'
+import { CUA_APPLICATION, CUA_QG_APPLICATION, CUA_ARCHITECTURES, CUA_MANIFEST, readCuaApplication, sealCuaApplication, verifyCuaHelperPayload, type CuaHelperManifest } from './payload.ts'
 
 async function main(workflowSecrets: readonly string[]): Promise<void> {
-  const { values } = parseArgs({ options: { out: { type: 'string' } }, allowPositionals: false })
-  if (process.platform !== 'darwin' || !values.out) throw new Error('Usage on macOS: package.ts --out <new-output-directory>')
+  const { values } = parseArgs({ options: { out: { type: 'string' }, variant: { type: 'string', default: 'release' } }, allowPositionals: false })
+  if (process.platform !== 'darwin' || !values.out || (values.variant !== 'release' && values.variant !== 'qg')) {
+    throw new Error('Usage on macOS: package.ts --out <new-output-directory> [--variant release|qg]')
+  }
+  const variant = values.variant
   const root = resolve(import.meta.dirname, '../..')
   const output = resolve(values.out)
   const environment = loadDesktopPackageEnvironment('darwin')
@@ -72,24 +75,24 @@ async function main(workflowSecrets: readonly string[]): Promise<void> {
         const directory = join(payload, 'native/bin', `darwin-${architecture}`)
         await run('/usr/bin/xcrun', ['python3', join(root, 'packages/experimental/cua-macos/native/build_app.py'),
           '--arch', architecture === 'x64' ? 'x86_64' : 'arm64', '--scratch-path', join(scratch, `swift-${architecture}`),
-          '--output-directory', directory, '--identity', `Developer ID Application: ${signing.signingIdentity}`], signingEnvironment)
-        const { application } = readCuaApplication(directory)
+          '--output-directory', directory, '--variant', variant, '--identity', `Developer ID Application: ${signing.signingIdentity}`], signingEnvironment)
+        const { application } = readCuaApplication(directory, variant)
         await withMacOSNotarizationProxy(settings.notarizationProxy, () => notarizeMacOS({ appPath: application, ...notary }))
         await verify(application, architecture)
-        applications.push({ architecture, bundle: sealCuaApplication(directory, application) })
+        applications.push({ architecture, bundle: sealCuaApplication(directory, application, variant) })
       }
     })
-    const manifest: CuaHelperManifest = { schemaVersion: 2, sourceDigest, buildKey, version, commit, teamId: signing.teamId, applications }
+    const manifest: CuaHelperManifest = { schemaVersion: 2, ...(variant === 'qg' ? { variant } : {}), sourceDigest, buildKey, version, commit, teamId: signing.teamId, applications }
     writeFileSync(join(payload, CUA_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`)
-    verifyCuaHelperPayload(payload, { sourceDigest, buildKey })
+    verifyCuaHelperPayload(payload, { sourceDigest, buildKey, variant })
     const archive = join(output, 'cua-helper.tgz')
     await create({ cwd: payload, file: archive, gzip: true, portable: true }, [CUA_MANIFEST, 'native'])
     const extracted = join(scratch, 'extracted')
     mkdirSync(extracted)
     await extract({ cwd: extracted, file: archive, strict: true })
-    verifyCuaHelperPayload(extracted, { sourceDigest, buildKey })
+    verifyCuaHelperPayload(extracted, { sourceDigest, buildKey, variant })
     for (const { architecture, bundle } of applications) {
-      const application = join(extracted, 'native/bin', `darwin-${architecture}`, bundle, CUA_APPLICATION)
+      const application = join(extracted, 'native/bin', `darwin-${architecture}`, bundle, variant === 'qg' ? CUA_QG_APPLICATION : CUA_APPLICATION)
       await verify(application, architecture)
     }
     writeFileSync(join(output, CUA_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`)

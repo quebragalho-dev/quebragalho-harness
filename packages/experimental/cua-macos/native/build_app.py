@@ -13,6 +13,7 @@ import tempfile
 
 DEV_BUNDLE_SUFFIX = ".dev"
 DEV_DISPLAY_NAME = "DSH Computer Use Dev"
+QG_DISPLAY_NAME = "QG Code Computer Use"
 
 
 def bundle_digest(application):
@@ -37,8 +38,12 @@ def application_info(plist, variant):
     if variant == "release":
         return plist.read_bytes()
     info = plistlib.loads(plist.read_bytes())
-    info["CFBundleIdentifier"] += DEV_BUNDLE_SUFFIX
-    info["CFBundleName"] = info["CFBundleDisplayName"] = DEV_DISPLAY_NAME
+    if variant == "qg":
+        info["CFBundleIdentifier"] = "dev.quebragalho.code.computer-use"
+        info["CFBundleName"] = info["CFBundleDisplayName"] = QG_DISPLAY_NAME
+    else:
+        info["CFBundleIdentifier"] += DEV_BUNDLE_SUFFIX
+        info["CFBundleName"] = info["CFBundleDisplayName"] = DEV_DISPLAY_NAME
     return plistlib.dumps(info)
 
 
@@ -54,7 +59,7 @@ def retained(output, key, name):
 
 def select(output, temporary, key, name):
     receipt = Path(temporary) / "current.json"
-    receipt.write_text(json.dumps({"bundle": key}) + "\n")
+    receipt.write_text(json.dumps({"bundle": key, **({"application": name} if name == f"{QG_DISPLAY_NAME}.app" else {})}) + "\n")
     os.replace(receipt, output / "current.json")
     return output / key / name / "Contents/MacOS/dsh-cua-native"
 
@@ -67,7 +72,7 @@ def publish(binary, output, identity, plist, variant="release", keychain=None):
     """
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".prepare-", dir=output) as temporary:
-        name = f"{DEV_DISPLAY_NAME}.app" if variant == "dev" else "DSH Computer Use.app"
+        name = f"{DEV_DISPLAY_NAME}.app" if variant == "dev" else f"{QG_DISPLAY_NAME}.app" if variant == "qg" else "DSH Computer Use.app"
         staged = Path(temporary) / name
         executable = staged / "Contents/MacOS/dsh-cua-native"
         executable.parent.mkdir(parents=True)
@@ -118,7 +123,7 @@ def main():
     parser.add_argument("--arch", choices=["arm64", "x86_64"], default=platform.machine())
     parser.add_argument("--scratch-path", type=Path)
     parser.add_argument("--output-directory", type=Path)
-    parser.add_argument("--variant", choices=["release", "dev"], default="release",
+    parser.add_argument("--variant", choices=["release", "dev", "qg"], default="release",
                         help="dev uses a separate bundle identifier")
     parser.add_argument("--identity", default="-", help="existing codesign certificate name or SHA-1 fingerprint; defaults to ad-hoc (-)")
     parser.add_argument("--keychain", type=Path, help="absolute keychain path for --identity; the user owns unlocking it")

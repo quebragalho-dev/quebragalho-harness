@@ -20,7 +20,11 @@ enum StandaloneApplication {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                   appropriateFor: nil, create: true)
         return try install(source, runtimeKey: runtimeKey,
-                           root: support.appendingPathComponent("DeepSeek Harness/Computer Use"), deadline: deadline)
+                           root: support.appendingPathComponent(storagePath(bundleIdentifier: Bundle(url: source)?.bundleIdentifier)), deadline: deadline)
+    }
+
+    static func storagePath(bundleIdentifier: String?) -> String {
+        bundleIdentifier == "dev.quebragalho.code.computer-use" ? "QG Code/Computer Use" : "DeepSeek Harness/Computer Use"
     }
 
     // Published generations remain immutable while any installed DSH version may still run them.
