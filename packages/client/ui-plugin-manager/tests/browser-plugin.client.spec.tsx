@@ -114,6 +114,23 @@ function declare(slots: SlotRegistry): () => void {
 }
 
 describe('ui-plugin-manager browser plugin', () => {
+  it('localizes Desktop restart guidance without changing the reason supplied by a plugin', async () => {
+    vi.stubGlobal('dshDesktop', {})
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const b = await bench()
+    const removeRoot = declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    b.locale.addLanguage({ id: 'pt', label: 'Português', fallback: 'en' })
+    const t = b.locale.bind(NS)
+    for (const [language, instruction] of [['pt', 'Encerre e abra o QG Code'], ['en', 'Quit and reopen QG Code'], ['zh', 'QG Code']] as const) {
+      b.locale.setLocale(language)
+      const text = t('restartNotice', { reason: 'DSH_TEST' })
+      expect(text).toContain(instruction)
+      expect(text).toContain('DSH_TEST')
+    }
+    removeRoot()
+  })
+
   it('resets bundle selection when leaving Plugins and releases its panel observer with the registration', async () => {
     const b = await bench()
     const removeRoot = declare(b.slots)

@@ -2205,6 +2205,18 @@ describe('strips and variants', () => {
 })
 
 describe('command launcher chrome and control seats', () => {
+  it('keeps model and permission controls outside the message card', () => {
+    const { view } = bench({
+      modelEntry: <button type="button">Test model</button>,
+      permissionEntry: <button type="button">Test permission</button>,
+    })
+    const card = view.container.querySelector('[data-composer-card]')
+    expect(card).not.toBeNull()
+    expect(card?.contains(view.getByRole('button', { name: 'Test model' }))).toBe(false)
+    expect(card?.contains(view.getByRole('button', { name: 'Test permission' }))).toBe(false)
+    expect(card?.contains(view.getByRole('textbox'))).toBe(true)
+  })
+
   it('renders the command launcher and dispatches every empty control seat', () => {
     const { view, slotCalls } = bench()
     expect(view.getByLabelText('添加文件或调用指令')).toBeTruthy()
@@ -2212,12 +2224,12 @@ describe('command launcher chrome and control seats', () => {
     expect(view.queryByLabelText(/^访问模式/)).toBeNull()
     // Every seat dispatched, nothing rendered (render passes may repeat; the
     // seat set is the contract).
-    expect([...new Set(slotCalls.map(c => c.key))]).toEqual([
+    expect(new Set(slotCalls.map(c => c.key))).toEqual(new Set([
       'conversation.input.overlay', 'conversation.input.attachments',
       'conversation.input.permission', 'conversation.input.plan', 'conversation.input.left',
       'conversation.input.right', 'conversation.input.model', 'conversation.input.activity',
       'conversation.composer.dock',
-    ])
+    ]))
     expect(view.queryByLabelText('Plan mode')).toBeNull()
     expect(view.queryByLabelText('Model')).toBeNull()
   })

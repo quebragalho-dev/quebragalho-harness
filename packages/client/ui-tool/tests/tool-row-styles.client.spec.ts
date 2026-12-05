@@ -102,7 +102,8 @@ describe('ToolCallTree.module.css current sub-call row', () => {
   it('clips the row to the height of one disclosure row', () => {
     // The dispatched view owns its own markup, so the container bounds what a collapsed program call shows.
     expect(declarations('.currentSubCall', sheet)).toEqual(expect.arrayContaining([
-      'overflow: hidden', 'height: calc(24px + var(--dsh-content-font-delta, 0px))',
+      'overflow: hidden', '--dsh-tool-row-height: calc(24px + var(--dsh-content-font-delta, 0px))',
+      'height: var(--dsh-tool-row-height)',
     ]))
   })
 })

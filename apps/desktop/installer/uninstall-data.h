@@ -49,7 +49,7 @@ inline bool Normalize(LPCWSTR input, std::wstring& result) {
 // unverifiable because the application's working directory is not available here.
 inline bool NormalizeHome(LPCWSTR input, std::wstring& result) {
     std::wstring value = input ? input : L"";
-    if (value.find_first_not_of(L" \t\r\n") == std::wstring::npos) value = L"~/.dsh";
+    if (value.find_first_not_of(L" \t\r\n") == std::wstring::npos) value = L"~/.qg-code";
     if (value == L"~" || value.compare(0, 2, L"~/") == 0 || value.compare(0, 2, L"~\\") == 0) {
         WCHAR buffer[32768];
         DWORD length = GetEnvironmentVariableW(L"USERPROFILE", buffer, ARRAYSIZE(buffer));
@@ -176,21 +176,5 @@ inline DWORD Remove(LPCWSTR input, LPCWSTR installation, LPCWSTR protectedRoot, 
         if (error) return error;
     }
     return RemoveTree(path, failures);
-}
-
-// Remove the ordinary, empty directories between a removed path and its stop ancestor.
-// A linked or populated parent ends the walk; the stop directory itself is never removed.
-inline DWORD RemoveEmptyParents(LPCWSTR input, LPCWSTR stopInput) {
-    std::wstring path, stop;
-    if (!Normalize(input, path) || !Normalize(stopInput, stop)) return ERROR_INVALID_NAME;
-    if (!Contains(stop, path) || _wcsicmp(stop.c_str(), path.c_str()) == 0) return ERROR_ACCESS_DENIED;
-    for (size_t end = path.rfind(L'\\'); end != std::wstring::npos && end > stop.size(); end = path.rfind(L'\\', end - 1)) {
-        const std::wstring parent = L"\\\\?\\" + path.substr(0, end);
-        const DWORD attributes = GetFileAttributesW(parent.c_str());
-        if (attributes == INVALID_FILE_ATTRIBUTES) return GetLastError();
-        if (!(attributes & FILE_ATTRIBUTE_DIRECTORY) || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return ERROR_ACCESS_DENIED;
-        if (!RemoveDirectoryW(parent.c_str())) return GetLastError();
-    }
-    return ERROR_SUCCESS;
 }
 }

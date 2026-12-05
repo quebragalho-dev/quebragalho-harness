@@ -23,10 +23,12 @@ export interface ExcelLimits {
   timeoutMs: number
 }
 
-/** Preview limits; the browser receives each object through its synced Config and reads it once when the plugin activates. */
+/** Preview settings; the browser reads the synced values once when the plugin activates. */
 export interface DocumentPreviewConfig {
   /** Transient Office conversion reuse within one Client connection. */
   office: Volatile<OfficeLimits>
   /** Browser spreadsheet parser limits. */
   excel: Volatile<ExcelLimits>
+  /** Whether Coding Tools may enable interactive HTML; false always uses static previews. */
+  interactiveHtml: Volatile<boolean>
 }

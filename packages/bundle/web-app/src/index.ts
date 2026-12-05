@@ -62,6 +62,8 @@ export interface Config {
    * non-interactive layer can turn it off when its user is not in the GUI.
    */
   surfaceContext: boolean
+  /** Application label in the DSH_WEB_URL variable description. */
+  surfaceName?: string
   /**
    * Canonical HTTP(S) root to advertise in the printed and opened URL,
    * `DSH_WEB_URL`, and `webApp.getAdvertisedUrl()`, which supplies the Web GUI
@@ -76,6 +78,7 @@ export const Config: z<Config> = z.object({
   openBrowser: z.boolean().default(true),
   printUrl: z.boolean().default(true),
   surfaceContext: z.boolean().default(true),
+  surfaceName: z.string().min(1).required(false),
   publicUrl: z.transform(z.string(), value => parsePublicUrl(value).href),
 })
 
@@ -219,7 +222,7 @@ export function apply(ctx: Context, config: Config): void {
       runtimeCtx.shellEnv.register({
         name: 'web-runtime',
         variables: {
-          [DSH_WEB_URL]: { description: 'Advertised URL of the DeepSeek Harness Web GUI serving this session.' },
+          [DSH_WEB_URL]: { description: `Advertised URL of the ${config.surfaceName ?? 'DeepSeek Harness Web GUI'} serving this session.` },
         },
         resolve: () => ({ [DSH_WEB_URL]: appRootUrl() }),
       })

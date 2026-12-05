@@ -17,7 +17,7 @@ import type { ContentBlock, ToolCallId, ToolSchema } from '@deepseek-ai/dsh-llm'
 import { PtcImage, PtcInspectableValue } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcJsonValue, PtcOutput } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
-import { approveEscalation, ESCALATION_TARGETS, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
+import { approveEscalation, cloneSandboxPolicy, ESCALATION_TARGETS, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-working-directory'
@@ -337,7 +337,7 @@ export function createRunCodeTransport(
             approver: ctx.get('approval'), agent: exec.agent, callId: exec.callId,
             toolName, signal: callSignal,
           })
-          policy = { ...confined, mode: approvedMode }
+          policy = cloneSandboxPolicy(confined, { mode: approvedMode })
         }
         const cwd = await resolveWorkingDirectory(ctx, { ...exec, signal: callSignal })
         callSignal.throwIfAborted()

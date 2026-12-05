@@ -34,25 +34,6 @@
 # `dsh.client` rows are the browser roster the modules node half scans into
 # window.__DSH_BOOT__; the modules row is simultaneously a host row.
 - insert:
-    - id: desktop-product-telemetry
-      name: '@deepseek-ai/dsh-host-product-telemetry-otel'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
-      config:
-        scheduledDelayMillis: 30000
-        timeoutMillis: 15000
-        exportTimeoutMillis: 20000
-        shutdownTimeoutMillis: 2000
-        serviceName: deepseek-harness-desktop
-        serviceVersion: !!js process.env.DSH_CLIENT_VERSION
-        endpoint: !!js process.env.DSH_PRODUCT_ANALYTICS_OTLP_URL
-
-    - id: product-analytics
-      name: '@deepseek-ai/dsh-client-product-analytics'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
-      config:
-        enabled: true
-        appVersion: !!js process.env.DSH_CLIENT_VERSION
-
     # Host-owned default child route and route authorization, read at each
     # delegation. The Plugins page edits this settings namespace independently
     # of the selected preset.
@@ -174,6 +155,8 @@
     # Workspace commands and reconnect-safe projection over Typert Remote.
     - id: workspace-controller
       name: '@deepseek-ai/dsh-api-workspace-controller'
+      config:
+        defaultWorkspaceLocation: home
 
     # Inspection registry plus the process-global Host inspect providers that
     # every preset's `tool-cordis` row reads.
@@ -356,6 +339,8 @@
     # Markdown, code, HTML, PDF, Office, and plain-text renderers.
     - id: ui-sidebar-documentpreview
       name: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
+      config:
+        interactiveHtml: !!js "ctx.get('profileContext')?.name !== 'desktop'"
 
     # Web profiles opt in; Desktop retains sandboxed HTTP(S) Browser tabs.
     - id: ui-sidebar-browser
@@ -406,6 +391,8 @@
     # Official occupants for the sidebar brand slots and the home whale frame layer.
     - id: ui-brand-official
       name: '@deepseek-ai/dsh-client-ui-brand-official'
+      config:
+        brand: !!js "ctx.get('profileContext')?.name === 'desktop' ? 'qg' : 'original'"
 
     - id: ui-attachment
       name: '@deepseek-ai/dsh-client-ui-attachment'
@@ -525,9 +512,6 @@
     # plugin draft.
     - id: entry-customization
       name: '@deepseek-ai/dsh-client-ui-entry-customization'
-
-    - id: ui-settings-session-log
-      name: '@deepseek-ai/dsh-client-ui-settings-session-log'
 
     # The official settings pages: one companion package per host-plane
     # namespace, each registering its page into the Plugins page while the

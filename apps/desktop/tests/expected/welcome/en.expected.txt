@@ -1,6 +1,6 @@
-DeepSeek Harness
-DeepSeek Harness
-Welcome to DeepSeek Harness
-Build potential. Explore intelligence.
+QG Code
+QG Code
+Welcome to QG Code
+Your coding agent, powered by QG models.
 Sign in
-Add API Key
+Create account

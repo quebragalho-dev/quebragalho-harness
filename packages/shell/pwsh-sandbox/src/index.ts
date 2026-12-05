@@ -14,7 +14,7 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess, ShellRunResult } from '@deepseek-ai/dsh-shell'
-import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
+import { SandboxUnavailableError, cloneSandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {
   ConfinedArgv,
   ConfinedSandboxMode,
@@ -104,7 +104,7 @@ export class SandboxPwshExecutor extends PwshLocalExecutor {
     }
     let confined: ConfinedArgv | undefined
     const ex = await this.executeArgv(spec, async (signal) => {
-      const prepared = await this.confine(spec, { ...policy, mode }, signal)
+      const prepared = await this.confine(spec, cloneSandboxPolicy(policy, { mode }), signal)
       signal.throwIfAborted()
       confined = prepared
       return prepared.argv

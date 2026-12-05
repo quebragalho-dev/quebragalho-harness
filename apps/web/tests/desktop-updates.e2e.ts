@@ -1,7 +1,7 @@
 /** Built workspace chrome with a controlled Desktop carrier; no Electron or installer is exercised. */
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { tmpdir } from 'node:os'
 import { chromium } from 'playwright'
 import { describe, expect, it } from 'vitest'
 import { presentDesktopUpdate } from '../../desktop/src/update-presentation.ts'
@@ -40,7 +40,7 @@ describe('web e2e: Desktop update workspace chrome', () => {
           })
         })
         const tripwire = watchConsole(page)
-        const evidenceRoot = fileURLToPath(new URL('../../desktop/.desktop-build/qualification/', import.meta.url))
+        const evidenceRoot = join(tmpdir(), 'dsh-workspace-updates')
         await mkdir(evidenceRoot, { recursive: true })
         const evidence = await mkdtemp(join(evidenceRoot, `workspace-updates-${locale}-`))
         try {
@@ -50,7 +50,8 @@ describe('web e2e: Desktop update workspace chrome', () => {
           const availableLabel = locale === 'zh-CN' ? '新版本' : 'Update'
           const retryLabel = locale === 'zh-CN' ? '重试更新' : 'Retry update'
           const errorDetail = locale === 'zh-CN' ? '下载更新失败，请重试。' : 'Could not download the update. Please try again.'
-          const readyLabel = locale === 'zh-CN' ? '安装并重启' : 'Install and Restart'
+          const readyLabel = locale === 'zh-CN' ? '安装并重启' : 'Install and restart'
+          const readyNotice = locale === 'zh-CN' ? '更新已准备就绪' : 'Update ready'
           const version = '0.1.5-nightly.20260911'
           // The carrier exposes semantic states; Web copy follows its own locale.
           const available = presentDesktopUpdate({ phase: 'available', version })
@@ -122,7 +123,8 @@ describe('web e2e: Desktop update workspace chrome', () => {
           await publish(presentDesktopUpdate({ phase: 'ready', version }))
           const ready = page.getByRole('button', { name: readyLabel, exact: true })
           await ready.waitFor()
-          expect(await ready.getAttribute('aria-disabled')).toBe('false')
+          await page.getByRole('status').getByText(readyNotice, { exact: true }).waitFor()
+          expect(await ready.isEnabled()).toBe(true)
           expect(await opens()).toBe(3)
           await page.screenshot({ path: join(evidence, 'ready.png') })
           await ready.click()

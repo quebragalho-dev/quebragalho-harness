@@ -7,9 +7,7 @@ kind: "package-bundle"
 
 English | [中文](README.zh.md)
 
-Desktop analytics follows the [product collection policy](../../client/product-analytics/README.md), including its live application setting. Web usage is excluded.
-
-Desktop analytics schedules partial batches every 30 seconds, with a 15-second exporter timeout and a 20-second processor timeout. Shutdown allows 2 seconds to drain, then cancels pending requests and retry waits so telemetry does not keep the Host alive. Pending events may be lost on exit.
+Web and Desktop do not report product usage, and Settings does not offer Session-log uploads.
 
 ## Summary
 
@@ -58,6 +56,7 @@ The `minimal` agent preset uses a persistent shell, the `read_image` tool, and a
 |---|---|---|
 | `printUrl` | `true` | Print contributed entry URLs after startup settles |
 | `openBrowser` | `true` | Open the first eligible entry after startup, except under SSH |
+| `surfaceName` | `DeepSeek Harness Web GUI` | Application name in the shell variable description; does not change the URL |
 | `surfaceContext` | `true` | Expose `DSH_WEB_URL` to the agent's shell commands |
 | `publicUrl` | Unset | Advertised HTTP(S) application root; otherwise announce the bind-address URL |
 

@@ -1470,8 +1470,9 @@ label.registryOption {
 }
 
 .dangerButton {
-  --dsw-alias-button-primary-fill: var(--dsw-alias-state-error-primary);
-  --dsw-alias-button-primary-hover: var(--dsw-alias-state-error-primary);
+  --dsw-alias-qg-action-fill: var(--dsw-alias-qg-danger-fill);
+  --dsw-alias-qg-action-hover: var(--dsw-alias-qg-danger-fill);
+  --dsw-alias-qg-action-label: var(--dsw-alias-qg-danger-label);
 }
 
 .detail {

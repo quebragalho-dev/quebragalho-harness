@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { DESKTOP_SETTINGS_VERSION, DesktopSettingsFile, isDesktopUpdateChannel } from '../src/settings-file.ts'
-import { readDesktopSettings } from '../src/settings.ts'
 import { DesktopUpdateSettings } from '../src/update-settings.ts'
 
 vi.mock('node:fs/promises', async original => ({ ...await original<typeof import('node:fs/promises')>() }))
@@ -34,7 +33,6 @@ it('distinguishes missing files from absent fields without creating a file durin
     fields: {
       channel: { kind: 'absent' },
       channelUnlocked: { kind: 'absent' },
-      allowTestAuthPopupWindow: { kind: 'absent' },
     },
   })
 })
@@ -55,7 +53,7 @@ it.each([
 it('migrates valid unversioned documents to version 1 and resets legacy nightly preferences to stable once', async () => {
   const { file } = await fixture(JSON.stringify({
     other: [1],
-    updates: { channel: 'nightly', channelUnlocked: true, allowTestAuthPopupWindow: true, future: { x: 2 } },
+    updates: { channel: 'nightly', channelUnlocked: true, future: { x: 2 } },
   }))
   const migrated = await file.initialize()
   expect(migrated).toMatchObject({
@@ -64,13 +62,12 @@ it('migrates valid unversioned documents to version 1 and resets legacy nightly 
     fields: {
       channel: { kind: 'valid', value: 'stable' },
       channelUnlocked: { kind: 'absent' },
-      allowTestAuthPopupWindow: { kind: 'valid', value: true },
     },
   })
   expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
     version: '1',
     other: [1],
-    updates: { channel: 'stable', allowTestAuthPopupWindow: true, future: { x: 2 } },
+    updates: { channel: 'stable', future: { x: 2 } },
   })
   await file.saveUpdates({ channel: 'nightly', channelUnlocked: true })
   const unlockedRaw = await readFile(file.path, 'utf8')
@@ -84,45 +81,29 @@ it('migrates valid unversioned documents to version 1 and resets legacy nightly 
   expect(await readFile(file.path, 'utf8')).toBe(unlockedRaw)
 })
 
-it('keeps an invalid channel independent from the popup preference and repairs only the selected field', async () => {
-  const raw = '{"other":[1],"updates":{"channel":"alpha","allowTestAuthPopupWindow":true,"future":{"x":2}}}'
+it('keeps an invalid channel independent from unrelated fields and repairs only the selected field', async () => {
+  const raw = '{"other":[1],"updates":{"channel":"alpha","future":{"x":2}}}'
   const { root, file } = await fixture(raw)
   expect(await file.read()).toMatchObject({ kind: 'ready', fields: {
     channel: { kind: 'invalid', error: { problem: { kind: 'invalid', reason: 'field', field: 'channel' } } },
-    allowTestAuthPopupWindow: { kind: 'valid', value: true },
   } })
-  expect((await readDesktopSettings(root)).updates.allowTestAuthPopupWindow).toBe(true)
   expect(await readFile(file.path, 'utf8')).toBe(raw)
   expect(await new DesktopUpdateSettings(root).load()).toMatchObject({ kind: 'error' })
   await file.saveUpdates({ channel: 'nightly', channelUnlocked: true })
   expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
     version: '1',
     other: [1],
-    updates: { channel: 'nightly', channelUnlocked: true, allowTestAuthPopupWindow: true, future: { x: 2 } },
+    updates: { channel: 'nightly', channelUnlocked: true, future: { x: 2 } },
   })
 })
 
-it('forces stable until unlocked when an invalid popup preference blocks migration', async () => {
-  const { root, file } = await fixture('{"updates":{"channel":"nightly","allowTestAuthPopupWindow":"bad"}}')
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  expect((await readDesktopSettings(root)).updates.allowTestAuthPopupWindow).toBe(false)
-  expect(await new DesktopUpdateSettings(root).load()).toEqual({
-    kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0',
-  })
+it('keeps an invalid channel from enabling updates until the channel is repaired', async () => {
+  const { root, file } = await fixture('{"updates":{"channel":"alpha"}}')
+  expect(await new DesktopUpdateSettings(root).load()).toMatchObject({ kind: 'error' })
   await file.saveUpdates({ channel: 'nightly', channelUnlocked: true })
-  expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
-    version: '1',
-    updates: { channel: 'nightly', channelUnlocked: true, allowTestAuthPopupWindow: 'bad' },
-  })
   expect(await new DesktopUpdateSettings(root).load()).toEqual({
     kind: 'ready', channel: 'nightly', unlocked: true, configVersion: '1',
   })
-  await file.saveUpdates({ allowTestAuthPopupWindow: true })
-  expect(await file.read()).toMatchObject({ kind: 'ready', fields: {
-    allowTestAuthPopupWindow: { kind: 'valid', value: true },
-    channel: { kind: 'valid', value: 'nightly' },
-    channelUnlocked: { kind: 'valid', value: true },
-  } })
 })
 
 it('classifies unreadable files without attempting initialization', async () => {
@@ -136,10 +117,10 @@ it('serializes initializers and patches from separate storage instances without 
   const { root, file } = await fixture()
   const other = new DesktopSettingsFile(root)
   await Promise.all([file.initialize(), other.initialize()])
-  await Promise.all([file.saveUpdates({ channel: 'stable', channelUnlocked: true }), other.saveUpdates({ allowTestAuthPopupWindow: true })])
+  await Promise.all([file.saveUpdates({ channel: 'stable', channelUnlocked: true }), other.saveUpdates({ channel: 'stable' })])
   expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
     version: '1',
-    updates: { channel: 'stable', channelUnlocked: true, allowTestAuthPopupWindow: true },
+    updates: { channel: 'stable', channelUnlocked: true },
   })
   await expect(fs.access(`${file.path}.lock`)).rejects.toMatchObject({ code: 'ENOENT' })
 })

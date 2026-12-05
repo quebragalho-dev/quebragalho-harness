@@ -69,6 +69,8 @@ interface SandboxExecutionPolicy {
    * for agentless calls, which fall back to per-call backend state.
    */
   sessionId?: SessionId
+  /** Absolute paths the process backend must keep non-writable under `workspace-write`. */
+  protectedPaths?: readonly string[]
 }
 ```
 
@@ -157,13 +159,13 @@ interface ConfinedArgv {
 }
 ```
 
-[本地提供方](../../packages/sandbox/sandbox-local/README.zh.md)拥有运维配置，并将其 runner 方言映射到这些规则。[沙箱化 bash 消费方](../../packages/shell/bash-sandbox/README.zh.md)拥有 spawn 与结果归因。
+[本地提供方](../../packages/sandbox/sandbox-local/README.zh.md)拥有运维配置，并将其 runner 方言映射到这些规则。受保护路径由 macOS Seatbelt 配置强制执行；Linux 与自定义 runner 在无法安全拒绝子路径时拒绝受保护工作区策略。[沙箱化 bash 消费方](../../packages/shell/bash-sandbox/README.zh.md)拥有 spawn 与结果归因。
 
 ## 提供方与 fail-closed 错误
 
 `await ctx.sandbox.confine(argv, policy, signal)` 在执行环境中解析策略路径并返回 `ConfinedArgv`，没有可用后端时以 `SandboxUnavailableError`（错误码 `SANDBOX_UNAVAILABLE`）拒绝，提供方无法为该模式准备主机状态时以 `SandboxPreparationError`（`SANDBOX_PREPARATION_FAILED`、`SANDBOX_INVALID_TEMP_ROOT`）拒绝。可选信号可在启动前取消解析。消费方也可以在 spawn 或观察所返回的 argv 时对失败进行分类；该归因属于消费方约定。对于受限策略，静默的无隔离透传永远不合法。
 
-提供方选择、探测、缓存和后端特定的强制执行报告归[本地提供方](../../packages/sandbox/sandbox-local/README.zh.md)所有。
+提供方选择、探测、缓存、受保护路径强制执行和后端特定的强制执行报告归[本地提供方](../../packages/sandbox/sandbox-local/README.zh.md)所有。Shell 消费方静态识别关键的 `rm` 与 `rmdir` 目标并请求确认，不检查任意命令目的地。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -219,6 +221,38 @@ The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment default mo
  *   relative or contains a NUL byte.
  */
 resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy
+
+/**
+ * Decide whether one mutation target lies below a protected path.
+ * @param path - candidate mutation target.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns whether the target resolves under a protected path.
+ */
+isProtectedPath(path: string, policy: SandboxExecutionPolicy): boolean
+
+/**
+ * Decide whether a mutation target is inside a root granted to workspace-write.
+ * @param path - candidate mutation target in execution-world spelling.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns whether the target is under the workspace or an explicit writable root.
+ */
+isWritablePath(path: string, policy: SandboxExecutionPolicy): boolean
+
+/**
+ * Recognize a critical root, home, or workspace removal without executing the command.
+ * @param command - shell source to inspect without executing it.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns a critical target label when static recognition finds one.
+ */
+criticalRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined
+
+/**
+ * Recognize a critical PowerShell removal without executing the command.
+ * @param command - PowerShell source to inspect without executing it.
+ * @param policy - resolved per-call sandbox policy.
+ * @returns a critical target label when static recognition finds one.
+ */
+criticalPowerShellRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined
 
 /**
  * Permit writes under one directory in this Session's future workspace-write

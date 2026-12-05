@@ -1,0 +1,5 @@
+.mark {
+  display: block;
+  flex: none;
+  background: url('./assets/qg.png') center / contain no-repeat;
+}

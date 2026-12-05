@@ -10,20 +10,23 @@ import { announcedAgent, filterCommand, git, harness, repository, testAgent } fr
 let ctx: Context | undefined
 let root: string | undefined
 
-const sandboxUsable = await (async () => {
-  if (process.platform !== 'darwin' && process.platform !== 'linux') return false
+const sandboxRunner = await (async () => {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return undefined
   const probe = new Context()
   try {
     await probe.plugin(LocalSandbox)
-    await probe.sandbox.confine([process.execPath, '--version'], { mode: 'read-only', workspaceRoot: process.cwd() })
-    return true
+    const result = await probe.sandbox.confine([process.execPath, '--version'], { mode: 'read-only', workspaceRoot: process.cwd() })
+    return result.argv[0]
   } catch (error: unknown) {
-    if (error instanceof SandboxUnavailableError) return false
+    if (error instanceof SandboxUnavailableError) return undefined
     throw error
   } finally {
     await probe.fiber.dispose()
   }
 })()
+const deniesProtectedWrites = process.platform === 'darwin' || sandboxRunner === 'bwrap'
+const denial = /permission denied|operation not permitted|read-only file system|denied/iu
+const gitLimits = { timeoutMs: 30_000, graceMs: 1_000, maxOutputBytes: 65_536 }
 
 afterEach(async () => {
   await ctx?.fiber.dispose()
@@ -34,7 +37,7 @@ afterEach(async () => {
 
 // The local sandbox's POSIX kernel runners are covered here; Windows ACL enforcement has its own native lane.
 // Source-tree repositories stay outside the temporary directories independently writable under workspace-write.
-describe.skipIf(!sandboxUsable)('worktree standing sandbox policy', () => {
+describe.skipIf(sandboxRunner === undefined)('worktree standing sandbox policy', () => {
   it('refuses creation under read-only policy without changing the Session directory', async () => {
     root = await repository(process.cwd())
     const pool = join(root, '.agents', 'worktrees')
@@ -74,6 +77,49 @@ describe.skipIf(!sandboxUsable)('worktree standing sandbox policy', () => {
     expect(confine.mock.calls.length).toBeGreaterThan(0)
     expect(confine.mock.calls.every(call => call[1].mode === 'workspace-write' && call[1].workspaceRoot === root)).toBe(true)
   })
+
+  it('commits and creates a branch inside an ordinary workspace', async () => {
+    root = await repository(process.cwd())
+    ctx = await harness(root, {}, 'workspace-write')
+    const agent = await announcedAgent(ctx, root)
+    const policy = ctx.sandboxPolicy.resolve({ session: agent.session })
+    const signal = new AbortController().signal
+    await runCommand(ctx, gitLimits, policy, root, ['git', 'commit', '--allow-empty', '-m', 'allowed'], signal)
+    await runCommand(ctx, gitLimits, policy, root, ['git', 'branch', 'allowed-branch'], signal)
+    expect(await git(root, 'log', '-1', '--format=%s', 'allowed-branch')).toBe('allowed')
+  })
+
+  it.skipIf(!deniesProtectedWrites).each(['ordinary', 'linked'] as const)(
+    'denies Git control writes in a %s workspace', async (kind) => {
+      root = await repository(process.cwd())
+      const common = join(root, '.git')
+      const workspace = kind === 'linked' ? join(root, 'linked') : root
+      if (kind === 'linked') await git(root, 'worktree', 'add', '-b', 'linked', workspace)
+      const host = await harness(workspace, {}, 'workspace-write')
+      ctx = host
+      const agent = await announcedAgent(host, workspace)
+      const policy = host.sandboxPolicy.resolve({ session: agent.session })
+      if (kind === 'linked') expect(policy.additionalWritableRoots).toEqual([common])
+      const signal = new AbortController().signal
+      const config = join(common, 'config')
+      const hook = join(common, 'hooks', 'pre-commit')
+      const before = await readFile(config, 'utf8')
+      const tryWrite = (path: string) => runCommand(host, gitLimits, policy, workspace,
+        ['sh', '-c', 'printf "smoke-test\\n" > "$1"', 'write-probe', path], signal)
+      await expect(tryWrite(hook)).rejects.toThrow(denial)
+      await expect(tryWrite(config)).rejects.toThrow(denial)
+      await expect(runCommand(host, gitLimits, policy, workspace, ['git', 'config', 'user.name', 'blocked'], signal))
+        .rejects.toThrow(/permission denied|operation not permitted|read-only file system|device or resource busy/iu)
+      await expect(access(hook)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await readFile(config, 'utf8')).toBe(before)
+      if (kind === 'linked') {
+        const pointer = join(workspace, '.git')
+        const pointerContents = await readFile(pointer, 'utf8')
+        await expect(tryWrite(pointer)).rejects.toThrow(denial)
+        expect(await readFile(pointer, 'utf8')).toBe(pointerContents)
+      }
+    },
+  )
 
   it('enters an existing worktree under read-only policy with confined read commands, and the boundary follows', async () => {
     root = await repository(process.cwd())

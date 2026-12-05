@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, webkit, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
   assertFixtureInventory, compareOrRefreshGolden, fixtureUserPrompts,
@@ -19,7 +19,10 @@ const RECORDED_PROMPT = 'Use the read tool twice in one assistant message: read 
 const KEY = ['sk', '-', '0123456789abcdef0123456789abcdef'].join('')
 const PROMPT = `${KEY} is the key for this task.`
 
-describe('web e2e: credential mask in user text', () => {
+describe.each([
+  { name: 'Chromium', engine: chromium },
+  { name: 'WebKit', engine: webkit },
+])('web e2e: credential mask in user text ($name)', ({ name, engine }) => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -30,7 +33,7 @@ describe('web e2e: credential mask in user text', () => {
     const raw = (await readFile(SEED, 'utf8')).replace(RECORDED_PROMPT, PROMPT)
     expect(fixtureUserPrompts(raw), 'adapted seed must carry the credential prompt').toContain(PROMPT)
     await seedSession(scaffold, raw, 'user-text-secret-mask')
-    browser = await chromium.launch()
+    browser = await engine.launch()
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
@@ -45,11 +48,13 @@ describe('web e2e: credential mask in user text', () => {
   })
 
   it('masks the credential in the bubble and reveals it from its own control', async () => {
-    onTestFailed(() => saveFailureShot(page, 'web-e2e-user-text-secret-mask'))
+    onTestFailed(() => saveFailureShot(page, `web-e2e-user-text-secret-mask-${name}`))
     const text = page.locator('[class*="bubble"]', { has: page.locator('[data-secret]') })
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'bubble.expected.md'), await text.ariaSnapshot(), MODE)
     expect(await text.textContent()).not.toContain(KEY)
     const run = page.locator('[data-secret]')
+    expect((await run.evaluate(element => element.outerHTML)).includes(KEY)).toBe(false)
+    expect((await run.ariaSnapshot()).includes(KEY)).toBe(false)
     // The mask marks and the control share one vertical center.
     const centers = await run.evaluate((box) => {
       const middle = (element: Element): number => {
@@ -63,6 +68,18 @@ describe('web e2e: credential mask in user text', () => {
     const masked = { run: await run.boundingBox(), bubble: await text.boundingBox() }
     await page.getByRole('button', { name: 'Show secret', exact: true }).click()
     await expect.poll(() => text.textContent()).toBe(PROMPT)
+    expect((await run.ariaSnapshot()).includes(KEY)).toBe(true)
+    const copied = await run.evaluate((element) => {
+      const selection = window.getSelection()!
+      const range = document.createRange()
+      range.selectNodeContents(element.firstElementChild!)
+      selection.removeAllRanges()
+      selection.addRange(range)
+      const result = selection.toString()
+      selection.removeAllRanges()
+      return result
+    })
+    expect(copied === KEY).toBe(true)
     // The monospace run keeps one mask character per original character, so revealing does not move the line.
     expect({ run: await run.boundingBox(), bubble: await text.boundingBox() }).toEqual(masked)
     await page.getByRole('button', { name: 'Hide secret', exact: true }).click()

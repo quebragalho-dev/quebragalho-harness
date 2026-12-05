@@ -80,7 +80,7 @@ await ctx.credentials.modifyRecord(key, async () => ({ kind: 'grant', payload: {
 await ctx.credentials.deleteRecord(key)                  // no-op when absent
 ```
 
-`modifyRecord` 是唯一写路径：它让你的变更函数看到写入取得独占那一刻的记录，返回 `undefined` 则保持原状。记录没有空值规则——一条既无 key 也无环境值的记录，陈述的是其拥有者确认了 ambient 认证——配置界面还可以枚举每条记录，显示你获得了哪些授权，并找出已卸载插件留下的记录。
+`modifyRecord` 是唯一写路径：它让你的变更函数看到写入取得独占那一刻的记录，返回 `undefined` 则保持原状。记录没有空值规则——一条既无 key 也无环境值的记录，陈述的是其拥有者确认了 ambient 认证——配置界面还可以枚举可访问的记录，显示你获得了哪些授权，并找出已卸载插件留下的记录。对已知记录，使用 `describeRecord` 获取存储模式或错误码。只在 Host 中为确实需要凭据的操作读取其值。
 
 ### 在配置中使用密钥
 

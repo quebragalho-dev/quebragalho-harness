@@ -18,6 +18,7 @@ export interface HtmlBundle {
 /**
  * Build the outer iframe document. Its resource URLs are created inside the sandbox,
  * because that opaque origin cannot load resource URLs created by the parent.
+ * Authored CSP and refresh directives are removed before the iframe reparses the page.
  * @param bundle - complete HTML bytes and optional static dependencies.
  * @returns bootstrap HTML; invalid UTF-8 throws before navigation.
  */
@@ -31,18 +32,21 @@ const bytes=data=>Uint8Array.from(atob(data),character=>character.charCodeAt(0))
 const text=data=>new TextDecoder('utf-8',{fatal:true}).decode(bytes(data));
 const bundle=JSON.parse(text("${payload}"));
 let html=bundle.html;
-if(bundle.assets.length){
-  const parsed=new DOMParser().parseFromString(html,'text/html');
-  for(const asset of bundle.assets){
-    const script=asset.kind==='script';
-    const url=URL.createObjectURL(new Blob([asset.text],{type:script?'application/javascript':'text/css'}));
-    const attribute=script?'src':'href';
-    for(const element of parsed.querySelectorAll(script?'script[src]':'link[rel~="stylesheet" i][href]')){
-      if(element.getAttribute(attribute)===asset.reference)element.setAttribute(attribute,url);
-    }
+const parsed=new DOMParser().parseFromString(html,'text/html');
+for(const meta of parsed.querySelectorAll('meta[http-equiv="Content-Security-Policy" i],meta[http-equiv="refresh" i]'))meta.remove();
+const policy=parsed.createElement('meta');
+policy.httpEquiv='Content-Security-Policy';
+policy.content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline' blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
+parsed.head.prepend(policy);
+for(const asset of bundle.assets){
+  const script=asset.kind==='script';
+  const url=URL.createObjectURL(new Blob([asset.text],{type:script?'application/javascript':'text/css'}));
+  const attribute=script?'src':'href';
+  for(const element of parsed.querySelectorAll(script?'script[src]':'link[rel~="stylesheet" i][href]')){
+    if(element.getAttribute(attribute)===asset.reference)element.setAttribute(attribute,url);
   }
-  html='<!doctype html>'+parsed.documentElement.outerHTML;
 }
+html='<!doctype html>'+parsed.documentElement.outerHTML;
 document.open();document.write(html);document.close();
 })()</script>`
 }

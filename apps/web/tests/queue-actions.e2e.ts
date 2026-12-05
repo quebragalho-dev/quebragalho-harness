@@ -251,7 +251,7 @@ describe('web e2e: queue row actions', () => {
     expect(await page.locator('[data-queue-dock] [data-submission-echo]').count()).toBe(0)
     const failed = [
       await failure.ariaSnapshot(),
-      await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[data-composer-root]', scaffold.workspaceCwd),
     ].join('\n')
     await compareOrRefreshGolden(FAILED_EXPECTED, failed, MODE)
 
@@ -275,7 +275,7 @@ describe('web e2e: queue row actions', () => {
     await expect.poll(() => input.textContent()).toBe(FAILED)
     await compareOrRefreshGolden(WRITER_HELD_EXPECTED, [
       await writerHeld.ariaSnapshot(),
-      await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[data-composer-root]', scaffold.workspaceCwd),
     ].join('\n'), MODE)
 
     await input.fill(TAIL)

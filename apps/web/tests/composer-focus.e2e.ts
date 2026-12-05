@@ -123,15 +123,13 @@ async function exerciseComposer(page: Page): Promise<string[]> {
   const points = await page.locator('[data-composer-card]').evaluate((card) => {
     const box = card.getBoundingClientRect()
     const scroll = card.querySelector('[data-input-scroll]')!.getBoundingClientRect()
-    const rowElement = card.querySelector('[data-input-scroll]')!.nextElementSibling!
-    const row = rowElement.getBoundingClientRect()
-    const tools = rowElement.firstElementChild!.getBoundingClientRect()
-    const trailing = rowElement.lastElementChild!.getBoundingClientRect()
-    if (trailing.left <= tools.right) throw new Error('Composer toolbar has no unused gap')
+    const add = card.querySelector<HTMLButtonElement>('[aria-label="Add files or run commands"]')!.getBoundingClientRect()
+    const send = card.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.getBoundingClientRect()
+    if (scroll.left <= add.right || send.left <= scroll.right) throw new Error('Composer controls have no unused gaps')
     return [
       { name: 'top padding', x: box.x + box.width / 2, y: (box.top + scroll.top) / 2 },
-      { name: 'row gap', x: box.x + box.width / 2, y: (scroll.bottom + row.top) / 2 },
-      { name: 'toolbar gap', x: (tools.right + trailing.left) / 2, y: row.top + row.height / 2 },
+      { name: 'attachment gap', x: (add.right + scroll.left) / 2, y: add.top + add.height / 2 },
+      { name: 'send gap', x: (scroll.right + send.left) / 2, y: send.top + send.height / 2 },
       { name: 'bottom padding', x: box.x + box.width / 2, y: box.bottom - 2 },
     ]
   })

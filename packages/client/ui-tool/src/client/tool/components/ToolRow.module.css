@@ -1,14 +1,12 @@
-/* Tool summary row (figma 122:9479): 24px single line at the default size —
-   [16 leading] gap6 [title 13/24] gap8 [2x2 dot] gap8 [summary FILL truncate].
-   The Settings font-size preference rides the body-published axis: the shared
-   DisclosureRow chrome scales the row height and leading glyph by the body px
-   delta; the title and the summary texts here read the secondary tier
-   (--dsh-content-font-size-secondary: one step under the body — setting −1 at
-   ≤14, setting −2 above), matching think text. */
+/* Tool rows keep their height responsive to the conversation font size. */
 
 .root {
   display: flex;
   flex-direction: column;
+}
+
+.row {
+  height: var(--dsh-tool-row-height, calc(32px + var(--dsh-content-font-delta, 0px)));
 }
 
 .leading {
@@ -20,6 +18,7 @@
 }
 
 .title {
+  font-size: var(--dsh-content-font-size, 14px);
   font-weight: 400;
 }
 

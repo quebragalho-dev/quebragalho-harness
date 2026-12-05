@@ -154,6 +154,24 @@ describe('harness-dev-context', () => {
     expect(disposed.contexts).toEqual([])
   })
 
+  it('uses configured product and surface labels for new prompts', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    provideWebServices(ctx)
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(HarnessDevContext, { productName: 'QG Code', surfaceName: 'QG Code desktop app' })
+    const assembly = await ctx.systemPrompt.assemble()
+    expect(assembly.sections.filter(entry => entry.name === 'harness:source' || entry.name === 'app:web-surface')
+      .map(entry => entry.text)).toEqual([
+      SOURCE_PROMPT.replaceAll('DeepSeek Harness', 'QG Code').replaceAll('DSH', 'QG Code'),
+      WEB_PROMPT.replace('DeepSeek Harness Web GUI', 'QG Code desktop app'),
+    ])
+    expect(renderContextSnapshot(assembly).split('\n\n').slice(1)).toEqual([
+      expect.stringMatching(/^Current QG Code implementation checkout: ".+"\.$/u),
+      'Current QG Code desktop app URL: "http://127.0.0.1:4567".',
+    ])
+  })
+
   it.each([
     { route: 'replace-only', systemPromptUpdate: undefined },
     { route: 'in-history', systemPromptUpdate: 'in-history' as const },

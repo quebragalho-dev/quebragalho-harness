@@ -79,7 +79,7 @@ async function setup(fatalExit?: number): Promise<SandboxBashExecutor> {
   return ctx.shell as SandboxBashExecutor
 }
 
-async function setupConfiguredRunner(runner: string): Promise<SandboxBashExecutor> {
+async function setupConfiguredRunner(runner: string, mode: 'read-only' | 'workspace-write' = 'read-only'): Promise<SandboxBashExecutor> {
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionProjectionRegistry)
@@ -87,13 +87,24 @@ async function setupConfiguredRunner(runner: string): Promise<SandboxBashExecuto
     runnerCommand: [runner],
     runnerFailureSignatures: ['configured-runner: fatal'],
   })
-  await ctx.plugin(SandboxPolicyService, { mode: 'read-only', workspaceRoot: process.cwd() })
+  await ctx.plugin(SandboxPolicyService, { mode, workspaceRoot: process.cwd() })
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(SandboxBashExecutor, { cwd: process.cwd(), timeoutMs: 5_000 })
   return ctx.shell as SandboxBashExecutor
 }
 
 describe('partial Landlock runner-failure classification', () => {
+  it('reports partial for workspace-write when a configured runner has protected paths to enforce', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-configured-sandbox-runner-'))
+    tempDirs.push(dir)
+    const runner = join(dir, 'runner')
+    await writeFile(runner, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    const bash = await setupConfiguredRunner(runner, 'workspace-write')
+    const result = await run(bash, bash.resolve({ command: 'true' }))
+    expect(result.exitCode).toBe(0)
+    expect(result.sandbox).toEqual({ mode: 'workspace-write', denied: false, enforcement: 'partial' })
+  })
+
   it.each(['missing', 'unexecutable', 'missing-interpreter'] as const)('classifies a %s configured runner through the direct spawn error channel', async (kind) => {
     const dir = await mkdtemp(join(tmpdir(), 'dsh-unusable-sandbox-runner-'))
     tempDirs.push(dir)

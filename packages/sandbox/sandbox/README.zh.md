@@ -56,10 +56,12 @@ kind: "package-reference"
 | 模式 | 效果 |
 |---|---|
 | `read-only` | 拒绝写入，必需 sink（如 `/dev/null`）除外 |
-| `workspace-write` | 允许写入工作区根目录、受支持的额外根目录及后端定义的临时区域 |
+| `workspace-write` | 允许写入工作区根目录、受支持的额外根目录及后端定义的临时区域；受保护路径仍拒绝自主进程写入 |
 | `danger-full-access` | 绕过隔离；消费方直接 spawn 原始 argv |
 
 强制执行逐调用报告：`full` 表示后端管辖模式承诺的每个文件操作，`partial` 表示活动后端或较旧的内核 ABI 只管辖子集——Windows ACL 档与较旧的 Landlock ABI 是当前的部分强制执行情形，需要绝对边界的消费方可以拒绝或向上暴露它们。
+
+受保护路径随每次调用的策略传递。macOS 进程配置会在可写工作区内拒绝这些路径；bwrap 在父目录存在时保护条目，Landlock 与 Windows 保留上游可写根目录行为并报告部分强制执行。文件系统 `write`、`edit` 与 `apply_patch` 工具在修改受保护路径前请求用户审批；即使在 `danger-full-access` 下，删除根目录、home 或整个工作区仍需单独确认。
 
 ### 被拒绝的调用与升权
 

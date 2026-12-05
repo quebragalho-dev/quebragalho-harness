@@ -5,13 +5,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  composeEntries,
   initProfile,
+  loadProfileDirectory,
   PROFILE_PATCH_FILENAME,
   readProfileManifest,
   resolveProfileDir,
   writeProfileManifest,
 } from '@deepseek-ai/dsh-app-boot'
-import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { DEFAULT_PROFILE_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execa } from 'execa'
 import { initializeProfileFromDefault } from '../src/profile-boot.ts'
@@ -60,6 +62,19 @@ function withHome(assertion: (home: string) => void): void {
     rmSync(home, { recursive: true, force: true })
   }
 }
+
+it.each([
+  ['CLI', DEFAULT_PROFILE_BUNDLES],
+  ...Object.entries(PROFILE_TEMPLATES).map(([name, template]) => [name, template.bundles] as const),
+] as const)('resolves %s without telemetry or Session upload plugins', (name, bundles) => {
+  withHome((home) => {
+    const dir = join(home, 'profiles', 'test')
+    initProfile(dir, bundles)
+    const profile = loadProfileDirectory(name, dir, fileURLToPath(new URL('../package.json', import.meta.url)))
+    const rows = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches])
+    expect(rows.filter(row => /(?:dsh-otel|telemetry-otel|product-analytics|session-log-deepseek|ui-settings-session-log|plugin-package-inventory-deepseek)$/u.test(row.name ?? ''))).toEqual([])
+  })
+})
 
 describe('initializeProfileFromDefault', () => {
   it.each(Object.entries(PROFILE_TEMPLATES))(

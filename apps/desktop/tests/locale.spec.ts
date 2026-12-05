@@ -3,6 +3,18 @@ import { describe, expect, it } from 'vitest'
 import { en, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale, ja, zh, es, fr, de, ru, pt } from '../src/locale.ts'
 
 describe('desktop locale dictionaries', () => {
+  it.each(SHIPPED_LOCALE_IDS)('does not show the upstream product name in About for %s', (id) => {
+    expect(resolveDesktopLocale(id).messages.aboutCredits).not.toMatch(/DeepSeek|DSH/iu)
+  })
+
+  it.each(SHIPPED_LOCALE_IDS)('keeps upstream branding out of the Desktop shell copy for %s', (id) => {
+    const messages = resolveDesktopLocale(id).messages
+    for (const [key, value] of Object.entries(messages)) {
+      // The terminal command-management dialog is not exposed by the Desktop menus.
+      if (!key.startsWith('cliCommand')) expect(value, `${id}.${key}`).not.toMatch(/DeepSeek|\bDSH\b/iu)
+    }
+  })
+
   it('uses the same concise Chinese configuration error in the toast and details', () => {
     for (const message of [zh.updateConfigurationRead, zh.updateConfigurationFormat, zh.updateConfigurationChannel]) {
       expect(message).toBe('配置文件异常，更新已暂停')

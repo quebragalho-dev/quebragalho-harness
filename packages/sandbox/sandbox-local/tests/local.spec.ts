@@ -24,6 +24,10 @@ import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from '../s
 
 const RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws' }
 const WW: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/ws' }
+const PROTECTED_WW: SandboxPolicy = {
+  ...WW,
+  protectedPaths: ['/ws/.secret', '/ws/.hooks'],
+}
 
 /** Every temp dir created by this file (fake launchers and runner entries), removed after each test. */
 const tempDirs: string[] = []
@@ -75,6 +79,21 @@ const SEATBELT_RO_PROFILE = '(version 1) (allow default) (deny file-write*) (all
 describe('profile dialects', () => {
   it('bwrap read-only: whole tree read-only with fresh /dev and private PID-scoped /proc, no writable mounts', () => {
     expect(bwrapProfileArgs(RO)).toEqual(['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent'])
+  })
+
+  it('bwrap workspace-write marks a missing protected file read-only when its parent exists', () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'dsh-protected-bwrap-'))
+    tempDirs.push(workspace)
+    const protectedPath = join(workspace, '.mcp.json')
+    const missingParent = join(workspace, 'missing', 'hooks')
+    const args = bwrapProfileArgs({
+      mode: 'workspace-write', workspaceRoot: workspace,
+      protectedPaths: [protectedPath, missingParent],
+    })
+    expect(args).toContain('--ro-bind')
+    expect(args).toContain('/dev/null')
+    expect(args).toContain(protectedPath)
+    expect(args).not.toContain(missingParent)
   })
 
   it('bwrap workspace-write: adds an ephemeral /tmp and rebinds the workspace root', () => {
@@ -137,6 +156,10 @@ describe('profile dialects', () => {
     expect(seatbeltProfileArgs(WW)).toEqual(['-p', `${SEATBELT_RO_PROFILE} ${allow}`])
   })
 
+  it('seatbelt workspace-write denies protected paths after writable grants', () => {
+    expect(seatbeltProfileArgs(PROTECTED_WW)[1]).toContain('(deny file-write* (subpath "/ws/.secret") (subpath "/ws/.hooks"))')
+  })
+
   it('seatbelt workspace-write grants every explicit extra root', () => {
     const ws = mkdtempSync(join(tmpdir(), 'dsh-ws-'))
     const extra = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-extra-')))
@@ -158,6 +181,21 @@ describe('profile dialects', () => {
 })
 
 describe('runnerCommand config', () => {
+  it.each([
+    ['bwrap', 'full'], ['landlock', 'full'], ['windows-acl', 'partial'],
+  ] as const)('preserves %s read-only enforcement but reports partial for protected writable paths', async (runner, enforcement) => {
+    const { sandbox } = await setup({}, {
+      chain: [runner], landlockLauncher: 'landlock-run', windowsAclRunnerArgs: ['windows-acl-runner'],
+    })
+    await expect(sandbox.confine(['true'], { ...PROTECTED_WW, mode: 'read-only' })).resolves.toMatchObject({ enforcement })
+    await expect(sandbox.confine(['true'], PROTECTED_WW)).resolves.toMatchObject({ enforcement: 'partial' })
+  })
+
+  it('keeps a configured runner available with partial protected-path enforcement', async () => {
+    const { sandbox } = await setup({ runnerCommand: ['fake-runner'], runnerFailureSignatures: ['profile rejected'] })
+    await expect(sandbox.confine(['true'], PROTECTED_WW)).resolves.toMatchObject({ enforcement: 'partial' })
+  })
+
   it('a non-empty runnerCommand skips the chain: runner argv + bwrap-shaped profile + -- + caller argv, asserted full', async () => {
     const probeBwrap = vi.fn(() => false)
     const probeLandlock = vi.fn(() => 'unusable' as const)

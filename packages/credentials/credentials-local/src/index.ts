@@ -56,6 +56,9 @@ import type {
   ResolvedCredential,
 } from '@deepseek-ai/dsh-credentials'
 import type { LaunchEnvironmentEntry } from '@deepseek-ai/dsh-launch-environment'
+import { CredentialVaultError, VaultTransaction, type CredentialVault, type VaultContext } from './vault.ts'
+
+export type { CredentialVault, VaultEntry } from './vault.ts'
 
 /** Basename of the credentials document inside the harness home. */
 export const CREDENTIALS_FILENAME = '.credentials.yaml'
@@ -64,7 +67,7 @@ export const CREDENTIALS_FILENAME = '.credentials.yaml'
 export interface Config {
   /** Credentials document path; defaults to `.credentials.yaml` under the harness home. */
   path?: string
-  /** Harness home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** Harness home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.qg-code`. */
   dshHome?: string
   /** Watch the document and hot-publish external edits; defaults to true. */
   watch?: boolean
@@ -527,7 +530,7 @@ function maskCredential(value: string): string {
     : `${chars.slice(0, providerEnd + 5).join('')}${'•'.repeat(hidden)}${chars.slice(-4).join('')}`
 }
 
-/** File-backed credentials provider (`$DSH_HOME/.credentials.yaml`). */
+/** Local file credentials, with one optional native-backed record supplied by the Host. */
 export class LocalCredentialProvider extends CredentialProvider {
   static Config: z<Config> = z.object({
     path: z.string(),
@@ -536,7 +539,19 @@ export class LocalCredentialProvider extends CredentialProvider {
     debounceMs: z.number().min(0).default(100),
   })
 
+  /**
+   * Supply one native record before loading the Desktop profile. Without a provision, all records stay file-backed.
+   * @param ctx - the boot context inherited by the credential provider.
+   * @param vault - private adapter scoped to one record.
+   * @returns The disposer owned by the provisioning context.
+   */
+  static provideVault(ctx: Context, vault: CredentialVault): () => void {
+    return (ctx as VaultContext).provide('credentialVault', vault)
+  }
+
   private readonly spec: ResolvedSpec
+  private readonly vault: CredentialVault | undefined
+  private logout: Promise<void> | 'pending' | undefined
   /**
    * Raw text of the last read or persisted document; `undefined` while the
    * file is absent. Watcher events whose content equals this cache are no-ops,
@@ -566,6 +581,7 @@ export class LocalCredentialProvider extends CredentialProvider {
     // Programmatic construction may bypass Schemastery normalization; resolve
     // the same defaults in one explicit step either way.
     this.spec = resolveSpec(config)
+    this.vault = (ctx as VaultContext).get('credentialVault')
   }
 
   /** The inherited-environment value for a reference, or `undefined` when empty or unset. */
@@ -591,7 +607,16 @@ export class LocalCredentialProvider extends CredentialProvider {
       this.closed = true
       await this.operations
     }
-    await this.loadInitial()
+    try {
+      await this.loadInitial()
+    } catch (error) {
+      if (this.vault === undefined) throw error
+      throw new CredentialVaultError('CREDENTIAL_FILE_UNAVAILABLE')
+    }
+    if (this.vault !== undefined && this.records.has(this.vault.key)) {
+      const state = await this.describeRecord(this.vault.key)
+      if (state.error !== undefined) this.ctx.logger.warn(new CredentialVaultError(state.error).message)
+    }
     if (!this.spec.watch) return
     const watcher = chokidarWatch(await canonicalizeWatchPath(this.spec.filename), {
       ignoreInitial: true,
@@ -667,32 +692,72 @@ export class LocalCredentialProvider extends CredentialProvider {
     await this.write(ref, undefined)
   }
 
-  override readRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
-    return Promise.resolve(this.records.get(key))
+  override async readRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+    if (key !== this.vault?.key) return this.records.get(key)
+    try {
+      const { record } = await this.readProtectedRecord(this.vault)
+      this.assertNotSigningOut()
+      return record
+    } catch (error) {
+      if (error instanceof CredentialVaultError && error.code === 'CREDENTIAL_LOGOUT_PENDING') return undefined
+      throw error
+    }
   }
 
-  override describeRecord(key: CredentialKey): Promise<CredentialRecordInfo> {
+  override async describeRecord(key: CredentialKey): Promise<CredentialRecordInfo> {
+    if (key === this.vault?.key) {
+      try {
+        const { location, record } = await this.readProtectedRecord(this.vault)
+        this.assertNotSigningOut()
+        return record === undefined
+          ? { configured: false, writable: true, storage: location.storage }
+          : { configured: true, writable: true, kind: record.kind, storage: location.storage }
+      } catch (error) {
+        return { configured: false, writable: false, error: protectedCredentialError(error).code }
+      }
+    }
     const stored = this.records.get(key)
     // Presence is the whole fact here: no layer ranks above this document for
     // a record, so nothing can shadow one, and an api-key record carrying
     // neither a key nor environment values is a deliberate statement rather
     // than a blank.
-    if (stored === undefined) return Promise.resolve({ configured: false, writable: true })
-    return Promise.resolve({ configured: true, kind: stored.kind, writable: true })
+    if (stored === undefined) return { configured: false, writable: true }
+    return { configured: true, kind: stored.kind, writable: true }
   }
 
-  override listRecords(): Promise<readonly CredentialRecordEntry[]> {
-    return Promise.resolve([...this.records].map(([key, record]) => ({
+  override async listRecords(): Promise<readonly CredentialRecordEntry[]> {
+    const protectedKey = this.vault?.key
+    const protectedRecord = protectedKey === undefined ? undefined : await this.describeRecord(protectedKey)
+    const entries = [...this.records].flatMap(([key, record]) => key === protectedKey ? [] : [{
       // The parser has already proven every stored key addressable.
       key: parseCredentialKey(key),
       kind: record.kind,
-    })))
+    }])
+    if (protectedKey !== undefined && protectedRecord?.kind !== undefined) {
+      entries.push({ key: protectedKey, kind: protectedRecord.kind })
+    }
+    return entries
   }
 
   override async modifyRecord(
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
   ): Promise<CredentialRecord | undefined> {
+    if (key === this.vault?.key) {
+      this.assertNotSigningOut()
+      return this.withProtectedRecord(this.vault, async (transaction) => {
+        this.assertNotSigningOut()
+        const { location, record } = await transaction.read()
+        this.assertNotSigningOut()
+        const next = await mutate(record)
+        this.assertNotSigningOut()
+        if (next === undefined) return record
+        const saved = await transaction.write(location, next)
+        this.notifyRecordUpdated(key)
+        this.assertNotSigningOut()
+        return saved
+      })
+    }
     if (this.isClosed()) throw new Error(`credentials-local is disposed: cannot modify "${key}"`)
     return this.enqueue(async () => {
       if (this.isClosed()) {
@@ -725,6 +790,7 @@ export class LocalCredentialProvider extends CredentialProvider {
   }
 
   override async deleteRecord(key: CredentialKey): Promise<void> {
+    if (key === this.vault?.key) return this.signOutProtectedRecord(this.vault)
     if (this.isClosed()) throw new Error(`credentials-local is disposed: cannot delete "${key}"`)
     await this.enqueue(async () => {
       if (this.isClosed()) {
@@ -741,6 +807,53 @@ export class LocalCredentialProvider extends CredentialProvider {
         this.notifyRecordUpdated(key)
       }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
     })
+  }
+
+  private assertNotSigningOut(): void {
+    if (this.logout !== undefined) throw new CredentialVaultError('CREDENTIAL_LOGOUT_PENDING')
+  }
+
+  private async readProtectedRecord(vault: CredentialVault): ReturnType<VaultTransaction['read']> {
+    this.assertNotSigningOut()
+    return this.withProtectedRecord(vault, async (transaction) => {
+      this.assertNotSigningOut()
+      return transaction.read()
+    })
+  }
+
+  private signOutProtectedRecord(vault: CredentialVault): Promise<void> {
+    if (this.logout !== undefined && this.logout !== 'pending') return this.logout
+    const task = this.withProtectedRecord(vault, transaction => transaction.remove()).then(() => {
+      this.logout = undefined
+      this.notifyRecordUpdated(vault.key)
+    }, (error: unknown) => {
+      this.logout = 'pending'
+      throw error
+    })
+    this.logout = task
+    return task
+  }
+
+  /** Run a protected operation under the same lock as every credential file writer. */
+  private async withProtectedRecord<T>(vault: CredentialVault, run: (transaction: VaultTransaction) => Promise<T>): Promise<T> {
+    try {
+      return await this.enqueue(async () => {
+        await mkdir(dirname(this.spec.filename), { recursive: true, mode: 0o700 })
+        return withFileLock(this.spec.filename, async () => {
+          await this.reconcileFromDisk()
+          if (this.isClosed()) throw new CredentialVaultError('CREDENTIAL_FILE_UNAVAILABLE')
+          return run(new VaultTransaction(vault, this.spec.filename, this.records.get(vault.key), async (record) => {
+            const text = renderRecord(this.text, vault.key, record)
+            await writeFileAtomic(this.spec.filename, text, { mode: 0o600, dirMode: 0o700 })
+            this.text = text
+            if (record === undefined) this.records.delete(vault.key)
+            else this.records.set(vault.key, record)
+          }))
+        }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
+      })
+    } catch (error) {
+      throw protectedCredentialError(error)
+    }
   }
 
   /** Queue one exclusive document operation behind every earlier one. */
@@ -857,7 +970,7 @@ export class LocalCredentialProvider extends CredentialProvider {
       await this.reconcileFromDisk()
     } catch (error) {
       this.ctx.logger.warn('credentials-local: reload failed at %s; keeping the last good document', this.spec.filename)
-      this.ctx.logger.warn(error)
+      this.ctx.logger.warn(this.vault === undefined ? error : new CredentialVaultError('CREDENTIAL_FILE_UNAVAILABLE').message)
     }
   }
 
@@ -896,6 +1009,10 @@ export class LocalCredentialProvider extends CredentialProvider {
   /** Report top-level keys that resolve nothing; only key names are printed, never values. */
   private warnIgnoredKeys(document: CredentialsDocument): void {
     if (document.ignoredKeys.length === 0) return
+    if (this.vault !== undefined) {
+      this.ctx.logger.warn('credentials-local: ignoring unknown top-level keys; only `refs` and `records` entries resolve')
+      return
+    }
     this.ctx.logger.warn(
       'credentials-local: ignoring unknown top-level keys %s in %s; only `refs` and `records` entries resolve',
       document.ignoredKeys.map(key => JSON.stringify(key)).join(', '),
@@ -925,6 +1042,11 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
     return changed
   }
+}
+
+/** Keep known failures; never give protected callers raw diagnostics. */
+function protectedCredentialError(error: unknown): CredentialVaultError {
+  return error instanceof CredentialVaultError ? error : new CredentialVaultError('CREDENTIAL_FILE_UNAVAILABLE')
 }
 
 export default LocalCredentialProvider

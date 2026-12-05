@@ -115,6 +115,11 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'account/startSignIn': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/watch': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/watchExpiry': 'owner-only', // owner account and sign-in; the served page never reads it
+  'qgAccount/state': 'owner-only',
+  'qgAccount/balance': 'owner-only',
+  'qgAccount/usage': 'owner-only',
+  'qgAccount/keyInfo': 'owner-only',
+  'qgAccount/signOut': 'owner-only',
   'commands/execute': 'owner-only', // owner executes a slash command
   'job/kill': 'owner-only', // owner background jobs
   'session/create': 'owner-only', // owner creates a Session
@@ -150,6 +155,8 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'workspace/create': 'owner-only', // owner creates a Workspace
   'workspace/delete': 'owner-only', // owner deletes a Workspace
   'workspace/initializeDefault': 'owner-only', // owner initializes the default Workspace
+  'workspace/resolveDefaultDirectory': 'owner-only', // owner reads the effective default folder (may be the personal folder)
+  'workspace/setDefaultDirectory': 'owner-only', // owner switches the default Workspace to a picked folder
   'workspace/insertBefore': 'owner-only', // owner reorders Workspaces
   'workspace/insertSessionBefore': 'owner-only', // owner reorders Sessions
   'workspace/pinSession': 'owner-only', // owner pins a Session

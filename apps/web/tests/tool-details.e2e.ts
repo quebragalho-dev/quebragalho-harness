@@ -49,6 +49,16 @@ describe.skipIf(MODE === 'record')('web e2e: compact Tool details', () => {
     try { await browser?.close() } finally { await scaffold?.close() }
   })
 
+  it('draws the user message bubble in both themes', async () => {
+    const bubble = page.locator('[data-message-bubble]').first()
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect.poll(() => bubble.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(234, 234, 234)')
+    expect(await bubble.evaluate(element => getComputedStyle(element).borderRadius)).toBe('18px')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect.poll(() => bubble.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(26, 26, 26)')
+    await page.emulateMedia({ colorScheme: 'light' })
+  })
+
   it('expands every recorded tool through its keyed renderer', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-tool-details'))
     // `[data-chat-call-id]` scopes the keyed tool cells: the Schedule client's

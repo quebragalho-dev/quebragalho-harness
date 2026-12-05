@@ -1,4 +1,4 @@
-/** Ordinary feed polling; policy queries and user-authorized transfers keep their own lifetimes. */
+/** Completion-based polling of the QG release feed. */
 
 import { resolveDurationMs } from './duration-env.ts'
 import type { DesktopUpdateCoordinator } from './update-coordinator.ts'
@@ -12,12 +12,12 @@ export interface DesktopUpdateScheduleConfig {
 }
 
 /**
- * Resolve ordinary-update polling settings without changing mandatory-policy scheduling.
+ * Resolve the release check interval (30 minutes by default) and retry delays.
  * @param env - Desktop process environment.
  * @returns Validated durations and fractional jitter.
  */
 export function resolveDesktopUpdateScheduleConfig(env: NodeJS.ProcessEnv): DesktopUpdateScheduleConfig {
-  const intervalMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS', 600_000)
+  const intervalMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS', 1_800_000)
   const maxBackoffMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_MAX_BACKOFF_MS', Math.max(intervalMs, 3_600_000))
   const jitter = Number(env.DSH_DESKTOP_UPDATE_CHECK_JITTER ?? 0.2)
   if (!Number.isFinite(jitter) || jitter < 0 || jitter > 1 || maxBackoffMs < intervalMs) {
@@ -53,7 +53,7 @@ export class DesktopUpdateSchedule {
   /**
    * Start immediately when due; explicit requests bypass the deadline and share in-flight work.
    * @param manual - Whether a check failure must be visible, including when joining an automatic request.
-   * @param force - Whether policy arrival or explicit intent bypasses the automatic deadline.
+   * @param force - Whether the timer or explicit intent bypasses the automatic deadline.
    * @returns Current state when not due, otherwise the coordinator result. Disposal rejects new work.
    */
   async check(manual = false, force = manual): Promise<DesktopUpdateState> {
@@ -96,7 +96,7 @@ export class DesktopUpdateSchedule {
     this.delay = failed ? Math.min(maxBackoffMs, this.delay * 2) : intervalMs
     const lower = Math.max(1_000, this.delay * (1 - jitter))
     const upper = Math.min(maxBackoffMs, this.delay * (1 + jitter))
-    const delay = Math.round(lower + (upper - lower) * this.random())
+    const delay = failed ? Math.round(lower + (upper - lower) * this.random()) : intervalMs
     this.nextCheck = this.now() + delay
     this.timer = setTimeout(() => {
       void this.check(false, true).catch((error: unknown) => { console.error(error) })

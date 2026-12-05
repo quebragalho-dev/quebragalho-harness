@@ -417,6 +417,7 @@
 
     { "path": "./packages/account/deepseek-account" },
     { "path": "./packages/account/deepseek-auth" },
+    { "path": "./packages/account/qg-account" },
     { "path": "./packages/client/ui-deliverables/tsconfig.host.json" },
     { "path": "./vendor/cosmokit" },
     { "path": "./vendor/schemastery" },
@@ -585,6 +586,7 @@
     { "path": "./packages/llm/llm-deepseek-api-key" },
     { "path": "./packages/llm/llm-deepseek-account" },
     { "path": "./packages/llm/llm-pi-ai" },
+    { "path": "./packages/llm/llm-qg" },
     { "path": "./packages/experimental/llm-mock" },
     { "path": "./packages/shell/bash-local" },
     { "path": "./packages/shell/shell-env" },

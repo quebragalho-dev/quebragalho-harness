@@ -175,7 +175,7 @@ export class LocalFileSystem extends FileSystem {
     const info = await probe(target.targetKey)
     if (signal?.aborted) throw new FsError('stat aborted', 'FS_ABORTED')
     if (!info) return undefined
-    return { version: info.version, type: info.type, size: info.size }
+    return { version: info.version, type: info.type, size: info.size, nlink: info.nlink }
   }
 
   override async lstat(path: string, opts?: { cwd?: string }, signal?: AbortSignal): Promise<FsPathInfo | undefined> {

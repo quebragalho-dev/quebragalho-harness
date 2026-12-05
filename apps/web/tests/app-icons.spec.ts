@@ -2,13 +2,32 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import sharp from 'sharp'
 import {
   APP_ICON_VARIANTS, ICON_OUTPUT_DIRECTORY, MASKABLE_ARTWORK_SCALE, TILE_SOURCE,
-  maskableDocument, roundedDocument, tileDocument,
+  faviconDocument, maskableDocument, roundedDocument, tileDocument,
 } from '../scripts/render-app-icons.ts'
 import { pngSize } from './png-size.ts'
 
 describe('web install icons', () => {
+  it('renders the QG tile with a dark square background and rounded launcher corners', async () => {
+    const source = await readFile(TILE_SOURCE, 'utf8')
+    const sample = async (svg: string, x: number, y: number) => {
+      const { data, info } = await sharp(Buffer.from(svg)).resize(256, 256).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+      const offset = (y * info.width + x) * 4
+      return [...data.subarray(offset, offset + 4)]
+    }
+    expect(await sample(tileDocument(source), 0, 0)).toEqual([5, 5, 5, 255])
+    expect((await sample(roundedDocument(source), 0, 0))[3]).toBe(0)
+  })
+
+  it('ships both favicons from the rounded source tile', async () => {
+    const expected = `${await faviconDocument(await readFile(TILE_SOURCE, 'utf8'))}\n`
+    for (const file of ['favicon.svg', 'favicon-dark.svg']) {
+      expect(await readFile(join(ICON_OUTPUT_DIRECTORY, file), 'utf8')).toBe(expected)
+    }
+  })
+
   it('ships every declared variant at its declared edge', async () => {
     for (const variant of APP_ICON_VARIANTS) {
       expect(pngSize(await readFile(join(ICON_OUTPUT_DIRECTORY, variant.file))))
@@ -23,8 +42,8 @@ describe('web install icons', () => {
     expect(tile).toContain('viewBox="40 32 1024 1024"')
     expect(tile).not.toContain('<g filter="url(#filter0_d_1637_371)">')
     expect(tile).not.toContain(`scale(${MASKABLE_ARTWORK_SCALE})`)
-    expect(tile).toContain('<g filter="url(#filter1_ddi_1637_371)">')
-    expect(tile).toContain(source.match(/<path\b[^>]*>/u)![0])
+    expect(tile).toContain('<g id="tile-artwork">')
+    expect(tile).toContain('fill="#050505"')
     expect(tile).toContain(source.match(/<defs>[\s\S]*<\/defs>/u)![0])
     expect(maskable).toContain(`transform="translate(552 544) scale(${MASKABLE_ARTWORK_SCALE}) translate(-552 -544)"`)
   })
@@ -38,13 +57,12 @@ describe('web install icons', () => {
     expect(rounded).toContain('<clipPath id="install-tile-clip"><rect x="40" y="32" width="1024" height="1024" rx="230"/></clipPath>')
     expect(rounded).not.toContain('<g filter="url(#filter0_d_1637_371)">')
     expect(rounded).not.toContain(`scale(${MASKABLE_ARTWORK_SCALE})`)
-    expect(rounded).toContain(source.match(/<path\b[^>]*>/u)![0])
-    expect(rounded).toContain('<g filter="url(#filter1_ddi_1637_371)">')
+    expect(rounded).toContain('fill="#050505"')
+    expect(rounded).toContain('<g id="tile-artwork">')
     const corner = rounded.match(/<clipPath\b[^>]*><rect\b[^>]*\brx="([^"]+)"/u)![1]
     const tileRects = [...macos.matchAll(/<rect\b[^>]*\bwidth="1024"[^>]*\bheight="1024"[^>]*>/gu)]
-    expect(tileRects).toHaveLength(3)
-    expect(tileRects.map(rect => rect[0].match(/\brx="([^"]+)"/u)?.[1]))
-      .toEqual([corner, corner, corner])
+    expect(tileRects).toHaveLength(1)
+    expect(tileRects[0]![0].match(/\brx="([^"]+)"/u)?.[1]).toBe(corner)
   })
 
   it('clips the tile when another group precedes it', async () => {

@@ -20,6 +20,10 @@ AccountDetails.balance projects recharge wallets in value and promotional wallet
 
 Notification queries return an AccountNotificationBatch with the server's nextPollAfterSeconds and its notifications in server order. Each AccountNotification carries an opaque id, createdAt, a nullable displayUntil, localized title and body, ordered actions, and optional JSON data, never credentials. getNotificationContent reads one notification by id, including consumed ones, and reportNotificationEvent reports displayed, cta_clicked, or dismissed for it. Notification operations use the initiating UI language through x-client-locale, without a language query parameter.
 
+## QG account on Desktop
+
+The [QG account service](../../packages/account/qg-account/README.md) is separate from `deepseekAccount`. It exposes owner-only `qgAccount` reads and local logout in the Desktop profile. The generated `@deepseek-ai/dsh-qg-account/remote` contribution supplies the typed Client methods once mounted with `ctx.remote.$mount`. Web and CLI profiles do not activate the account service.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>
@@ -213,6 +217,66 @@ async authorize(request: DeepSeekAuthRequest, signal?: AbortSignal): Promise<Dee
 ```
 
 Source: [`packages/account/deepseek-auth/src/index.ts`](../../packages/account/deepseek-auth/src/index.ts)
+
+<a id="ctxqgaccount--qgaccount"></a>
+
+### `ctx.qgAccount` — `QgAccount`
+
+Owner-facing account operations for the credential held by the Desktop Host.
+
+```ts cordis-catalog
+/**
+ * Inspect local credential storage without contacting QG.
+ * @returns credential presence, storage failure, or a pending sign-out.
+ */
+@Remote async state(): Promise<QgAccountState>
+
+/**
+ * Read the live wallet without caching a settled response.
+ * @returns wallet balances with their original decimal precision.
+ */
+@Remote balance(): Promise<QgRead<QgBalance>>
+
+/**
+ * Read token usage for the account or this key.
+ * @param query - optional window and scope; omitted fields use QG defaults.
+ * @returns usage counters with the input-plus-output total, or `null` for an unknown total.
+ */
+@Remote usage(query: QgUsageQuery): Promise<QgRead<QgUsage>>
+
+/**
+ * Read non-secret metadata for the current QG key.
+ * @returns the key's metadata without the credential value.
+ */
+@Remote keyInfo(): Promise<QgRead<QgKeyInfo>>
+
+/**
+ * Close admission, cancel local login and reads, and verify credential removal.
+ * @returns the local removal result and a notice that site deletion is separate.
+ */
+@Remote signOut(): Promise<QgSignOut>
+```
+
+Source: [`packages/account/qg-account/src/index.ts`](../../packages/account/qg-account/src/index.ts)
+
+<a id="ctxqgaccountlogin--qgaccountlogin"></a>
+
+### `ctx.qgAccountLogin` — `QgAccountLogin`
+
+Host control of Desktop device-login admission during local removal.
+
+```ts cordis-catalog
+/**
+ * Refuse new attempts immediately and cancel the active one.
+ * @returns completion of the cancellation or any previously admitted commit.
+ */
+pause(): Promise<void>
+
+/** Reopen admission after verified removal. */
+resume(): void
+```
+
+Source: [`packages/account/qg-account/src/types.ts`](../../packages/account/qg-account/src/types.ts)
 
 <a id="deepseek-account-events"></a>
 

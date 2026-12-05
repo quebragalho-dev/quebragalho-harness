@@ -1,4 +1,5 @@
 /** Local Web document and authenticated HTTP forwarding for the application window. */
+import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 
@@ -7,15 +8,36 @@ const MIME: Readonly<Record<string, string>> = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json',
   '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon',
 }
-const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
+const BASE_POLICY = "default-src 'self'; object-src 'none'; base-uri 'none'"
+const CONTENT_POLICY = 'Content-Security-Policy'
+
+function applicationPolicy(nonce: string, host?: string): string {
+  const socket = host === undefined ? '' : ` ${new URL(host).origin.replace(/^http/u, 'ws')}`
+  // Cordis constructs its expression evaluator at import time (vendor/loader/src/config/utils.ts:5).
+  return [BASE_POLICY, `script-src 'self' 'nonce-${nonce}' 'unsafe-eval'`, "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:", `connect-src 'self'${socket}`, "worker-src 'self' blob:", "frame-src 'self' blob:", "frame-ancestors 'none'"].join('; ')
+}
+
+/**
+ * @param request - Application index request before Host readiness.
+ * @returns Empty document that keeps the isolated update preload active while the Host starts.
+ */
+export function desktopStartupDocument(request: Request): Response {
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
+  return new Response(request.method === 'HEAD' ? null : '<!doctype html><meta charset="utf-8">', { headers: {
+    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+    [CONTENT_POLICY]: "default-src 'none'; style-src 'unsafe-inline'; frame-src blob:; frame-ancestors 'none'; base-uri 'none'",
+  } })
+}
 
 /**
  * Read an application-owned static asset; the index waits for asynchronous Host injections.
  * @param request - Local application request.
  * @param root - Packaged Web dist directory.
+ * @param host - Desktop-owned Host URL whose WebSocket the application may connect to.
  * @returns Static response, or a missing/invalid path response.
  */
-export async function serveWebDocument(request: Request, root: string): Promise<Response> {
+export async function serveWebDocument(request: Request, root: string, host?: string): Promise<Response> {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   const url = new URL(request.url)
   let pathname: string
@@ -28,11 +50,17 @@ export async function serveWebDocument(request: Request, root: string): Promise<
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Response(null, { status: 404 })
     throw error
   }
-  const content = pathname === '/' || pathname === '/index.html'
-    ? body.toString().replace('<head>', '<head>' + BOOT) : new Uint8Array(body)
-  return new Response(request.method === 'HEAD' ? null : content, {
-    headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
-  })
+  const headers = new Headers({ 'content-type': MIME[extname(target)] ?? 'application/octet-stream' })
+  let content: string | Uint8Array<ArrayBuffer> = new Uint8Array(body)
+  if (url.hostname === 'app' && (pathname === '/' || pathname === '/index.html')) {
+    const nonce = randomBytes(24).toString('base64')
+    headers.set(CONTENT_POLICY, applicationPolicy(nonce, host))
+    headers.set('cache-control', 'no-store')
+    content = body.toString().replace('<head>', `<head><script id="dsh-desktop-boot" nonce="${nonce}">globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>`)
+  } else if (url.hostname === 'shell' && extname(target) === '.html') {
+    headers.set(CONTENT_POLICY, `${BASE_POLICY}; connect-src 'none'; frame-ancestors 'none'`)
+  }
+  return new Response(request.method === 'HEAD' ? null : content, { headers })
 }
 
 /** Cookie store operations used to remove legacy Host authentication cookies. */
@@ -78,18 +106,21 @@ const PLUGIN_BUNDLE_PATH = /^\/plugins\//u
  * @param request - Request from the application origin.
  * @param host - Owned Host URL.
  * @param cookie - Desktop-private credential carried in the Cookie header for the owned Host.
+ * @param binding - Main-process proof bound to the requesting renderer webContents.
  * @returns Host response without connection-level headers.
  */
-export async function forwardWebRequest(request: Request, host: string, cookie: string): Promise<Response> {
+export async function forwardWebRequest(request: Request, host: string, cookie: string, binding?: string): Promise<Response> {
   const source = new URL(request.url)
   const origin = request.headers.get('origin')
   if (origin !== null && origin !== 'dsh-app://app') return new Response(null, { status: 403 })
+  if (binding === undefined || binding === '') return new Response(null, { status: 403 })
   const target = new URL(host)
   target.pathname = source.pathname
   target.search = source.search
   const headers = new Headers(request.headers)
-  for (const name of ['host', 'origin', 'cookie', 'sec-fetch-site']) headers.delete(name)
+  for (const name of ['host', 'origin', 'cookie', 'sec-fetch-site', 'x-dsh-desktop-binding', 'x-dsh-desktop-internal']) headers.delete(name)
   headers.set('cookie', cookie)
+  headers.set('x-dsh-desktop-binding', binding)
   const init = { method: request.method, headers, body: request.body, signal: request.signal, duplex: 'half', redirect: 'manual' as const }
   const response = await fetch(target, init)
   const outgoing = new Headers(response.headers)

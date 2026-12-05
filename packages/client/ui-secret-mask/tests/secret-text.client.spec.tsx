@@ -16,10 +16,10 @@ const KEY = ['sk', '-', '0123456789abcdef0123456789abcdef'].join('')
 const OTHER = ['sk', '-', 'fedcba9876543210fedcba9876543210'].join('')
 const masked = (value: string): string => value.slice(0, 8) + '*'.repeat(value.length - 8)
 
-function props(raw: string, interactive: boolean, dictionary: Record<string, string> = zh): Props {
+function props(raw: string, interactive: boolean, dictionary: Record<string, string> = zh, display = masked(raw)): Props {
   // The component reads only these owner and locale seats.
   return {
-    node: { id: 'secret', start: 0, end: raw.length, data: { masked: masked(raw) } },
+    node: { id: 'secret', start: 0, end: raw.length, data: { masked: display } },
     raw, interactive, t: makeTranslate(dictionary),
   } as Props
 }
@@ -47,6 +47,37 @@ describe('SecretText', () => {
 
     fireEvent.click(hide)
     expect(run.textContent).toBe(masked(KEY))
+  })
+
+  it.each([
+    { raw: KEY, display: masked(KEY) },
+    { raw: 'pä😀ssword', display: '*********' },
+    { raw: '-----BEGIN KEY-----\nabc😀def\n-----END KEY-----', display: '-----BEGIN KEY-----\n*******\n-----END KEY-----' },
+  ])('preserves text and segments when revealing $display', ({ raw, display }) => {
+    const view = render(<SecretText {...props(raw, true, en, display)} />)
+    const run = view.container.querySelector('[data-secret]')!
+    const value = run.firstElementChild!
+    const before = [...value.children].map(element => element.textContent)
+    expect(value.textContent).toBe(display)
+    expect(run.outerHTML).not.toContain(raw)
+    expect(view.getByRole('button', { name: 'Show secret' }).getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(view.getByRole('button', { name: 'Show secret' }))
+    const after = [...value.children].map(element => element.textContent)
+    expect(after).toHaveLength(before.length)
+    expect(after.join('')).toBe(raw)
+    const selection = window.getSelection()!
+    const range = document.createRange()
+    range.selectNodeContents(value)
+    selection.removeAllRanges()
+    selection.addRange(range)
+    expect(selection.toString()).toBe(raw)
+    selection.removeAllRanges()
+    expect(view.getByRole('button', { name: 'Hide secret' }).getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(view.getByRole('button', { name: 'Hide secret' }))
+    expect(value.textContent).toBe(display)
+    expect(run.outerHTML).not.toContain(raw)
   })
 
   it('starts masked again when a different credential reuses the same element', () => {

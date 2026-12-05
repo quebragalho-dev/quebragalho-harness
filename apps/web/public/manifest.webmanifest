@@ -1,6 +1,6 @@
 {
-  "name": "DeepSeek Harness",
-  "short_name": "DSH",
+  "name": "QG Code",
+  "short_name": "QG Code",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -150,6 +150,16 @@ describe('desktop update coordinator', () => {
     })
   })
 
+  it('keeps a prepared release when installation confirmation is declined', async () => {
+    const f = fixture()
+    f.beforeRestart.mockResolvedValueOnce(false)
+    await f.coordinator.check()
+    await f.coordinator.download('1.1.0-rc.2')
+    expect(await f.coordinator.install('1.1.0-rc.2')).toEqual({ phase: 'ready', version: '1.1.0-rc.2' })
+    expect(f.beforeRestart).toHaveBeenCalledOnce()
+    expect(f.quitAndInstall).not.toHaveBeenCalled()
+  })
+
   it('joins checks and downloads without retargeting a prepared release', async () => {
     const f = fixture()
     const checked = Promise.withResolvers<{ isUpdateAvailable: boolean; updateInfo: { version: string } }>()
@@ -244,10 +254,10 @@ it.each([new DesktopUpdatePreparationError('stop-failed', 'private diagnostic'),
 })
 
 
-it.each(['nightly', 'stable'] as const)('accepts newer prereleases on the selected %s channel', async (channel) => {
+it.each(['nightly', 'stable'] as const)('applies the prerelease setting for the selected %s channel', async (channel) => {
   const f = fixture(channel, '1.0.0')
   expect(f.updater.channel).toBe(channel)
-  expect(f.updater.allowPrerelease).toBe(true)
+  expect(f.updater.allowPrerelease).toBe(channel === 'nightly')
   expect(f.updater.allowDowngrade).toBe(false)
   for (const version of ['1.1.0-alpha.1', '1.1.0-rc.2', '1.1.0']) {
     f.checkForUpdates.mockResolvedValueOnce({ isUpdateAvailable: true, updateInfo: { version } })

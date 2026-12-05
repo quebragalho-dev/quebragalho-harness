@@ -5,7 +5,9 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { SshSandboxProvider } from '../src/index.ts'
 
-const policy: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/remote/link/..' }
+const policy: SandboxPolicy = {
+  mode: 'workspace-write', workspaceRoot: '/remote/link/..', protectedPaths: ['/remote/link/.git'],
+}
 const completeFacts = {
   argv: ['/usr/bin/bwrap', '--', 'true'], enforcement: 'full', denialSignatures: ['EROFS', 'EACCES'],
   runnerFailureRules: [{ allowedExitCodes: [1], fatalSignatures: ['bwrap:'], informationalLines: ['notice'] }],
@@ -37,10 +39,19 @@ describe('SSH sandbox provider', () => {
     const pending = state.ctx.sandbox.confine(argv, policy, controller.signal).then((value) => { settled = true; return value })
     await Promise.resolve()
     expect(settled).toBe(false)
-    expect(state.dispatch).toHaveBeenCalledWith('sandbox', { argv, policy }, controller.signal)
+    expect(state.dispatch).toHaveBeenCalledWith('sandbox', {
+      argv, policy: { ...policy, protectedPaths: ['/remote/link/.git'] },
+    }, controller.signal)
     const response = { ...completeFacts, argv: ['/usr/bin/bwrap', '--', ...argv] }
     result.resolve(response)
     expect(await pending).toEqual(response)
+  })
+
+  it('fails closed when a policy omits protected paths', async () => {
+    const state = await setup()
+    const incomplete = { mode: 'workspace-write' as const, workspaceRoot: '/remote' }
+    await expect(state.ctx.sandbox.confine(['true'], incomplete)).rejects.toThrow('protected paths are missing')
+    expect(state.dispatch).not.toHaveBeenCalled()
   })
 
   it('obtains current backend facts for every execution policy', async () => {

@@ -1,6 +1,6 @@
 /** Generic keyless ACP v1 automation-control conformance over the real dsh profile. */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,6 +39,9 @@ function selectValue(
 describe('standard ACP v1 control surface', () => {
   it('selects, mounts MCP, closes, restarts, resumes, and cancels through the SDK only', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'dsh-acp-control-'))
+    // Session headers record the canonical spelling (see SessionHeader.cwd);
+    // the unresolved mkdtemp spelling still resolves, resumes, and lists through it.
+    const canonicalCwd = await realpath(cwd)
     const persistenceRoot = join(cwd, '.sessions')
     const env = { DSH_CONFORMANCE_PERSISTENCE_ROOT: persistenceRoot, DSH_TELEMETRY_DISABLED: '1' }
     const mcpServers = [{ name: 'fixture', command: process.execPath, args: [mcpServer], env: [] }]
@@ -97,7 +100,7 @@ describe('standard ACP v1 control surface', () => {
       await second.spawned
       await second.client.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
       await expect(second.client.listSessions({ cwd })).resolves.toEqual({
-        sessions: [{ sessionId: created.sessionId, cwd }],
+        sessions: [{ sessionId: created.sessionId, cwd: canonicalCwd }],
       })
       await second.client.resumeSession({ sessionId: created.sessionId, cwd, mcpServers })
       const toolFinished = second.waitForUpdate(update => (

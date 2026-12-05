@@ -1,7 +1,18 @@
-/**
- * Official browser-brand plugin, node half. The empty apply gives Loader a
- * host-side row while the browser half ships through `exports["./client"]`.
- */
+/** Host configuration for browser branding. */
+import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type { BrandConfig } from './types.ts'
 
-/** Host plugin body — this package contributes browser presentation only. */
-export function apply(): void {}
+/** Brand selection synchronized to the browser. */
+export type Config = BrandConfig
+
+/** Validated browser branding selection. */
+export const Config = z.object({
+  brand: z.union(['original', 'qg']).default('original').volatile(),
+})
+
+/** Register the browser-only plugin.
+ * @param _ctx - Host context.
+ * @param _config - Validated branding selection.
+ */
+export function apply(_ctx: Context, _config: Config): void {}

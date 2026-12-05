@@ -986,7 +986,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'abstract readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>',
-        description: 'Read one stored record. The value is returned as its owner wrote it; a GrantRecord payload is not interpreted on the way out.',
+        description: 'Read one stored record in the Host. Resolve again for each request; never cache or serialize a returned record. A GrantRecord payload is not interpreted on the way out.',
         parameters: [{ name: 'key', description: 'the record to read.' }],
         returns: 'the record, or `undefined` while none is stored.',
       },
@@ -1000,7 +1000,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'abstract listRecords(): Promise<readonly CredentialRecordEntry[]>',
         description: 'Enumerate every stored record\'s address and tag. Unlike the reference half, which has no enumeration because configuration surfaces learn which references exist from settings schemas, records have no such discovery path: a surface that cannot list them cannot show what a user is authorized for, nor find an orphan left by an uninstalled plugin.',
         parameters: [],
-        returns: 'every stored record, values excluded.',
+        returns: 'accessible stored records, values excluded. Use {@link describeRecord} for a known key\'s failure state.',
       },
       {
         signature: 'abstract modifyRecord( key: CredentialKey, mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>, ): Promise<CredentialRecord | undefined>',
@@ -3409,6 +3409,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Current profile facts; scheduling and mutation belong to their callers.',
     methods: [
       {
+        signature: 'readonly guidance?: ProfileGuidance | undefined',
+        description: 'Recovery actions available on the launching application.',
+        parameters: [],
+      },
+      {
         signature: 'readonly packageManager?: ProfilePnpmInvocation',
         description: 'Packaged applications supply their bundled runtime instead of a PATH executable.',
         parameters: [],
@@ -3421,6 +3426,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'readonly overlayPaths: readonly string[]',
         description: 'Absolute command-line overlay files in argv order, read on every composition and applied above profile and home patches.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly defaultPatchFiles?: readonly string[]',
+        description: 'Application-owned patch files read on boot and reload, below user patches.',
         parameters: [],
       },
       {
@@ -3630,11 +3640,50 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'readonly protectedFiles: readonly string[]',
+        description: 'Relative protected entries supplied by validated deployment configuration.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly protectedDirectories: readonly string[]',
+        description: 'Relative protected workspace directories supplied by validated deployment configuration.',
+        parameters: [],
+      },
+      {
+        signature: 'readonly protectedHomeDirectories: readonly string[]',
+        description: 'Relative protected home directories supplied by validated deployment configuration.',
+        parameters: [],
+      },
+      {
         signature: 'resolve(request: SandboxPolicyRequest = {}): SandboxExecutionPolicy',
         description: 'Resolve the complete policy for one capability call. An approved explicit mode outranks the session\'s last `sandbox/mode` event, which outranks the deployment default. A session\'s working directory is its workspace-write boundary, so a Host move of the Session moves the boundary; the configured root is the fallback for agentless calls and, without the working-directory service, sessions without a header directory. Configured extra roots and this Session\'s active registrations are snapshotted together; existing operations and processes keep their policy.',
         parameters: [{ name: 'request', description: 'optional session and approved mode override.' }],
         returns: 'the fully resolved per-call mode and absolute workspace root.',
         throws: ['`SandboxInvalidRootError` (`SANDBOX_INVALID_ROOT`) when the session\'s directory is relative or contains a NUL byte.'],
+      },
+      {
+        signature: 'isProtectedPath(path: string, policy: SandboxExecutionPolicy): boolean',
+        description: 'Decide whether one mutation target lies below a protected path.',
+        parameters: [{ name: 'path', description: 'candidate mutation target.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'whether the target resolves under a protected path.',
+      },
+      {
+        signature: 'isWritablePath(path: string, policy: SandboxExecutionPolicy): boolean',
+        description: 'Decide whether a mutation target is inside a root granted to workspace-write.',
+        parameters: [{ name: 'path', description: 'candidate mutation target in execution-world spelling.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'whether the target is under the workspace or an explicit writable root.',
+      },
+      {
+        signature: 'criticalRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined',
+        description: 'Recognize a critical root, home, or workspace removal without executing the command.',
+        parameters: [{ name: 'command', description: 'shell source to inspect without executing it.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'a critical target label when static recognition finds one.',
+      },
+      {
+        signature: 'criticalPowerShellRemovalTarget(command: string, policy: SandboxExecutionPolicy): string | undefined',
+        description: 'Recognize a critical PowerShell removal without executing the command.',
+        parameters: [{ name: 'command', description: 'PowerShell source to inspect without executing it.' }, { name: 'policy', description: 'resolved per-call sandbox policy.' }],
+        returns: 'a critical target label when static recognition finds one.',
       },
       {
         signature: 'registerWritableRoot(session: Session, directory: string): () => void',
@@ -5740,6 +5789,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the durable Workspace, or undefined when first-use initialization is ineligible; creates no Session or message.',
       },
       {
+        signature: '@Remote(\'resolveDefaultDirectory\') async resolveDefaultDirectory(signal: AbortSignal): Promise<WorkspaceDefaultDirectoryValue>',
+        description: 'Read the effective default Workspace directory without creating anything. Reports the marked default\'s path, or the composed first-use candidate while none is marked, so settings surfaces never guess the Host folder.',
+        parameters: [{ name: 'signal', description: 'caller lifetime; cancels the system directory lookup.' }],
+        returns: 'the effective path, the personal-folder restore target, and whether the default was switched away from it.',
+      },
+      {
+        signature: '@Remote(\'setDefaultDirectory\') async setDefaultDirectory(request: WorkspaceSetDefaultDirectoryRequest): Promise<WorkspaceValue>',
+        description: 'Mark the Workspace owning an existing directory as the default, reusing its registration or creating one for it. The previous default keeps its registration, sessions, and order as an ordinary Workspace; nothing is renamed, moved, or deleted on disk.',
+        parameters: [{ name: 'request', description: 'existing directory to mark as the default Workspace.' }],
+        returns: 'the Workspace now marked as the default.',
+      },
+      {
         signature: '@Remote(\'rename\') rename(request: WorkspaceRenameRequest): Promise<WorkspaceValue>',
         description: 'Rename one Workspace to a unique non-blank title.',
         parameters: [{ name: 'request', description: 'Workspace identity and proposed title.' }],
@@ -5858,10 +5919,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the existing or newly durable workspace.',
       },
       {
-        signature: 'initializeDefault(resolveDirectory: () => Promise<string>): Promise<Workspace | undefined>',
+        signature: 'initializeDefault(resolveDirectory: () => Promise<{ readonly path: string; readonly create: boolean }>): Promise<Workspace | undefined>',
         description: 'Initialize the default Workspace only while both the registry and Session history are empty. Repeated requests reuse its durable identity; deleting that registration permanently disables automatic creation.',
-        parameters: [{ name: 'resolveDirectory', description: 'resolve the absolute directory; called only for eligible creation, inside the registry mutation queue. Missing directories are created recursively before registration, and the initial title is the requested directory\'s own final segment — not the canonical one, so a symlink at that path does not retitle the Workspace after its target. After resolution, caller cancellation does not roll back creation or registration.' }],
+        parameters: [{ name: 'resolveDirectory', description: 'resolve the absolute directory and whether it may be created; called only for eligible creation, inside the registry mutation queue. The initial title is the requested directory\'s own final segment — not the canonical one, so a symlink at that path does not retitle the Workspace after its target. After resolution, caller cancellation does not roll back creation or registration.' }],
         returns: 'the initialized Workspace, or undefined when automatic creation is ineligible.',
+      },
+      {
+        signature: 'getDefaultWorkspace(): Workspace | undefined',
+        description: 'Look up the default Workspace without creating one. Unlike initializeDefault, a missing registration stays missing, so settings surfaces can read the effective default without first-use side effects.',
+        parameters: [],
+        returns: 'the marked default Workspace, or `undefined` when none is marked.',
+      },
+      {
+        signature: 'setDefaultWorkspaceByPath(path: string): Promise<Workspace>',
+        description: 'Mark the Workspace owning an existing directory as the default, reusing its registration (title, sessions, and order stay untouched) or creating one for it. Nothing is renamed, moved, or deleted: the previous default keeps its registration as an ordinary Workspace. Runs inside the same mutation queue as initializeDefault, so a concurrent first-use boot and an explicit switch serialize instead of racing.',
+        parameters: [{ name: 'path', description: 'existing directory to mark as the default Workspace, in a fully qualified spelling.' }],
+        returns: 'the Workspace now marked as the default.',
       },
       {
         signature: 'get(id: WorkspaceId): Workspace | undefined',
@@ -7845,8 +7918,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CredentialRecordEntry {\n    key: CredentialKey;\n    kind: CredentialRecord[\'kind\'];\n}',
   },
   {
+    name: 'CredentialRecordErrorCode',
+    declaration: 'export type CredentialRecordErrorCode = \'CREDENTIAL_FILE_UNAVAILABLE\' | \'CREDENTIAL_INVALID_RECORD\' | \'CREDENTIAL_LOGOUT_PENDING\' | \'CREDENTIAL_MIGRATION_PENDING\' | \'CREDENTIAL_VAULT_CONFLICT\' | \'CREDENTIAL_VAULT_UNAVAILABLE\';',
+  },
+  {
     name: 'CredentialRecordInfo',
-    declaration: 'export interface CredentialRecordInfo {\n    configured: boolean;\n    kind?: CredentialRecord[\'kind\'];\n    writable: boolean;\n}',
+    declaration: 'export interface CredentialRecordInfo {\n    configured: boolean;\n    kind?: CredentialRecord[\'kind\'];\n    writable: boolean;\n    storage?: \'file\' | \'vault\';\n    error?: CredentialRecordErrorCode;\n}',
   },
   {
     name: 'CredentialRef',
@@ -8638,7 +8715,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FsInfo',
-    declaration: 'export interface FsInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'other\';\n    size?: number;\n}',
+    declaration: 'export interface FsInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'other\';\n    size?: number;\n    nlink?: number;\n}',
   },
   {
     name: 'FsMoveOutcome',
@@ -10157,6 +10234,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ProductTelemetryRecord = OTelEventRecord;',
   },
   {
+    name: 'ProfileGuidance',
+    declaration: 'export interface ProfileGuidance {\n    readonly kind: \'qg-desktop\';\n    readonly issueUrl: string;\n}',
+  },
+  {
     name: 'ProfilePnpmInvocation',
     declaration: 'export interface ProfilePnpmInvocation {\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly env: Readonly<Record<string, string>>;\n}',
   },
@@ -10594,7 +10675,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxExecutionPolicy',
-    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    additionalWritableRoots?: readonly string[];\n    sessionId?: SessionId;\n}',
+    declaration: 'export interface SandboxExecutionPolicy {\n    mode: SandboxMode;\n    workspaceRoot: string;\n    additionalWritableRoots?: readonly string[];\n    sessionId?: SessionId;\n    protectedPaths?: readonly string[];\n}',
   },
   {
     name: 'SandboxMode',
@@ -12957,6 +13038,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceCreateValue {\n    readonly workspace: WorkspaceView;\n    readonly created: boolean;\n}',
   },
   {
+    name: 'WorkspaceDefaultDirectoryValue',
+    declaration: 'export interface WorkspaceDefaultDirectoryValue {\n    readonly path: string;\n    readonly systemDefault: string;\n    readonly userOverridden: boolean;\n}',
+  },
+  {
     name: 'WorkspaceDeleteRequest',
     declaration: 'export interface WorkspaceDeleteRequest {\n    readonly workspaceId: WorkspaceId;\n}',
   },
@@ -13051,6 +13136,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceRenameRequest',
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'WorkspaceSetDefaultDirectoryRequest',
+    declaration: 'export interface WorkspaceSetDefaultDirectoryRequest {\n    readonly path: string;\n}',
   },
   {
     name: 'WorkspaceUnarchiveSessionRequest',

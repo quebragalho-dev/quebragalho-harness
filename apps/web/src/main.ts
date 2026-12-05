@@ -21,6 +21,9 @@ try {
   if (desktop !== undefined) {
     const gate = (globalThis as { __DSH_BOOT_READY__?: PromiseWithResolvers<void> }).__DSH_BOOT_READY__
     if (gate === undefined) throw new Error('desktop web: boot readiness is missing')
+    const boot = document.getElementById('dsh-desktop-boot')
+    if (!(boot instanceof HTMLScriptElement) || !boot.nonce) throw new Error('desktop web: CSP nonce is missing')
+    const { nonce } = boot
     void desktop.ready().then(async ({ injections, streamBaseUrl }) => {
       const transport = globalThis as { __DSH_TRANSPORT__?: { ownsHost: boolean; streamBaseUrl: string } }
       transport.__DSH_TRANSPORT__ = { ownsHost: true, streamBaseUrl }
@@ -30,7 +33,7 @@ try {
         script.onload = () => { resolve() }
         script.onerror = () => { reject(new Error(`desktop web: failed to load ${src}`)) }
         document.head.append(script)
-      }))
+      }), nonce)
       gate.resolve()
     }).catch((error: unknown) => { gate.reject(error) })
   }

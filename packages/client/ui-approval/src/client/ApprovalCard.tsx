@@ -47,8 +47,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
     event.stopPropagation()
-    // oxlint-disable-next-line typescript/no-deprecated -- IME 229 covers engines without isComposing.
-    if (event.repeat || composing.current || compositionEnded.current || event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (event.repeat || composing.current || compositionEnded.current || event.nativeEvent.isComposing
+      || Reflect.get(event.nativeEvent, 'keyCode') === 229) return
     answer(event.key === 'Enter' ? onAllow : onReject)
   }
   return (
@@ -81,10 +81,10 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           <Button variant="outline" className={css.reject} disabled={answered} onClick={() => { answer(onReject) }}>
             {t('reject')}
           </Button>
-          <Button variant={onAlways === undefined ? 'primary' : 'outline'} disabled={answered} onClick={() => { answer(onAllow) }}>
+          <Button variant="primary" disabled={answered} onClick={() => { answer(onAllow) }}>
             {allowLabel ?? t('allowOnce')}
           </Button>
-          {onAlways !== undefined && <Button variant="primary" disabled={answered} onClick={() => { answer(onAlways) }}>
+          {onAlways !== undefined && <Button variant="outline" disabled={answered} onClick={() => { answer(onAlways) }}>
             {t('allowAlways')}
           </Button>}
         </div>

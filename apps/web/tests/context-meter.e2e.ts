@@ -28,10 +28,15 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         const tripwire = watchConsole(page)
         await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
         await connectFreshWorkspace(page, scaffold.workspaceCwd)
-        const card = page.locator('[data-composer-card]')
-        expect(await card.evaluate(element =>
-          element.parentElement!.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom,
-        )).toBe(0)
+        const composer = page.locator('[data-composer-root]')
+        const dock = composer.locator('[data-composer-dock]')
+        expect(await composer.evaluate((element) => {
+          const row = element.querySelector('[data-composer-card]')!.nextElementSibling!
+          return {
+            buttons: row.querySelectorAll('button').length,
+            bottomGap: element.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom,
+          }
+        })).toEqual({ buttons: 2, bottomGap: 0 })
         const prompts = fixtureUserPrompts(await readFile(fixture, 'utf8'))
         expect(prompts).toHaveLength(1)
         const settled = scaffold.whenTurnSettled()
@@ -39,17 +44,14 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         await input.fill(prompts[0]!)
         await input.press('Enter')
         await settled
-        const trigger = page.getByRole('button', { name: /% of context used$/ })
+        const trigger = dock.getByRole('button', { name: /% of context used$/ })
         await trigger.waitFor()
         expect(await trigger.textContent()).toMatch(/^\d+%$/)
         expect(await page.getByRole('button', { name: /tok · Cache hit/ }).count()).toBe(withStats ? 1 : 0)
-        expect(await card.evaluate((element) => {
-          const dock = element.nextElementSibling!
-          return {
-            above: getComputedStyle(dock).paddingTop,
-            below: getComputedStyle(element.parentElement!).paddingBottom,
-          }
-        })).toEqual({ above: '4px', below: '4px' })
+        expect(await dock.evaluate(element => ({
+          above: getComputedStyle(element).paddingTop,
+          below: getComputedStyle(element.parentElement!).paddingBottom,
+        }))).toEqual({ above: '4px', below: '4px' })
         await trigger.click()
         const panel = page.getByRole('dialog', { name: 'of context used', exact: true })
         await panel.waitFor()
@@ -80,8 +82,8 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         const panels = [
           { trigger, name: 'of context used' },
           ...withStats ? [
-            { trigger: page.locator('[data-composer-stat="activity"] button'), name: 'Session statistics' },
-            { trigger: page.locator('[data-composer-stat="usage"] button'), name: 'Token usage' },
+            { trigger: dock.locator('[data-composer-stat="activity"] button'), name: 'Session statistics' },
+            { trigger: dock.locator('[data-composer-stat="usage"] button'), name: 'Token usage' },
           ] : [],
         ]
         for (const details of panels) {

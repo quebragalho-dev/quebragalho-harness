@@ -14,6 +14,7 @@ import {
 // (client bundle purity gate).
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { parseLocaleBootstrap, type LocaleBootstrap, type LocaleBridge } from './bootstrap.ts'
+import { desktopLocaleText } from './desktop.ts'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import {
@@ -441,6 +442,16 @@ export class LocaleRuntime {
   }
 
   /**
+   * Read the dictionaries currently registered by the Client composition.
+   * @returns Immutable namespace, locale, and dictionary records for diagnostics and composition tests.
+   */
+  getRegisteredDictionaries(): readonly { readonly namespace: string; readonly locale: string; readonly entries: Readonly<LocaleDict> }[] {
+    return Object.freeze([...this.dicts].flatMap(([namespace, locales]) => [...locales].map(([locale, entries]) => Object.freeze({
+      namespace, locale, entries: Object.freeze({ ...entries }),
+    }))))
+  }
+
+  /**
    * Bind a declared namespace to a translate function typed to its
    * dictionary key union (plus the shared common vocabulary) — the same key
    * domain the framework-injected `t` seat carries. The returned reference
@@ -481,7 +492,7 @@ export class LocaleRuntime {
     const locales = this.dicts.get(ns)
     for (const locale of chain) {
       const value = locales?.get(localeKey(locale))?.[key]
-      if (value !== undefined) return value
+      if (value !== undefined) return desktopLocaleText(ns, locale, key, value)
     }
     return undefined
   }

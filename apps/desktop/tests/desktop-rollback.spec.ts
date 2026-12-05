@@ -99,7 +99,7 @@ it('reconstructs a nightly rollback plan from a stable-marked retained package',
       githubApp: { clientId: 'app', privateKeyFile: join(root, 'absent-app.pem') },
     }))
     const commit = 'b'.repeat(40)
-    const base = 'deepseek-harness-1.0.0-win-x64'
+    const base = 'qg-code-1.0.0-win-x64'
     const exeBytes = 'signed exe bytes'
     await writeFile(join(artifacts, `${base}.exe`), exeBytes)
     await writeFile(join(artifacts, `${base}.exe.blockmap`), 'blockmap')
@@ -107,7 +107,7 @@ it('reconstructs a nightly rollback plan from a stable-marked retained package',
       schemaVersion: 1, channel: 'stable', target: 'win-x64', environment: 'production', version: '1.0.0', commit, dirty: false,
       publicUrl: 'https://download.deepseek.com/dsh-desk/feeds/win-x64/',
     }))
-    await writeFile(join(artifacts, 'stable.yml'), JSON.stringify({
+    await writeFile(join(artifacts, 'win-x64-stable.yml'), JSON.stringify({
       version: '1.0.0', files: [{ url: `${base}.exe`, size: Buffer.byteLength(exeBytes),
         sha512: createHash('sha512').update(exeBytes).digest('base64') }],
     }))
@@ -127,9 +127,9 @@ it('reconstructs a nightly rollback plan from a stable-marked retained package',
     expect(`${rollbackPlan.bucket}/${rollbackPlan.publicUrl}nightly`)
       .toBe('prod-1250000000/https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly')
     expect(rollbackPlan.artifacts.map(file => file.key)).toEqual([
-      'dsh-desk/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe',
-      'dsh-desk/bin/win-x64/deepseek-harness-1.0.0-win-x64.exe.blockmap',
-      'dsh-desk/feeds/win-x64/nightly.yml',
+      'dsh-desk/bin/win-x64/qg-code-1.0.0-win-x64.exe',
+      'dsh-desk/bin/win-x64/qg-code-1.0.0-win-x64.exe.blockmap',
+      'dsh-desk/feeds/win-x64/win-x64-nightly.yml',
     ])
   } finally { await rm(root, { recursive: true, force: true }) }
 })

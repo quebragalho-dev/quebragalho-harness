@@ -1,4 +1,4 @@
-/** Build the ZIP and DMG from separate signed application copies with overlapping notarization. */
+/** Build a notarized preview DMG or overlapping release DMG and update ZIP lanes. */
 
 import { execFile } from 'node:child_process'
 import { mkdtemp, rename, rm, stat } from 'node:fs/promises'
@@ -12,8 +12,11 @@ import {
 } from './desktop-release-environment.mjs'
 import {
   desktopUpdateMetadataFilename,
-  resolveDesktopAutoUpdateConfig,
+  resolveDesktopUpdateChannel,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { desktopArtifactBase } from '@deepseek-ai/dsh-desktop-publisher/desktop-product-names.mjs'
+import { desktopGitHubMetadataName, desktopGitHubUpdateUrl } from '@deepseek-ai/dsh-desktop-publisher/desktop-github-update.mjs'
+import { desktopArtifactOutput, desktopTargetBuildPaths, macOSApplicationPath } from './desktop-build-paths.mjs'
 import { verifyMacOSAppUpdateConfig } from './macos-app-update-config.mjs'
 import { verifyMacOSNotarizedApplication, verifyMacOSSignature } from './verify-macos-signature.mjs'
 
@@ -31,6 +34,8 @@ export interface MacOSArtifactRequest {
   readonly arch: 'arm64' | 'x64'
   readonly version: string
   readonly artifactsRoot: string
+  /** Build only the notarized DMG; omitting this selects release DMG and ZIP. */
+  readonly preview?: boolean
   readonly environment: NodeJS.ProcessEnv
 }
 
@@ -58,33 +63,58 @@ async function timed(label: string, action: () => Promise<void>, secrets: readon
   process.stdout.write(`desktop macOS packaging: ${label} completed in ${((performance.now() - start) / 1000).toFixed(2)}s\n`)
 }
 
+async function requireArtifact(file: string): Promise<void> {
+  const details = await stat(file)
+  if (!details.isFile() || details.size === 0) {
+    throw new Error(`desktop macOS packaging: missing or empty artifact ${file}`)
+  }
+}
+
 /**
  * Notarize independent App/DMG copies concurrently, then promote their completed artifacts.
  * Both lanes settle before cleanup or rejection. The ZIP contains a stapled App; the DMG
  * carries its own ticket and encloses the signed App without an individually stapled ticket.
+ * Preview runs the DMG lane only, with no update metadata.
  * @param request - Signed directory build, release version, architecture, and credentials.
  * @param build - Runs electron-builder with publishing disabled; resolves only after its DMG
  * notarization and verification hook succeeds, and rejects on build or hook failure.
  * @param apple - Apple signing, copying, and notarization operations.
- * @returns Resolves after both qualified payloads, ZIP metadata, and the stapled App are in the final directory.
+ * @returns Resolves after the notarized DMG, and in release mode the ZIP, metadata and stapled App, reach the final directory.
  */
 export async function packageMacOSArtifacts(
   request: MacOSArtifactRequest,
   build: (artifact: DesktopPrepackagedArtifact) => Promise<void>,
   apple: MacOSArtifactOperations = operations,
 ): Promise<void> {
-  const { arch, version, artifactsRoot, environment } = request
+  const { arch, version, artifactsRoot, environment, preview = false } = request
+  const target = `mac-${arch}` as const
+  const { suffix } = desktopArtifactOutput(desktopTargetBuildPaths(target, environment), {
+    unsigned: false, skipNotarization: false, preview,
+  })
+  const base = desktopArtifactBase(version, target, suffix)
   const secrets = Object.entries(environment).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
   const expected = resolveMacOSSigningEnvironment(environment)
-  const credentials = resolveMacOSNotarizationEnvironment(environment)
-  const update = resolveDesktopAutoUpdateConfig(environment, 'darwin', arch)
-  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
+  const appPath = macOSApplicationPath(artifactsRoot, arch)
   const root = await mkdtemp(join(dirname(artifactsRoot), 'notarization-'))
   const zipApp = join(root, 'zip', basename(appPath))
   const dmgApp = join(root, 'dmg', basename(appPath))
   const zipOutput = join(root, 'zip-artifacts')
   const dmgOutput = join(root, 'dmg-artifacts')
+  const dmgLane = () => timed('DMG creation and notarization', async () => {
+    await build({ format: 'dmg', appPath: dmgApp, output: dmgOutput })
+  }, secrets)
   try {
+    if (preview) {
+      await apple.copyApp(appPath, dmgApp)
+      apple.verifySignature(dmgApp, expected)
+      await dmgLane()
+      const dmg = `${base}.dmg`
+      await requireArtifact(join(dmgOutput, dmg))
+      await rename(join(dmgOutput, dmg), join(artifactsRoot, dmg))
+      return
+    }
+    const credentials = resolveMacOSNotarizationEnvironment(environment)
+    const update = { publicUrl: desktopGitHubUpdateUrl, channel: resolveDesktopUpdateChannel(environment) }
     await verifyMacOSAppUpdateConfig(appPath, update)
     await apple.copyApp(appPath, zipApp)
     await apple.copyApp(appPath, dmgApp)
@@ -98,9 +128,7 @@ export async function packageMacOSArtifacts(
         apple.verifyNotarization(zipApp, expected)
         await build({ format: 'zip', appPath: zipApp, output: zipOutput })
       }, secrets),
-      timed('DMG creation and notarization', async () => {
-        await build({ format: 'dmg', appPath: dmgApp, output: dmgOutput })
-      }, secrets),
+      dmgLane(),
     ])
     const failures = results.filter(result => result.status === 'rejected')
     if (failures.length > 0) {
@@ -110,22 +138,17 @@ export async function packageMacOSArtifacts(
     await verifyMacOSAppUpdateConfig(dmgApp, update)
     apple.verifySignature(zipApp, expected)
     apple.verifySignature(dmgApp, expected)
-    const base = `deepseek-harness-${version}-mac-${arch}`
     const artifacts = [
       [dmgOutput, `${base}.dmg`],
       [zipOutput, `${base}.zip`],
       [zipOutput, `${base}.zip.blockmap`],
-      [zipOutput, desktopUpdateMetadataFilename(version, 'darwin', update.channel)],
+      [zipOutput, desktopUpdateMetadataFilename(version, 'darwin', update.channel), desktopGitHubMetadataName(target, update.channel)],
     ] as const
     for (const [output, filename] of artifacts) {
-      const file = join(output, filename)
-      const details = await stat(file)
-      if (!details.isFile() || details.size === 0) {
-        throw new Error(`desktop macOS packaging: missing or empty artifact ${file}`)
-      }
+      await requireArtifact(join(output, filename))
     }
-    for (const [output, filename] of artifacts) {
-      await rename(join(output, filename), join(artifactsRoot, filename))
+    for (const [output, filename, destination = filename] of artifacts) {
+      await rename(join(output, filename), join(artifactsRoot, destination))
     }
     await rm(appPath, { recursive: true })
     await rename(zipApp, appPath)

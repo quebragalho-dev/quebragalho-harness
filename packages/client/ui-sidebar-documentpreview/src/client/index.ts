@@ -93,7 +93,7 @@ export const inject = ['slots', 'locale', 'sidebarRightTabs', 'remote', 'remote.
 /**
  * Client plugin body: register the type, its dictionaries, its body, and its chip title.
  * @param ctx - client root context carrying the registry, slots, copy, and file readers.
- * @param config - Host-synced Office and Excel limits, read once here; an absent value uses the schema defaults.
+ * @param config - Host-synced preview settings, read once here; absent values use the schema defaults.
  */
 export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewConfig>): void {
   const previews = new DocumentPreviewRegistry()
@@ -131,7 +131,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
   )), 'ui-sidebar-documentpreview: text title')
   registerText(ctx)
   registerMarkdown(ctx)
-  registerHtml(ctx)
+  registerHtml(ctx, config.interactiveHtml.get() ?? true)
   registerImage(ctx)
   registerPdf(ctx)
   registerOffice(ctx, config.office.get() ?? OFFICE_DEFAULTS)

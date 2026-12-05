@@ -10,16 +10,38 @@ import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-execu
 import { installDesktopUpdateProvider } from './updates/electron-updater/provider.ts'
 import { DesktopUpdatePreparationError, downloadFailureDetails } from './update-error.ts'
 import type { DesktopUpdateChannel } from './update-channel.ts'
-import type { DesktopUpdateConfigVersion } from './update-settings.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
+import { VerifiedDesktopUpdateManifest } from '@deepseek-ai/dsh-desktop-publisher/desktop-update-manifest.mjs'
+
+interface CheckedRelease {
+  readonly version: string
+  readonly manifest: VerifiedDesktopUpdateManifest | undefined
+}
+
+type Release = { kind: 'none' } | (CheckedRelease & (
+  { kind: 'checked' } | { kind: 'downloaded' | 'handed-off'; readonly verifiedPath: string | undefined }
+))
+
+function libraryInstallerPath(updater: AppUpdater): string | null | undefined {
+  // NSIS and AppImage both read this protected BaseUpdater getter when they install.
+  return (updater as AppUpdater & { readonly installerPath?: string | null }).installerPath
+}
+
+async function verifyInstaller(updater: AppUpdater, manifest: VerifiedDesktopUpdateManifest, path: string): Promise<void> {
+  if (libraryInstallerPath(updater) !== path) throw new Error('desktop update: installer path changed after download')
+  await manifest.verifyFile(path)
+  if (libraryInstallerPath(updater) !== path) throw new Error('desktop update: installer path changed during verification')
+}
 
 const { autoUpdater } = electronUpdater
 
 /** Owns one updater target until its download and installation settle. */
 export class DesktopUpdateCoordinator {
   private current: DesktopUpdateState = { phase: 'idle' }
-  private release: { kind: 'none' } | { kind: 'checked' | 'downloaded' | 'handed-off'; version: string } = { kind: 'none' }
+  private release: Release = { kind: 'none' }
+  private downloadAnnounced = false
+  private readonly requireSignedManifest: boolean
   private disposed = false
   private generation = 0
   private switching = 0
@@ -39,7 +61,7 @@ export class DesktopUpdateCoordinator {
 
   private readonly onDownloaded = (info: UpdateInfo): void => {
     if (this.downloadGeneration !== this.generation || this.downloadOperation === undefined || info.version !== this.candidate) return
-    this.release = { kind: 'downloaded', version: info.version }
+    this.downloadAnnounced = true
   }
 
   private readonly onError = (error: Error): void => {
@@ -58,7 +80,6 @@ export class DesktopUpdateCoordinator {
    * @param downloadResult - Once per completed download attempt, including platform preparation failures.
    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
    * @param discard - Clears settled library targets and platform resources before another channel is used.
-   * @param feedState - Samples current settings config generation, unlock status, and bundled dsh version for feed headers.
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
@@ -69,12 +90,8 @@ export class DesktopUpdateCoordinator {
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
     private channel: DesktopUpdateChannel = 'nightly',
     private readonly discard: (updater: AppUpdater) => Promise<void> = discardDesktopUpdate,
-    private readonly feedState?: () => {
-      readonly configVersion: DesktopUpdateConfigVersion
-      readonly unlocked: boolean
-      readonly bundledDshVersion?: string
-    },
   ) {
+    this.requireSignedManifest = updater === autoUpdater && (process.platform === 'win32' || process.platform === 'linux')
     if (updater === autoUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
       // Real-Electron qualification exercises the pinned dependency integration.
@@ -83,17 +100,7 @@ export class DesktopUpdateCoordinator {
         Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
         (authInfo, callback) => { updater.emit('login', authInfo, callback) },
       )
-      installDesktopUpdateProvider(updater, () => {
-        const state = this.feedState?.()
-        const clientVersion = this.currentVersion()
-        return {
-          configVersion: state?.configVersion ?? '0',
-          channel: this.channel,
-          channelSource: state?.unlocked === true ? 'explicit' : 'default',
-          clientVersion,
-          bundledDshVersion: state?.bundledDshVersion ?? clientVersion,
-        }
-      })
+      installDesktopUpdateProvider(updater)
     }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false
@@ -201,18 +208,31 @@ export class DesktopUpdateCoordinator {
       await this.checkOperation
       if (generation !== this.generation) return this.current
       this.assertLive()
-      if (this.candidate === undefined) throw new Error('desktop update: no checked update is available')
-      if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
+      const release = this.release
+      if (release.kind !== 'checked') throw new Error('desktop update: no checked update is available')
+      if (version !== release.version) throw new Error('desktop update: download confirmation is stale')
+      this.downloadAnnounced = false
       this.setState({ phase: 'downloading', version, percent: 0 })
       try {
-        await this.updater.downloadUpdate(this.cancellation)
-        if (generation !== this.generation || this.disposed) return this.current
-        if (!this.downloaded) throw new Error('desktop update: platform preparation did not report readiness')
+        const files = await this.updater.downloadUpdate(this.cancellation)
+        if (!this.ownsDownload(generation)) return this.current
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- The updater event runs while downloadUpdate is awaited.
+        if (!this.downloadAnnounced) throw new Error('desktop update: platform preparation did not report readiness')
+        let verifiedPath: string | undefined
+        if (release.manifest !== undefined) {
+          const [file] = files
+          if (files.length !== 1 || file === undefined) throw new Error('desktop update: expected one signed installer')
+          this.setState({ phase: 'verifying', version, percent: 100 })
+          await verifyInstaller(this.updater, release.manifest, file)
+          if (!this.ownsDownload(generation)) return this.current
+          verifiedPath = file
+        }
+        this.release = { ...release, kind: 'downloaded', verifiedPath }
         this.downloadResult?.(true)
         return this.setState({ phase: 'ready', version })
       } catch (error) {
-        if (generation !== this.generation || this.disposed) return this.current
-        this.release = { kind: 'checked', version }
+        if (!this.ownsDownload(generation)) return this.current
+        this.release = release
         this.downloadResult?.(false, error instanceof DesktopUpdatePreparationError ? error.kind : 'download_failed')
         return this.setState(this.failure(error, 'download'))
       }
@@ -230,13 +250,26 @@ export class DesktopUpdateCoordinator {
     this.assertLive()
     if (revision !== this.generation) return this.current
     if (this.configurationError !== undefined || this.switching > 0) throw new Error('desktop update: channel selection is not ready')
-    if (!this.downloaded || this.downloadOperation !== undefined || version !== this.candidate) throw new Error('desktop update: confirmed target is not ready')
+    const release = this.release
+    if ((release.kind !== 'downloaded' && release.kind !== 'handed-off') || this.downloadOperation !== undefined || version !== release.version) {
+      throw new Error('desktop update: confirmed target is not ready')
+    }
     this.installOperation ??= Promise.resolve().then(async () => {
       this.setState({ phase: 'installing', version })
       try {
         if (!await this.beforeRestart()) return this.setState({ phase: 'ready', version })
         this.assertLive()
-        this.release = { kind: 'handed-off', version }
+        if (release.manifest !== undefined) {
+          try {
+            if (release.verifiedPath === undefined) throw new Error('desktop update: no verified installer to hand off')
+            await verifyInstaller(this.updater, release.manifest, release.verifiedPath)
+          } catch (error) {
+            this.release = { kind: 'none' }
+            throw error
+          }
+          this.assertLive()
+        }
+        this.release = { ...release, kind: 'handed-off' }
         this.updater.quitAndInstall(true, true)
         return this.current
       } catch (error) {
@@ -260,6 +293,8 @@ export class DesktopUpdateCoordinator {
   private get candidate(): string | undefined { return this.release.kind === 'none' ? undefined : this.release.version }
 
   private get downloaded(): boolean { return this.release.kind === 'downloaded' || this.release.kind === 'handed-off' }
+
+  private ownsDownload(generation: number): boolean { return !this.disposed && generation === this.generation }
 
   private assertLive(): void {
     if (this.disposed) throw new Error('desktop update: coordinator is disposed')
@@ -298,11 +333,16 @@ export class DesktopUpdateCoordinator {
       this.cancellation = result.cancellationToken
       const version = result.updateInfo.version
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
-      this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
-        ? { kind: 'checked', version } : { kind: 'none' }
+      const supplied = 'signedManifest' in result.updateInfo ? result.updateInfo.signedManifest : undefined
+      const manifest = supplied instanceof VerifiedDesktopUpdateManifest ? supplied : undefined
+      if (result.isUpdateAvailable && gt(version, this.currentVersion())) {
+        if (this.requireSignedManifest && manifest === undefined) throw new Error('desktop update: a verified installer manifest is required')
+        this.release = { kind: 'checked', version, manifest }
+      } else this.release = { kind: 'none' }
       return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
     } catch (error) {
       if (generation !== this.generation || this.disposed) return this.current
+      if (this.requireSignedManifest) this.release = { kind: 'none' }
       return this.failure(error, 'check')
     }
   }

@@ -32,7 +32,7 @@ import type { JobId, JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/dsh-shell-env'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
+import { ESCALATION_TARGETS, approveCriticalRemoval, approveEscalation, cloneSandboxPolicy, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
@@ -553,7 +553,14 @@ export function apply(ctx: Context, config: Config = {}): void {
           : undefined
         const policy = approvedMode === undefined
           ? standingPolicy
-          : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
+          : cloneSandboxPolicy(standingPolicy as SandboxExecutionPolicy, { mode: approvedMode })
+        const criticalTarget = sandboxPolicy?.criticalPowerShellRemovalTarget(args.command, policy as SandboxExecutionPolicy)
+        if (criticalTarget !== undefined) {
+          await approveCriticalRemoval(
+            { target: criticalTarget },
+            { approver: ctx.get('approval'), agent: exec.agent, callId: exec.callId, toolName: 'pwsh', signal: exec.signal },
+          )
+        }
         const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
         const workdir = resolveWorkdir(args.workdir, cwd)
         const request: ShellExecRequest = {

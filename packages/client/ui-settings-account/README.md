@@ -15,6 +15,8 @@ Server-expired account credentials clear the displayed account details and emit 
 
 The Account settings section displays DeepSeek login state and offers browser sign-in and cancellation; the sidebar account menu provides Platform sign-out. Desktop users also receive a resumable introduction to account credit and presentation preferences.
 
+Desktop Settings also has a QG account section sharing the sidebar's connection state and balance. It starts device sign-in and removes the local credential on sign-out, with a notice that the key remains valid on the website.
+
 The sign-in dialog offers network troubleshooting only for `no-response` failures. HTTP, business, response-validation, storage, and account-stream failures retain the generic retry message.
 
 ## Table of Contents

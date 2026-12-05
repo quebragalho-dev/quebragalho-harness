@@ -4,15 +4,15 @@
  *
  * This script rasterizes the official application tile
  * (`apps/desktop/resources/icon.svg`) into the committed PNGs under `public/`.
- * The bare favicon has no background, and its edge-to-edge fins can be cropped
- * by a launcher mask. The tile's drop shadow belongs to a desktop window, so
+ * Favicons use the same rounded tile as the generic install icons.
+ * The tile's drop shadow belongs to a desktop window, so
  * every install variant crops it. The generic 192px and 512px icons have
  * transparent rounded corners matching the macOS tile. Safari prefers the
  * linked Apple touch icon, which stays square for system masking. The maskable
- * variant scales the whale inside the platform's safe zone while retaining
- * the tile's own gradient to the edges, so no platform mask meets a seam.
+ * variant scales the mascot inside the platform's safe zone while retaining
+ * the tile background to the edges, so no platform mask meets a seam.
  *
- * The committed PNGs are the output; rerun
+ * The committed PNGs and favicons are the output; rerun
  * `pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons` after the
  * tile artwork changes.
  * @module render-app-icons
@@ -49,8 +49,8 @@ const RENDER_SCALE = 4
 
 /**
  * Fraction of a maskable icon the artwork keeps: the platform may crop the
- * border outside it. The tile's own ink reaches 0.461 of its edge from the
- * centre, so 0.868 is the largest scale a circular mask still shows whole;
+ * border outside it. The mascot's visible artwork reaches about 0.463 of the
+ * tile edge from the centre;
  * `pwa-manifest.e2e.ts` checks the committed artwork against that circle.
  */
 export const MASKABLE_ARTWORK_SCALE = 0.82
@@ -67,8 +67,8 @@ const SOURCE_DEFINITIONS = /<defs(?:\s[^>]*)?>/u
 /** The tile group's drop shadow; stripped because a launcher icon has no window around it. */
 const TILE_SHADOW_GROUP = '<g filter="url(#filter0_d_1637_371)">'
 
-/** The whale group inside the tile; the only element a maskable icon scales. */
-const TILE_ARTWORK_GROUP = '<g filter="url(#filter1_ddi_1637_371)">'
+/** The mascot group inside the tile; the only element a maskable icon scales. */
+const TILE_ARTWORK_GROUP = '<g id="tile-artwork">'
 
 /** One committed install icon: the manifest or link member it serves and its edge in pixels. */
 export interface AppIconVariant {
@@ -113,7 +113,7 @@ function reparent(source: string, tileGroup = '<g>'): string {
   if (!trimmed.includes(TILE_SHADOW_GROUP)) throw new Error('app icons: the tile source has no shadowed tile group')
   if (!trimmed.includes(TILE_ARTWORK_GROUP)) throw new Error('app icons: the tile source has no artwork group')
   if (!SOURCE_DEFINITIONS.test(trimmed)) throw new Error('app icons: the tile source has no definitions element')
-  return `${croppedRoot()}${trimmed.slice(root[0].length).replace(TILE_SHADOW_GROUP, tileGroup)}`
+  return `${croppedRoot()}${trimmed.slice(root[0].length).replace(TILE_SHADOW_GROUP, tileGroup).replace(' clip-path="url(#desktop-tile)"', '')}`
 }
 
 /**
@@ -139,9 +139,23 @@ export function roundedDocument(source: string): string {
 }
 
 /**
- * Rewrite the tile source into a maskable icon. The tile keeps its own gradient
- * and extent, so the icon's border is the real tile rather than an extension;
- * only the whale scales into the safe zone a platform mask may crop.
+ * Render the rounded favicon with a compact embedded mascot.
+ * @param source - complete `icon.svg` document.
+ * @returns an SVG document with a 256-pixel mascot image.
+ */
+export async function faviconDocument(source: string): Promise<string> {
+  const { default: sharp } = await import('sharp')
+  const document = roundedDocument(source)
+  const image = /data:image\/png;base64,([^"\s]+)/u.exec(document)
+  if (image === null) throw new Error('app icons: the tile source has no embedded PNG')
+  const png = await sharp(Buffer.from(image[1]!, 'base64')).resize(256, 256)
+    .png({ palette: true, quality: 80, compressionLevel: 9, effort: 10 }).toBuffer()
+  return document.replace(image[0], `data:image/png;base64,${png.toString('base64')}`)
+}
+
+/**
+ * Rewrite the tile source into a maskable icon. The tile keeps its background
+ * and extent; only the mascot scales into the safe zone a platform mask may crop.
  * @param source - complete `icon.svg` document.
  * @returns an SVG document whose artwork survives a circular mask whole.
  */
@@ -198,10 +212,13 @@ export async function renderAppIcons(source: string): Promise<readonly { variant
 }
 
 async function main(): Promise<void> {
-  const icons = await renderAppIcons(await readFile(TILE_SOURCE, 'utf8'))
-  await Promise.all(icons.map(async ({ variant, png }) => {
-    await writeFile(resolve(ICON_OUTPUT_DIRECTORY, variant.file), png)
-  }))
+  const source = await readFile(TILE_SOURCE, 'utf8')
+  const icons = await renderAppIcons(source)
+  const favicon = await faviconDocument(source)
+  await Promise.all([
+    ...icons.map(async ({ variant, png }) => writeFile(resolve(ICON_OUTPUT_DIRECTORY, variant.file), png)),
+    ...['favicon.svg', 'favicon-dark.svg'].map(async file => writeFile(resolve(ICON_OUTPUT_DIRECTORY, file), `${favicon}\n`)),
+  ])
   console.info(`app icons: wrote ${icons.map(icon => icon.variant.file).join(', ')} to ${ICON_OUTPUT_DIRECTORY}`)
 }
 

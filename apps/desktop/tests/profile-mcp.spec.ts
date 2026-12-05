@@ -1,12 +1,28 @@
 /** MCP resource ownership in the shipped Desktop composition. */
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it } from 'vitest'
-import { composeEntries, loadProfileDirectory } from '@deepseek-ai/dsh-app-boot'
+import { expect, it, onTestFinished } from 'vitest'
+import { composeEntries, loadProfileDirectory, PROFILE_PATCH_FILENAME } from '@deepseek-ai/dsh-app-boot'
 import { createPluginProfile } from '../src/project-manager.ts'
+
+it.each([false, true])('resolves Desktop without data collection (legacy disabled patch: %s)', (legacyPatch) => {
+  const home = mkdtempSync(join(tmpdir(), 'qg-desktop-no-telemetry-'))
+  onTestFinished(() => { rmSync(home, { recursive: true, force: true }) })
+  const profileDir = join(home, 'profiles', 'desktop')
+  createPluginProfile(profileDir)
+  if (legacyPatch) {
+    writeFileSync(join(profileDir, PROFILE_PATCH_FILENAME), '- id: session-telemetry-otel\n  disabled: true\n')
+  }
+  const anchor = fileURLToPath(new URL('../../cli/package.json', import.meta.url))
+  const profile = loadProfileDirectory('dsh desktop', profileDir, anchor)
+  const warnings: string[] = []
+  const rows = composeEntries([...profile.layers.map(layer => layer.patches), profile.patches], message => warnings.push(message))
+  expect(rows.filter(row => /(?:dsh-otel|telemetry-otel|product-analytics|session-log-deepseek|ui-settings-session-log|plugin-package-inventory-deepseek)$/u.test(row.name ?? ''))).toEqual([])
+  expect(warnings).toEqual(legacyPatch ? ['patch: entry "session-telemetry-otel" not found'] : [])
+})
 
 it('retains one shared resource consumer in the Desktop Web profile', () => {
   const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-profile-mcp-'))
