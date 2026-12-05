@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Desktop profile mounts `ctx.qgAccount`; the Web and CLI profiles do not. Its owner-only `ctx.remote.qgAccount` namespace supplies data for Settings → QG account and the QG account footer. The Host uses `qg-account/default` from the credential provider; the client never receives its key or upstream errors.
+The Desktop profile mounts `ctx.qgAccount`; the Web and CLI profiles do not. Its owner-only `ctx.remote.qgAccount` namespace supplies Settings → QG account and the QG account footer. Settings shows connection status and balance, starts device sign-in, and removes the local credential on sign-out with a notice that the key remains valid on the website. Usage and key metadata are not shown. The Host uses `qg-account/default` from the credential provider; the client never receives its key or upstream errors.
 
 ## Table of Contents
 

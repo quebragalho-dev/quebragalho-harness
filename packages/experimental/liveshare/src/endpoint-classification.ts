@@ -115,6 +115,11 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'account/startSignIn': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/watch': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/watchExpiry': 'owner-only', // owner account and sign-in; the served page never reads it
+  'qgAccount/state': 'owner-only',
+  'qgAccount/balance': 'owner-only',
+  'qgAccount/usage': 'owner-only',
+  'qgAccount/keyInfo': 'owner-only',
+  'qgAccount/signOut': 'owner-only',
   'commands/execute': 'owner-only', // owner executes a slash command
   'job/kill': 'owner-only', // owner background jobs
   'session/create': 'owner-only', // owner creates a Session

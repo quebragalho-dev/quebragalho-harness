@@ -13,6 +13,7 @@ export interface QgAccountFooterSnapshot {
   balance: QgRead<QgBalance> | undefined
   signOutBusy: boolean
   signOutError: boolean
+  signOutNotice?: boolean
 }
 
 /** QG account operations and subscription supplied by the client plugin. */
@@ -41,7 +42,7 @@ function formatBalance(amount: string | null, currency: string): string {
   return `${negative ? '-' : ''}${currency} ${grouped},${cents}`
 }
 
-function balanceText(balance: QgRead<QgBalance> | undefined, loading: string, unavailable: string, currency: string): string {
+export function balanceText(balance: QgRead<QgBalance> | undefined, loading: string, unavailable: string, currency: string): string {
   if (balance === undefined) return loading
   return balance.status === 'ready' ? formatBalance(balance.value.available, currency) : unavailable
 }
