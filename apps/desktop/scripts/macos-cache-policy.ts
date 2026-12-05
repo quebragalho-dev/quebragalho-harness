@@ -11,7 +11,11 @@ import type { MacOSCachedSigner } from './macos-signature-cache.ts'
 
 function apple(command: string, args: string[], input?: string): { stdout: string; stderr: string } {
   const result = spawnSync(command, args, { encoding: 'utf8', input, timeout: 120_000 })
-  if (result.error || result.status !== 0 || result.signal) throw new Error(`macOS signature cache: ${command} verification failed`)
+  if (result.error || result.status !== 0 || result.signal) {
+    const invocation = [command, ...args].map(arg => JSON.stringify(arg)).join(' ')
+    throw new Error(`macOS signature cache: ${invocation} failed (status ${String(result.status)}, signal ${String(result.signal)}): ${result.stderr ?? ''}`,
+      { cause: result.error })
+  }
   return result
 }
 function digest(bytes: Buffer): string { return createHash('sha256').update(bytes).digest('hex') }

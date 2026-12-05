@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signMacOSRuntime } from '../scripts/macos-runtime.ts'
+import { packagingErrorDetails } from '../scripts/packaging-step.mjs'
 import { signMacOSRuntimeCode, verifyMacOSNotarizedApplication, verifyMacOSRuntimeCode } from '../scripts/verify-macos-signature.mjs'
 
 vi.mock('../scripts/verify-macos-signature.mjs', () => ({
@@ -110,6 +111,23 @@ it('awaits other signers before rejecting and permitting output cleanup', async 
   } finally { release() }
   expect(await result).toBeInstanceOf(AggregateError)
   expect(verifyMacOSRuntimeCode).toHaveBeenCalledWith(join(path, 'b.node'), identity)
+})
+
+it('reports each failed runtime file and its redacted signing cause', async () => {
+  const path = root()
+  for (const name of ['a.node', 'b.node']) machO(join(path, name))
+  vi.mocked(signMacOSRuntimeCode).mockImplementation(async () => {
+    throw new Error('/usr/bin/codesign: timestamp service failed secret-sentinel')
+  })
+  const error = await signMacOSRuntime(path, 'com.example.app', identity, 'x64').catch((failure: unknown) => failure)
+  expect(error).toBeInstanceOf(AggregateError)
+  const details = packagingErrorDetails(error, ['secret-sentinel'])
+  expect(details).toContain('a.node')
+  expect(details).toContain('b.node')
+  expect(details).toContain('/usr/bin/codesign')
+  expect(details).toContain('timestamp service failed')
+  expect(details).toContain('[REDACTED]')
+  expect(details).not.toContain('secret-sentinel')
 })
 
 it.each(['arm64', 'x64'] as const)('selects %s Node entitlements and keeps helpers JIT-only', async (arch) => {

@@ -18,7 +18,7 @@ kind: "package-library"
 
 ## 使用此包
 
-Desktop 发布现在由 [Release Desktop](../../.github/workflows/desktop-release.yml) 负责，它会校验并发布完整的 GitHub Release。已移除的放量工作流记录在 [QG-CHANGES.md](../../QG-CHANGES.md) 中。
+Desktop 发布现在由 [Release Desktop](../../.github/workflows/desktop-release.yml) 负责，它会校验并发布 macOS arm64、Windows x64 和 Linux x64 的 GitHub Release 文件。Mac Intel 不包含在 0.2.3-alpha.3 版本中；原因和已移除的放量工作流见 [QG-CHANGES.md](../../QG-CHANGES.md)。
 
 无依赖预检在安装之前运行，其可执行回归检查为：
 

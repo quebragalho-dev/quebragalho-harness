@@ -18,7 +18,7 @@ Publish retained Desktop packages, change an existing release's rollout percenta
 
 ## Use this package
 
-Desktop publication is now owned by [Release Desktop](../../.github/workflows/desktop-release.yml), which validates and publishes the complete GitHub Release. The removed rollout workflows are recorded in [QG-CHANGES.md](../../QG-CHANGES.md).
+Desktop publication is now owned by [Release Desktop](../../.github/workflows/desktop-release.yml), which validates and publishes the macOS arm64, Windows x64, and Linux x64 GitHub Release assets. Mac Intel is deferred from version 0.2.3-alpha.3; see [QG-CHANGES.md](../../QG-CHANGES.md) for the reason and removed rollout workflows.
 
 The dependency-free preflights run before installation. Their executable regression check is:
 

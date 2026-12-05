@@ -6,6 +6,28 @@ import { join, resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 
 const FATAL_NOTIFICATION = 'DSH_DESKTOP_PACKAGING_FATAL'
+const CREDENTIAL_NAME = /KEY|SECRET|TOKEN|PASSWORD|APPLE_?ID|CERTIFICATE|IDENTITY|ISSUER|TEAM_?ID/iu
+
+/**
+ * Collect credential values for redaction from a packaging environment.
+ * @param {NodeJS.ProcessEnv} environment Packaging or child-process environment.
+ * @returns {string[]} Nonempty credential values, never their names.
+ */
+export function packagingSecrets(environment) {
+  return Object.entries(environment).filter(([name]) => CREDENTIAL_NAME.test(name)).map(([, value]) => value ?? '').filter(Boolean)
+}
+
+/**
+ * Remove raw workflow credentials from a dedicated packaging process and its children.
+ * @param {(secrets: string[]) => Promise<void>} action Packaging entry point.
+ * @returns {Promise<void>} Resolves after packaging settles and the original environment is restored.
+ */
+export async function withoutQGMacOSCredentials(action) {
+  const removed = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^QG_MACOS_/iu.test(name)))
+  for (const name of Object.keys(removed)) delete process.env[name]
+  try { await action(packagingSecrets(removed)) }
+  finally { Object.assign(process.env, removed) }
+}
 
 /**
  * Append one credential-free event before its corresponding operation starts.
@@ -91,7 +113,7 @@ export function createPackagingRun(root, metadata, settings = {}) {
     let timedOut = false
     let deadline
     let closed
-    const safeEnvironment = Object.fromEntries(Object.entries(options.env).filter(([name]) => !/KEY|SECRET|TOKEN|PASSWORD|^NODE_OPTIONS$/iu.test(name)))
+    const safeEnvironment = Object.fromEntries(Object.entries(options.env).filter(([name]) => !CREDENTIAL_NAME.test(name) && name !== 'NODE_OPTIONS'))
     function stop() {
       fatalObserved = true
       failed = true
@@ -118,7 +140,8 @@ export function createPackagingRun(root, metadata, settings = {}) {
     process.once('SIGTERM', interrupted)
     try {
       recordPackagingEvent(directory, { type: 'stage-start', stage, stageId })
-      child = spawn(executable, [...args], { cwd: options.cwd, env: { ...options.env, DSH_DESKTOP_PACKAGING_RUN_DIR: directory },
+      const childEnvironment = Object.fromEntries(Object.entries(options.env).filter(([name]) => !/^QG_MACOS_/iu.test(name)))
+      child = spawn(executable, [...args], { cwd: options.cwd, env: { ...childEnvironment, DSH_DESKTOP_PACKAGING_RUN_DIR: directory },
         windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
       closed = new Promise(resolveClose => {
         child.once('error', () => { launchError = true })
@@ -126,7 +149,7 @@ export function createPackagingRun(root, metadata, settings = {}) {
       })
       recordPackagingEvent(directory, { type: 'stage-spawn', stage, stageId, childPid: child.pid })
       if (options.timeoutMs !== undefined) deadline = setTimeout(() => { timedOut = true; stop() }, options.timeoutMs)
-      const secrets = [...(settings.secrets ?? []), ...Object.entries(options.env).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')]
+      const secrets = [...(settings.secrets ?? []), ...packagingSecrets(options.env)]
       const streams = [['stdout', child.stdout, process.stdout], ['stderr', child.stderr, process.stderr]]
       for (const [name, stream, consoleStream] of streams) {
         let notification = ''

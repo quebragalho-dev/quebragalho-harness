@@ -13,6 +13,15 @@ const release = (version: string, draft = false, prerelease = false, arch = targ
     .map(name => ({ state: 'uploaded', name })),
 })
 
+it('leaves an Intel installation unchanged when the new release has only Apple Silicon assets', async () => {
+  const executor = { async request() { return JSON.stringify([release('0.2.3-alpha.3', false, true)]) } } as object as ElectronHttpExecutor
+  const provider = new DesktopUpdateProvider({ currentVersion: parse('0.2.3-alpha.2')!, channel: 'nightly' },
+    { executor, isUseMultipleRangeRequest: false, platform: 'darwin' }, 'x64')
+  const result = await provider.getLatestVersion()
+  expect(result.version).toBe('0.2.3-alpha.2')
+  expect(provider.resolveFiles(result)).toEqual([])
+})
+
 it('selects a newer GitHub release for the installed target and channel without sending a staging identifier', async () => {
   const requests: { path: string; headers: IncomingHttpHeaders }[] = []
   const listing = [release('9.0.0', true), release('8.0.0-rc.1', false, true), release('7.0.0', false, false, 'mac-x64'),

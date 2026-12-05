@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { notarizeMacOS } from './notarize-macos.mjs'
 import { packagingStep } from './packaging-step.mjs'
+import { packagingSecrets } from './packaging-run.mjs'
 import {
   resolveMacOSNotarizationEnvironment,
   resolveMacOSSigningEnvironment,
@@ -92,7 +93,7 @@ export async function packageMacOSArtifacts(
     unsigned: false, skipNotarization: false, preview,
   })
   const base = desktopArtifactBase(version, target, suffix)
-  const secrets = Object.entries(environment).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
+  const secrets = packagingSecrets(environment)
   const expected = resolveMacOSSigningEnvironment(environment)
   const appPath = macOSApplicationPath(artifactsRoot, arch)
   const root = await mkdtemp(join(dirname(artifactsRoot), 'notarization-'))

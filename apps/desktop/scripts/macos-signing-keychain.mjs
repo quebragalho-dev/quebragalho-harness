@@ -13,7 +13,8 @@ import { join } from 'node:path'
  */
 function execute(command, args) {
   try {
-    return execFileSync(command, args, { stdio: 'pipe', timeout: 120_000, encoding: 'utf8' })
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:QG_MACOS_|APPLE_|CSC_)/iu.test(name)))
+    return execFileSync(command, args, { stdio: 'pipe', timeout: 120_000, encoding: 'utf8', env })
   }
   catch (error) {
     // execFile errors contain the command line, including private-key passwords.
@@ -71,9 +72,11 @@ export async function withMacOSSigningKeychain(environment, action, run = execut
     run('/bin/cp', ['/usr/bin/true', probe])
     run('/usr/bin/codesign', ['--force', '--sign', `Developer ID Application: ${environment.DSH_DESKTOP_MACOS_SIGNING_IDENTITY}`, '--keychain', keychain, '--timestamp', '--options', 'runtime', probe])
     run('/usr/bin/codesign', ['--verify', '--strict', probe])
-    const childEnvironment = { ...environment, CSC_KEYCHAIN: keychain, DSH_DESKTOP_MACOS_SIGNING_PROBE: probe }
-    delete childEnvironment.CSC_LINK
-    delete childEnvironment.CSC_KEY_PASSWORD
+    const childEnvironment = {
+      ...Object.fromEntries(Object.entries(environment).filter(([name]) => !/^QG_MACOS_/iu.test(name)
+        && name !== 'CSC_LINK' && name !== 'CSC_KEY_PASSWORD')),
+      CSC_KEYCHAIN: keychain, DSH_DESKTOP_MACOS_SIGNING_PROBE: probe,
+    }
     await action(childEnvironment)
   } finally {
     try {

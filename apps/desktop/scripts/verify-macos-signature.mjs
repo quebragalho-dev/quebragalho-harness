@@ -47,15 +47,16 @@ export function assertMacOSRuntimeSignatureDetails(details, expected) {
  */
 function runAppleCommand(command, args, label) {
   const result = spawnSync(command, args, { encoding: 'utf8' })
+  const invocation = [command, ...args].map(arg => JSON.stringify(arg)).join(' ')
   if (result.error !== undefined) {
-    throw new Error(`desktop macOS signing: could not execute ${label}: ${result.error.message}`)
+    throw new Error(`desktop macOS signing: could not execute ${label} (${invocation}): ${result.error.message}`)
   }
   if (result.signal !== null) {
-    throw new Error(`desktop macOS signing: ${label} was terminated by ${result.signal}`)
+    throw new Error(`desktop macOS signing: ${label} was terminated by ${result.signal} (${invocation})`)
   }
   if (result.status !== 0) {
     const diagnostic = `${result.stdout}${result.stderr}`.trim()
-    throw new Error(`desktop macOS signing: ${label} exited with ${String(result.status)}${diagnostic === '' ? '' : `: ${diagnostic}`}`)
+    throw new Error(`desktop macOS signing: ${label} exited with ${String(result.status)} (${invocation})${diagnostic === '' ? '' : `: ${diagnostic}`}`)
   }
   return `${result.stdout}${result.stderr}`
 }
@@ -117,7 +118,7 @@ function runCodeSign(args) {
 export async function signMacOSRuntimeCode(path, identifier, expected, entitlements) {
   const keychain = process.env.CSC_KEYCHAIN
   if (!keychain) throw new Error('desktop macOS signing: run through the package command to prepare the signing keychain')
-  await runAppleCommandAsync('/usr/bin/codesign', [
+  const args = [
     '--force',
     '--sign', expected.signingIdentity,
     '--keychain', keychain,
@@ -126,7 +127,13 @@ export async function signMacOSRuntimeCode(path, identifier, expected, entitleme
     '--options', 'runtime',
     ...(entitlements === undefined ? [] : ['--entitlements', entitlements]),
     path,
-  ], 'codesign')
+  ]
+  try {
+    await runAppleCommandAsync('/usr/bin/codesign', args, 'codesign')
+  } catch (error) {
+    const safeArgs = args.map((arg, index) => index > 0 && ['--sign', '--keychain'].includes(args[index - 1]) ? '[redacted]' : arg)
+    throw new Error(`desktop macOS signing: /usr/bin/codesign ${safeArgs.map(arg => JSON.stringify(arg)).join(' ')}`, { cause: error })
+  }
 }
 
 /**

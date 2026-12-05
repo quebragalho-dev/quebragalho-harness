@@ -159,84 +159,21 @@ jobs:
       - name: Remove temporary Apple credentials
         if: always()
         run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP"/qg-code-developer-id.p12 apps/desktop/.env.macos
-
-  mac-x64:
-    needs: source
-    runs-on: macos-26-intel
-    timeout-minutes: 180
-    env:
-      DSH_DESKTOP_TARGET_PLATFORM: darwin
-      DSH_DESKTOP_TARGET_ARCH: x64
-      DSH_DESKTOP_APP_ID: dev.quebragalho.code
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    steps:
-      - name: Verify Xcode
-        run: |
-          set -euo pipefail
-          [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 26.6 is not installed'; exit 1; }
-          xcodebuild -version | grep -Fx 'Xcode 26.6'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.source.outputs.commit }}
-          persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
-        with:
-          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '^24.22.3'
-          cache: pnpm
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Configure temporary Apple credentials
-        env:
-          QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64: ${{ secrets.QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64 }}
-          QG_MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.QG_MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
-          QG_MACOS_NOTARY_API_KEY_BASE64: ${{ secrets.QG_MACOS_NOTARY_API_KEY_BASE64 }}
-          QG_MACOS_NOTARY_API_KEY_ID: ${{ secrets.QG_MACOS_NOTARY_API_KEY_ID }}
-          QG_MACOS_NOTARY_API_ISSUER: ${{ secrets.QG_MACOS_NOTARY_API_ISSUER }}
-          QG_MACOS_SIGNING_IDENTITY: ${{ secrets.QG_MACOS_SIGNING_IDENTITY }}
-          QG_MACOS_TEAM_ID: ${{ secrets.QG_MACOS_TEAM_ID }}
-          KEY_FILE: ${{ runner.temp }}/AuthKey_${{ secrets.QG_MACOS_NOTARY_API_KEY_ID }}.p8
-          CERT_FILE: ${{ runner.temp }}/qg-code-developer-id.p12
-        run: |
-          set -euo pipefail
-          umask 077
-          printf '%s' "$QG_MACOS_DEVELOPER_ID_CERTIFICATE_BASE64" | base64 --decode > "$CERT_FILE"
-          printf '%s' "$QG_MACOS_NOTARY_API_KEY_BASE64" | base64 --decode > "$KEY_FILE"
-          cat > apps/desktop/.env.macos <<EOF
-          DSH_DESKTOP_APP_ID=dev.quebragalho.code
-          DSH_DESKTOP_AUTO_UPDATE_ENV=production
-          DSH_DESKTOP_MACOS_SIGNING_IDENTITY=$QG_MACOS_SIGNING_IDENTITY
-          DSH_DESKTOP_MACOS_TEAM_ID=$QG_MACOS_TEAM_ID
-          CSC_LINK=$CERT_FILE
-          CSC_KEY_PASSWORD=$QG_MACOS_DEVELOPER_ID_CERTIFICATE_PASSWORD
-          APPLE_API_KEY=$KEY_FILE
-          APPLE_API_KEY_ID=$QG_MACOS_NOTARY_API_KEY_ID
-          APPLE_API_ISSUER=$QG_MACOS_NOTARY_API_ISSUER
-          EOF
-      - name: Build and stage notarized Computer Use helpers when shipped
-        run: |
-          set -euo pipefail
-          if ! node -e "process.exit(require('./apps/cli/package.json').dependencies?.['@deepseek-ai/dsh-cua-bundle'] ? 0 : 1)"; then exit 0; fi
-          if [[ ! -f scripts/cua-helper/package.ts ]]; then echo '::error::Computer Use helper packaging is missing'; exit 1; fi
-          pnpm exec tsx scripts/cua-helper/package.ts --out dist/cua-helper
-          mkdir -p dist/cua-helper/extracted
-          tar -xzf dist/cua-helper/cua-helper.tgz -C dist/cua-helper/extracted
-          pnpm exec tsx scripts/cua-helper/stage.ts --from dist/cua-helper/extracted
-      - name: Build signed and notarized macOS x64 package
-        run: pnpm run package:desktop:mac:x64 --build-version "$RELEASE_VERSION"
-      - name: Upload macOS x64 release artifacts
+      - name: Upload packaging diagnostics
+        if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: desktop-release-mac-x64
-          path: apps/desktop/.desktop-build/targets/mac-x64/artifacts/*
+          name: desktop-packaging-diagnostics-mac-arm64
           include-hidden-files: true
-          if-no-files-found: error
+          path: |
+            apps/desktop/.desktop-build/packaging-runs/**/run.json
+            apps/desktop/.desktop-build/packaging-runs/**/result.json
+            apps/desktop/.desktop-build/packaging-runs/**/fatal.json
+            apps/desktop/.desktop-build/packaging-runs/**/events.jsonl
+            apps/desktop/.desktop-build/packaging-runs/**/stdout.log
+            apps/desktop/.desktop-build/packaging-runs/**/stderr.log
+          if-no-files-found: warn
           retention-days: 14
-      - name: Remove temporary Apple credentials
-        if: always()
-        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP"/qg-code-developer-id.p12 apps/desktop/.env.macos
 
   windows:
     needs: source
@@ -302,7 +239,7 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: [source, mac-arm64, mac-x64, windows, linux]
+    needs: [source, mac-arm64, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -332,7 +269,7 @@ jobs:
       - name: Normalize target directories
         run: |
           set -euo pipefail
-          for target in mac-arm64 mac-x64 win-x64 linux-x64; do
+          for target in mac-arm64 win-x64 linux-x64; do
             mkdir -p "dist/desktop-release/$target"
             source="dist/desktop-release/desktop-release-$target"
             find "$source" -maxdepth 1 -type f -exec cp -f {} "dist/desktop-release/$target/" \;

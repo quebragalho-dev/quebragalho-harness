@@ -47,6 +47,11 @@ it.each(['certificate', 'identifier', 'team', 'authority', 'timestamp', 'runtime
   if (field === 'universal') header = 'cafebabe'
   expect(() => { signer.verify('candidate') }).toThrow()
 })
+it('reports the failing codesign verification command and stderr', () => {
+  const signer = macOSCachePolicy('probe')('com.example.file', identity)
+  rejectVerify = true
+  expect(() => { signer.verify('candidate') }).toThrow(/\/usr\/bin\/codesign.*--verify.*candidate.*Authority=Developer/su)
+})
 it('includes certificate, identifier and entitlement contents in the cache policy', () => {
   const create = macOSCachePolicy('probe')
   const original = create('com.example.file', identity).policy

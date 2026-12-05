@@ -19,6 +19,7 @@ type Workflow = {
     readonly steps?: Array<{
       readonly id?: string
       readonly name?: string
+      readonly if?: string
       readonly run?: string
       readonly uses?: string
       readonly with?: Record<string, unknown>
@@ -51,10 +52,13 @@ describe('QG GitHub workflows', () => {
     expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
     expect(workflow.jobs.publish?.permissions).toEqual({ contents: 'write' })
     expect(workflow.jobs['mac-arm64']?.['runs-on']).toBe('macos-latest')
-    expect(workflow.jobs['mac-x64']?.['runs-on']).toBe('macos-26-intel')
+    expect(workflow.jobs['mac-x64']).toBeUndefined()
+    expect(workflow.jobs.publish?.needs).toEqual(['source', 'mac-arm64', 'windows', 'linux'])
+    expect(workflow.jobs.publish?.steps?.find(step => step.name === 'Normalize target directories')?.run)
+      .toContain('for target in mac-arm64 win-x64 linux-x64; do')
     expect(workflow.jobs.windows?.['runs-on']).toBe('windows-latest')
     expect(workflow.jobs.linux?.['runs-on']).toBe('ubuntu-24.04')
-    for (const name of ['mac-arm64', 'mac-x64', 'windows', 'linux', 'publish']) {
+    for (const name of ['mac-arm64', 'windows', 'linux', 'publish']) {
       const checkout = workflow.jobs[name]?.steps?.find(step => step.uses?.includes('actions/checkout@'))
       expect(checkout?.with?.ref, `${name} must use the verified source commit`).toBe('${{ needs.source.outputs.commit }}')
     }
@@ -66,10 +70,10 @@ describe('QG GitHub workflows', () => {
     expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('scripts/cua-helper/stage.ts')
   })
 
-  it('pins and validates the same Xcode before building either macOS helper', () => {
+  it('pins and validates Xcode before building the macOS helper', () => {
     const { jobs } = load('desktop-release.yml')
-    const verification = jobs['mac-x64']?.steps?.find(step => step.name === 'Verify Xcode')?.run
-    for (const name of ['mac-arm64', 'mac-x64']) {
+    const verification = jobs['mac-arm64']?.steps?.find(step => step.name === 'Verify Xcode')?.run
+    for (const name of ['mac-arm64']) {
       const job = jobs[name]!
       expect(job.env?.DEVELOPER_DIR).toBe('/Applications/Xcode_26.6.app/Contents/Developer')
       const steps = job.steps!
@@ -84,7 +88,7 @@ describe('QG GitHub workflows', () => {
   })
 
   it.skipIf(process.platform === 'win32')('fails before packaging when the pinned Xcode is missing or wrong', () => {
-    const run = load('desktop-release.yml').jobs['mac-x64']?.steps?.find(step => step.name === 'Verify Xcode')?.run
+    const run = load('desktop-release.yml').jobs['mac-arm64']?.steps?.find(step => step.name === 'Verify Xcode')?.run
     if (run === undefined) throw new Error('Missing Xcode verification step')
     const directory = mkdtempSync(join(tmpdir(), 'desktop-release-xcode-'))
     try {
@@ -101,9 +105,28 @@ describe('QG GitHub workflows', () => {
     } finally { rmSync(directory, { recursive: true, force: true }) }
   })
 
+  it('uploads only packaging journals on macOS failure', () => {
+    const { jobs } = load('desktop-release.yml')
+    for (const target of ['mac-arm64']) {
+      const steps = jobs[target]?.steps ?? []
+      const upload = steps.find(step => step.name === 'Upload packaging diagnostics')
+      expect(steps.findIndex(step => step.name === 'Remove temporary Apple credentials')).toBeGreaterThanOrEqual(0)
+      expect(steps.findIndex(step => step.name === 'Upload packaging diagnostics'))
+        .toBeGreaterThan(steps.findIndex(step => step.name === 'Remove temporary Apple credentials'))
+      expect(upload?.if).toBe('failure()')
+      expect(upload?.uses).toContain('actions/upload-artifact@')
+      expect(upload?.with).toMatchObject({ name: `desktop-packaging-diagnostics-${target}`,
+        'include-hidden-files': true, 'if-no-files-found': 'warn' })
+      expect(String(upload?.with?.path).trim().split('\n')).toEqual(
+        ['run.json', 'result.json', 'fatal.json', 'events.jsonl', 'stdout.log', 'stderr.log']
+          .map(file => `apps/desktop/.desktop-build/packaging-runs/**/${file}`),
+      )
+    }
+  })
+
   it('uploads one named archive per target into the publisher’s download directories', () => {
     const { jobs } = load('desktop-release.yml')
-    for (const [job, target] of [['mac-arm64', 'mac-arm64'], ['mac-x64', 'mac-x64'], ['windows', 'win-x64'], ['linux', 'linux-x64']] as const) {
+    for (const [job, target] of [['mac-arm64', 'mac-arm64'], ['windows', 'win-x64'], ['linux', 'linux-x64']] as const) {
       const upload = jobs[job]?.steps?.find(step => step.uses?.includes('actions/upload-artifact@'))
       expect(upload?.with).toMatchObject({ name: `desktop-release-${target}`,
         path: `apps/desktop/.desktop-build/targets/${target}/artifacts/*`, 'include-hidden-files': true })

@@ -13,7 +13,7 @@ import { desktopArtifactBase } from './desktop-product-names.mjs'
 import { desktopSignedUpdateName, desktopUpdateManifestName, VerifiedDesktopUpdateManifest } from './desktop-update-manifest.mjs'
 import { desktopUpdatePublicKey } from './desktop-update-public-key.mjs'
 
-const targets = ['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'] as const
+const targets = ['mac-arm64', 'win-x64', 'linux-x64'] as const
 const metadata = z.object({ version: z.string(), files: z.tuple([z.object({ url: z.string(), size: z.number(), sha512: z.string() })]) })
 const releaseResponse = z.object({ id: z.number().int().positive(), tag_name: z.string(), draft: z.boolean(), prerelease: z.boolean() })
 const assetResponse = z.object({ name: z.string(), state: z.literal('uploaded'), size: z.number() })
@@ -50,7 +50,7 @@ async function collectAssets(release: DesktopGitHubRelease, isPrerelease: boolea
     const dir = join(release.directory, target)
     const feed = await readAsset(dir, desktopGitHubMetadataName(target, channel))
     const info = metadata.parse(load(await feed.contents.text()))
-    const updateName = target === 'mac-arm64' || target === 'mac-x64'
+    const updateName = target === 'mac-arm64'
       ? `${desktopArtifactBase(release.version, target)}.zip` : desktopSignedUpdateName({ version: release.version, target })
     const installer = await readAsset(dir, updateName)
     const [expected] = info.files
@@ -61,7 +61,7 @@ async function collectAssets(release: DesktopGitHubRelease, isPrerelease: boolea
     for await (const bytes of installer.contents.stream()) sha512.update(bytes)
     if (sha512.digest('base64') !== expected.sha512) throw new Error(`desktop release: incorrect SHA-512 in ${feed.name}`)
     assets.push(installer, feed)
-    if (target === 'mac-arm64' || target === 'mac-x64') {
+    if (target === 'mac-arm64') {
       assets.push(await readAsset(dir, `${desktopArtifactBase(release.version, target)}.dmg`))
     } else {
       const signature = await readAsset(dir, desktopUpdateManifestName(target))
