@@ -1,9 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
+import { createElectronBuilderConfig } from '../apps/desktop/scripts/electron-builder-config.mjs'
+import { desktopArtifactBase } from '../apps/desktop-publisher/src/desktop-product-names.mjs'
+import { desktopSignedUpdateName } from '../apps/desktop-publisher/src/desktop-update-manifest.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 type Workflow = {
@@ -12,7 +16,13 @@ type Workflow = {
     readonly ['runs-on']?: unknown
     readonly permissions?: unknown
     readonly env?: Record<string, unknown>
-    readonly steps?: Array<{ readonly id?: string; readonly run?: string; readonly uses?: string; readonly with?: Record<string, unknown> }>
+    readonly steps?: Array<{
+      readonly id?: string
+      readonly name?: string
+      readonly run?: string
+      readonly uses?: string
+      readonly with?: Record<string, unknown>
+    }>
     readonly [key: string]: unknown
   }>
 }
@@ -41,7 +51,7 @@ describe('QG GitHub workflows', () => {
     expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
     expect(workflow.jobs.publish?.permissions).toEqual({ contents: 'write' })
     expect(workflow.jobs['mac-arm64']?.['runs-on']).toBe('macos-latest')
-    expect(workflow.jobs['mac-x64']?.['runs-on']).toBe('macos-latest')
+    expect(workflow.jobs['mac-x64']?.['runs-on']).toBe('macos-15-intel')
     expect(workflow.jobs.windows?.['runs-on']).toBe('windows-latest')
     expect(workflow.jobs.linux?.['runs-on']).toBe('ubuntu-24.04')
     for (const name of ['mac-arm64', 'mac-x64', 'windows', 'linux', 'publish']) {
@@ -66,6 +76,48 @@ describe('QG GitHub workflows', () => {
     }
     const download = jobs.publish?.steps?.find(step => step.uses?.includes('actions/download-artifact@'))
     expect(download?.with).toMatchObject({ pattern: 'desktop-release-*', path: 'dist/desktop-release', 'merge-multiple': false })
+  })
+
+  it('matches publisher names to electron-builder artifact expansion', () => {
+    const require = createRequire(resolve(root, 'apps/desktop/package.json'))
+    const builderRequire = createRequire(require.resolve('app-builder-lib/package.json'))
+    const { Arch, getArtifactArchName } = builderRequire('builder-util') as {
+      Arch: { x64: number; arm64: number }
+      getArtifactArchName: (arch: number, extension: string) => string
+    }
+    const pattern = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'dev.quebragalho.code',
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' }, 'linux', 'x64').artifactName
+    const builderName = (os: string, arch: number, ext: string) => pattern.replace('${version}', '1.2.3')
+      .replace('${os}', os).replace('${arch}', getArtifactArchName(arch, ext)).replace('${ext}', ext)
+    expect(builderName('linux', Arch.x64, 'AppImage')).toBe(desktopSignedUpdateName({ version: '1.2.3', target: 'linux-x64' }))
+    expect(builderName('win', Arch.x64, 'exe')).toBe(desktopSignedUpdateName({ version: '1.2.3', target: 'win-x64' }))
+    for (const [target, arch] of [['mac-arm64', Arch.arm64], ['mac-x64', Arch.x64]] as const) {
+      for (const ext of ['zip', 'dmg']) {
+        expect(builderName('mac', arch, ext)).toBe(`${desktopArtifactBase('1.2.3', target)}.${ext}`)
+      }
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('passes each signed target’s exact installer name to the signer', () => {
+    const run = load('desktop-release.yml').jobs.publish?.steps?.find(step => step.name === 'Sign Windows and Linux update manifests')?.run
+    if (run === undefined) throw new Error('Missing update manifest signing step')
+    const directory = mkdtempSync(join(tmpdir(), 'desktop-release-signing-'))
+    try {
+      const node = join(directory, 'node')
+      const capture = join(directory, 'calls')
+      writeFileSync(node, `#!/bin/sh\nif [ "$1" = "--input-type=module" ]; then exec '${process.execPath}' "$@"; fi\nprintf '%s\\n' "$*" >> "$CAPTURE"\n`)
+      chmodSync(node, 0o755)
+      const result = spawnSync('bash', ['-c', run], { cwd: root, encoding: 'utf8', env: {
+        ...process.env, PATH: `${directory}:${process.env.PATH ?? ''}`, CAPTURE: capture,
+        DESKTOP_RELEASE_VERSION: '1.2.3', KEY_FILE: join(directory, 'key'), QG_CODE_UPDATE_ED25519_PRIVATE_KEY: 'fixture',
+      } })
+      expect(result.stderr).toBe('')
+      expect(result.status).toBe(0)
+      const calls = readFileSync(capture, 'utf8').trimEnd().split('\n')
+      expect(calls).toHaveLength(2)
+      expect(calls[0]).toContain('--target win-x64 --version 1.2.3 --installer dist/desktop-release/win-x64/qg-code-1.2.3-win-x64.exe')
+      expect(calls[1]).toContain('--target linux-x64 --version 1.2.3 --installer dist/desktop-release/linux-x64/qg-code-1.2.3-linux-x86_64.AppImage')
+    } finally { rmSync(directory, { recursive: true, force: true }) }
   })
 
   it.skipIf(process.platform === 'win32').each([

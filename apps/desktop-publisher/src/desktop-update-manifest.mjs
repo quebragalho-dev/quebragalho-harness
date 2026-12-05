@@ -29,7 +29,9 @@ const envelope = z.strictObject({
  * @returns Exact installer filename for the signed update.
  */
 export function desktopSignedUpdateName(update) {
-  return `qg-code-${update.version}-${update.target}.${update.target === 'win-x64' ? 'exe' : 'AppImage'}`
+  return update.target === 'win-x64'
+    ? `qg-code-${update.version}-win-x64.exe`
+    : `qg-code-${update.version}-linux-x86_64.AppImage`
 }
 
 /**
