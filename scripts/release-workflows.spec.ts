@@ -66,6 +66,41 @@ describe('QG GitHub workflows', () => {
     expect(JSON.stringify(workflow.jobs['mac-arm64'])).toContain('scripts/cua-helper/stage.ts')
   })
 
+  it('pins and validates the same Xcode before building either macOS helper', () => {
+    const { jobs } = load('desktop-release.yml')
+    const verification = jobs['mac-x64']?.steps?.find(step => step.name === 'Verify Xcode')?.run
+    for (const name of ['mac-arm64', 'mac-x64']) {
+      const job = jobs[name]!
+      expect(job.env?.DEVELOPER_DIR).toBe('/Applications/Xcode_26.3.app/Contents/Developer')
+      const steps = job.steps!
+      const selection = steps.findIndex(step => step.name === 'Verify Xcode')
+      const helper = steps.findIndex(step => step.name === 'Build and stage notarized Computer Use helpers when shipped')
+      expect(selection).toBeGreaterThanOrEqual(0)
+      expect(selection).toBeLessThan(helper)
+      expect(steps[selection]?.run).toBe(verification)
+      expect(steps[selection]?.run).toContain('xcodebuild -version')
+      expect(steps[selection]?.run).toContain('Xcode 26.3')
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('fails before packaging when the pinned Xcode is missing or wrong', () => {
+    const run = load('desktop-release.yml').jobs['mac-x64']?.steps?.find(step => step.name === 'Verify Xcode')?.run
+    if (run === undefined) throw new Error('Missing Xcode verification step')
+    const directory = mkdtempSync(join(tmpdir(), 'desktop-release-xcode-'))
+    try {
+      const xcodebuild = join(directory, 'xcodebuild')
+      writeFileSync(xcodebuild, '#!/bin/sh\nprintf "Xcode %s\\nBuild version fixture\\n" "$FAKE_XCODE_VERSION"\n')
+      chmodSync(xcodebuild, 0o755)
+      const verify = (developerDir: string, version: string) => spawnSync('bash', ['-c', run], {
+        encoding: 'utf8', env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ''}`,
+          DEVELOPER_DIR: developerDir, FAKE_XCODE_VERSION: version },
+      })
+      expect(verify(join(directory, 'missing'), '26.3').status).not.toBe(0)
+      expect(verify(directory, '16.4').status).not.toBe(0)
+      expect(verify(directory, '26.3').status).toBe(0)
+    } finally { rmSync(directory, { recursive: true, force: true }) }
+  })
+
   it('uploads one named archive per target into the publisher’s download directories', () => {
     const { jobs } = load('desktop-release.yml')
     for (const [job, target] of [['mac-arm64', 'mac-arm64'], ['mac-x64', 'mac-x64'], ['windows', 'win-x64'], ['linux', 'linux-x64']] as const) {
