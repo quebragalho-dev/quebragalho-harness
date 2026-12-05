@@ -19,6 +19,8 @@ import { runOperationReportJob } from '../src/operation-report-job.ts'
 
 type InvokeEvent = { sender?: unknown; senderFrame: { url: string } }
 type InvokeHandler = (event: InvokeEvent, ...args: unknown[]) => unknown
+type RequestHeadersDetails = { url: string; webContentsId?: number; requestHeaders: Record<string, string> }
+type RequestHeadersListener = (details: RequestHeadersDetails, callback: (result: unknown) => void) => void
 
 const fileDrag = vi.hoisted(() => ({ dispose: vi.fn<() => Promise<void>>(), install: vi.fn() }))
 vi.mock('../src/file-drag.ts', () => ({ installDesktopFileDrag: () => { fileDrag.install(); return fileDrag.dispose } }))
@@ -235,7 +237,8 @@ const harness = await vi.hoisted(async () => {
     failWindow(error: Error) { windowFailure = error },
     windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, powerMonitor, nativeTheme,
     trays, FakeTray, backgroundNotice, shellDialog,
-    menu, popup, socketHeaders: vi.fn(), connectWelcome: vi.fn(), removeLegacyHostCookies: vi.fn(async () => {}), hostCookies: {},
+    menu, popup, requestHeaders: vi.fn<(filter: { urls: string[] }, listener: RequestHeadersListener) => void>(),
+    connectWelcome: vi.fn(), removeLegacyHostCookies: vi.fn(async () => {}), hostCookies: {},
     loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
     platformDispose,
     platformCloseAndWait,
@@ -336,7 +339,7 @@ vi.mock('electron', () => ({
   Menu: { setApplicationMenu: harness.menu.setApplicationMenu, buildFromTemplate: harness.menu },
   session: { defaultSession: {
     on: vi.fn(), cookies: harness.hostCookies,
-    setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: harness.socketHeaders },
+    setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: harness.requestHeaders },
   } },
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: harness.protocolHandle },
   powerMonitor: harness.powerMonitor,
@@ -460,6 +463,15 @@ function invoke(channel: string, origin = channel === DESKTOP_IPC.boot ? 'app' :
     return handler({ sender, senderFrame: sender.mainFrame }, ...args)
   }
   return handler({ senderFrame: { url: `dsh-app://${origin}/index.html` } }, ...args)
+}
+
+function dispatchRequestHeaders(details: RequestHeadersDetails, callback: (result: unknown) => void): void {
+  // Electron dispatches only the last registration, including its filter.
+  const call = harness.requestHeaders.mock.lastCall
+  const { protocol, hostname } = new URL(details.url)
+  if (call !== undefined && (call[0].urls.includes(`${protocol}//${hostname}/*`) || call[0].urls.includes(`${protocol}//*/*`))) {
+    call[1](details, callback)
+  } else callback({})
 }
 
 function applicationMenuItems(): MenuItemConstructorOptions[] {
@@ -1592,24 +1604,20 @@ describe('desktop main startup', () => {
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
     expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/`, 'dsh-desktop-session=test-private', 'binding-42')
     expect(harness.removeLegacyHostCookies).toHaveBeenCalledWith(harness.hostCookies, `${protocol}//127.0.0.1:3080/`)
-    const handler = harness.socketHeaders.mock.calls.find(([filter]) => (filter as { urls?: string[] }).urls?.[0] === 'ws://*/*')![1] as (
-      details: { url: string; webContentsId: number; requestHeaders: Record<string, string> },
-      callback: (result: unknown) => void,
-    ) => void
     const callback = vi.fn()
     const socketProtocol = protocol === 'https:' ? 'wss:' : 'ws:'
     const details = { url: `${socketProtocol}//127.0.0.1:3080/api/remote.mux`, webContentsId: 42, requestHeaders: { Origin: 'dsh-app://app' } }
-    handler(details, callback)
+    dispatchRequestHeaders(details, callback)
     expect(callback).toHaveBeenLastCalledWith({ requestHeaders: {
       origin: `${protocol}//127.0.0.1:3080`, cookie: 'dsh-desktop-session=test-private', 'x-dsh-desktop-binding': 'binding-42', 'sec-fetch-site': 'same-origin',
     } })
-    handler({ ...details, requestHeaders: { Origin: 'https://other.example' } }, callback)
+    dispatchRequestHeaders({ ...details, requestHeaders: { Origin: 'https://other.example' } }, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
-    handler({ ...details, webContentsId: 43 }, callback)
+    dispatchRequestHeaders({ ...details, webContentsId: 43 }, callback)
     expect(callback).toHaveBeenLastCalledWith({})
-    handler({ ...details, url: `${socketProtocol}//127.0.0.1:9999/api/remote.mux` }, callback)
+    dispatchRequestHeaders({ ...details, url: `${socketProtocol}//127.0.0.1:9999/api/remote.mux` }, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
-    handler({ ...details, url: `${socketProtocol === 'wss:' ? 'ws:' : 'wss:'}//127.0.0.1:3080/api/remote.mux` }, callback)
+    dispatchRequestHeaders({ ...details, url: `${socketProtocol === 'wss:' ? 'ws:' : 'wss:'}//127.0.0.1:3080/api/remote.mux` }, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
   })
 
@@ -1620,21 +1628,19 @@ describe('desktop main startup', () => {
     await harness.hostStarted.promise
     harness.hosts[0]!.ready.resolve()
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
-    const call = harness.socketHeaders.mock.calls.find(([filter]) => (filter as { urls?: string[] }).urls?.[0] === 'dsh-app://app/*')
-    if (call === undefined) throw new Error('application request hook was not installed')
-    const handler = call[1] as (
-      details: { url: string; webContentsId: number; requestHeaders: Record<string, string> },
-      callback: (result: unknown) => void,
-    ) => void
     const callback = vi.fn()
-    const details = { url: 'dsh-app://app/api/session', webContentsId: 42,
-      requestHeaders: { Origin: 'dsh-app://app', 'X-DSH-Desktop-Binding': 'forged', 'X-DSH-Desktop-Internal': 'forged' } }
-    handler(details, callback)
+    const requestHeaders = { Origin: 'dsh-app://app', 'X-DSH-Desktop-Binding': 'forged', 'X-DSH-Desktop-Internal': 'forged' }
+    const url = 'dsh-app://app/api/session'
+    dispatchRequestHeaders({ url, webContentsId: 42, requestHeaders }, callback)
     expect(callback).toHaveBeenLastCalledWith({ requestHeaders: { origin: 'dsh-app://app', 'x-dsh-desktop-binding': 'binding-42' } })
-    handler({ ...details, webContentsId: 43 }, callback)
+    dispatchRequestHeaders({ url, webContentsId: 43, requestHeaders }, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
+    dispatchRequestHeaders({ url, requestHeaders }, callback)
+    expect(callback).toHaveBeenLastCalledWith({ cancel: true })
+    dispatchRequestHeaders({ url: 'dsh-app://app/assets/index.js', requestHeaders }, callback)
+    expect(callback).toHaveBeenLastCalledWith({ requestHeaders: { origin: 'dsh-app://app' } })
     harness.windows[0]!.destroy()
-    handler(details, callback)
+    dispatchRequestHeaders({ url, webContentsId: 42, requestHeaders }, callback)
     expect(callback).toHaveBeenLastCalledWith({ cancel: true })
   })
 
