@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { Arch, Platform } from 'electron-builder'
 import { AppInfo, Packager } from 'app-builder-lib'
 import { expandMacro } from 'app-builder-lib/out/util/macroExpander.js'
+import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
 
 const { execute, write } = vi.hoisted(() => ({ execute: vi.fn(async () => undefined), write: vi.fn(async () => undefined) }))
@@ -44,11 +45,13 @@ describe('installer preparation preserves application dependencies', () => {
         metadata: { value: metadata },
       })
       const appInfo = new AppInfo(metadataPackager, undefined)
-      expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
+      expect(appInfo.companyName).toBe('Quebra-Galho')
+      expect(appInfo.description).toBe('QG Code: seu agente de código, com os modelos do QG')
       expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} QG Code`)
       if (platform === 'win32') {
         expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('QG Code')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
+        expect(config.win.signtoolOptions.publisherName).toBeUndefined()
       }
       const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')
       expect(aboutIcon).toBeDefined()
@@ -80,6 +83,17 @@ describe('installer preparation preserves application dependencies', () => {
       vi.unstubAllEnvs()
       vi.restoreAllMocks()
     }
+  })
+
+  it.each(['brand', 'brand-2x', 'brand-dark', 'brand-dark-2x', 'uninstaller-sidebar'])('shows the QG mascot in %s', async (asset) => {
+    const image = readFileSync(new URL(`../installer/assets/${asset}.png`, import.meta.url))
+    const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    let limePixels = 0
+    for (let offset = 0; offset < data.length; offset += 4) {
+      const [red, green, blue, alpha] = data.subarray(offset, offset + 4)
+      if (alpha! > 220 && green! > 185 && green! - red! > 24 && green! - blue! > 95) limePixels++
+    }
+    expect(limePixels / (info.width * info.height)).toBeGreaterThan(0.005)
   })
 
   it('names unsigned Windows artifacts so they cannot pass for release builds', async () => {

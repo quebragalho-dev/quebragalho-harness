@@ -64,7 +64,7 @@ describe('desktop welcome window', () => {
       expect(options.trafficLightPosition).toEqual({ x: 21, y: 21 })
     } else if (platform === 'win32') {
       expect(options.backgroundMaterial).toBe('acrylic')
-      expect(options.titleBarOverlay).toMatchObject({ height: 42 })
+      expect(options.titleBarOverlay).toMatchObject({ height: 42, symbolColor: '#FAFAFA' })
     } else {
       expect(options.backgroundColor).toBe('#FFFFFF')
       expect(options.vibrancy).toBeUndefined()
