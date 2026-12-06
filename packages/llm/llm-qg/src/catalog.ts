@@ -4,6 +4,13 @@ import { LlmError, type LlmDiscoveredModel } from '@deepseek-ai/dsh-llm'
 const REASONING_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const
 type QgReasoningEffort = typeof REASONING_EFFORTS[number]
 
+// Keep aligned with CLI/internal/modelregistry/catalog.go: DefaultModelEntries,
+// decorateModelDepth, reasoningEffortsForModelName, and EffectiveReasoningEffort.
+const CLI_STATIC_REASONING_EFFORTS: Readonly<Record<string, readonly QgReasoningEffort[]>> = {
+  'glm-5.2': ['minimal', 'low', 'medium', 'high'],
+  'gpt-6-luna': ['minimal', 'low', 'medium', 'high'],
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -34,6 +41,29 @@ function reasoningEfforts(value: unknown): readonly QgReasoningEffort[] {
       ? [normalized as QgReasoningEffort]
       : []
   }).filter((entry, index, values) => values.indexOf(entry) === index)
+}
+
+function cliModelName(modelId: string): string {
+  let name = modelId.trim().toLowerCase()
+  const colon = name.indexOf(':')
+  if (colon >= 0) name = name.slice(colon + 1)
+  const slash = name.lastIndexOf('/')
+  return slash >= 0 ? name.slice(slash + 1) : name
+}
+
+function isOSeriesModelName(name: string): boolean {
+  return ['o1', 'o3', 'o4'].some(prefix => name === prefix || name.startsWith(`${prefix}-`) || name.startsWith(`${prefix}mini`))
+}
+
+function cliFallbackReasoningEfforts(modelId: string): readonly QgReasoningEffort[] {
+  const name = cliModelName(modelId)
+  const staticEfforts = CLI_STATIC_REASONING_EFFORTS[name]
+  if (staticEfforts !== undefined) return staticEfforts
+  if (name.startsWith('gpt-5') || name.startsWith('gpt5')) return ['minimal', 'low', 'medium', 'high']
+  if (name.includes('codex') || isOSeriesModelName(name)) return ['low', 'medium', 'high']
+  if (name.startsWith('hy3') || name.includes('hunyuan')) return ['low', 'medium', 'high']
+  if (name.includes('deepseek')) return ['low', 'high', 'max']
+  return []
 }
 
 function pricing(value: unknown) {
@@ -68,14 +98,17 @@ export function parseCatalog(body: unknown): readonly QgCatalogEntry[] {
     const vision = flag(caps.vision)
     const contextWindow = capacity(row.context_length)
     const maxTokens = capacity(row.max_output_tokens)
-    const efforts = reasoningEfforts([
+    const announcedEfforts = reasoningEfforts([
       ...(array(row.reasoning_efforts) ? row.reasoning_efforts : []),
       ...(array(row.supported_reasoning_levels) ? row.supported_reasoning_levels : []),
     ])
-    const defaultEffort = typeof row.default_reasoning_level === 'string'
-      && efforts.includes(row.default_reasoning_level.trim().toLowerCase() as QgReasoningEffort)
+    const efforts = announcedEfforts.length > 0 ? announcedEfforts : cliFallbackReasoningEfforts(row.id)
+    const advertisedDefault = typeof row.default_reasoning_level === 'string'
       ? row.default_reasoning_level.trim().toLowerCase() as QgReasoningEffort
       : undefined
+    const defaultEffort = advertisedDefault !== undefined && efforts.includes(advertisedDefault)
+      ? advertisedDefault
+      : efforts[0]
     return [{
       id: row.id, name: typeof row.display_name === 'string' && row.display_name ? row.display_name : row.id,
       pricing: pricing(row.pricing), pricing_brl: pricing(row.pricing_brl),

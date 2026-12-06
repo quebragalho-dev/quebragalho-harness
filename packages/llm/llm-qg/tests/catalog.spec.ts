@@ -14,10 +14,51 @@ it('accepts the CLI legacy input_cached pricing spelling and keeps it as cached_
   expect(model?.pricing_brl).toEqual({ currency: 'BRL', input: '1', output: '2', cached_input: '0.25' })
 })
 
-it('accepts ultra and only accepts a default advertised by the model', () => {
+it('uses the first advertised level when the default is not supported', () => {
   const [model] = parseCatalog({ data: [{ id: 'reasoning', reasoning_efforts: ['low', 'ultra'], default_reasoning_level: 'high' }] })
   expect(model?.reasoningEfforts).toEqual(['low', 'ultra'])
-  expect(model?.defaultReasoningEffort).toBeUndefined()
+  expect(model?.defaultReasoningEffort).toBe('low')
+})
+
+it('uses the announced reasoning levels instead of the CLI fallback', () => {
+  const [model] = parseCatalog({ data: [{ id: 'glm-5.2', reasoning_efforts: ['high'] }] })
+  expect(model?.reasoningEfforts).toEqual(['high'])
+  expect(model?.defaultReasoningEffort).toBe('high')
+})
+
+it('matches the CLI reasoning fallback and default for known model names', () => {
+  const [glm, deepseek, gpt5, codex, oSeries, hy3, hunyuan, opus] = parseCatalog({ data: [
+    { id: 'glm-5.2' }, { id: 'deepseek-v4-pro' }, { id: 'gpt-5.5' }, { id: 'codex-mini' },
+    { id: 'o3-mini' }, { id: 'hy3' }, { id: 'hunyuan-t1' }, { id: 'claude-opus-5.5', capabilities: { reasoning: true } },
+  ] })
+  expect(glm?.reasoningEfforts).toEqual(['minimal', 'low', 'medium', 'high'])
+  expect(glm?.defaultReasoningEffort).toBe('minimal')
+  expect(deepseek?.reasoningEfforts).toEqual(['low', 'high', 'max'])
+  expect(deepseek?.defaultReasoningEffort).toBe('low')
+  expect(gpt5?.reasoningEfforts).toEqual(['minimal', 'low', 'medium', 'high'])
+  expect(codex?.reasoningEfforts).toEqual(['low', 'medium', 'high'])
+  expect(oSeries?.reasoningEfforts).toEqual(['low', 'medium', 'high'])
+  expect(hy3?.reasoningEfforts).toEqual(['low', 'medium', 'high'])
+  expect(hunyuan?.reasoningEfforts).toEqual(['low', 'medium', 'high'])
+  expect(opus?.reasoningEfforts).toBeUndefined()
+  expect(opus?.defaultReasoningEffort).toBeUndefined()
+})
+
+it('uses a valid default against fallback levels', () => {
+  const [model] = parseCatalog({ data: [{ id: 'deepseek-v4-pro', default_reasoning_level: 'high' }] })
+  expect(model?.reasoningEfforts).toEqual(['low', 'high', 'max'])
+  expect(model?.defaultReasoningEffort).toBe('high')
+})
+
+it('uses the first fallback level for an invalid default', () => {
+  const [model] = parseCatalog({ data: [{ id: 'deepseek-v4-pro', default_reasoning_level: 'xhigh' }] })
+  expect(model?.defaultReasoningEffort).toBe('low')
+})
+
+it('falls back when an announced reasoning list is empty', () => {
+  const [model] = parseCatalog({ data: [{ id: 'gpt-6-luna', reasoning_efforts: [] }] })
+  expect(model?.reasoningEfforts).toEqual(['minimal', 'low', 'medium', 'high'])
+  expect(model?.defaultReasoningEffort).toBe('minimal')
 })
 
 it('accepts ultra as the advertised default when the model lists it', () => {

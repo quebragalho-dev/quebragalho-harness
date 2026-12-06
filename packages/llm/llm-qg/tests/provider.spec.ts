@@ -134,6 +134,28 @@ it('exposes QG reasoning efforts and forwards the selected wire value', async ()
   expect(body?.['reasoning_effort']).toBe('high')
 })
 
+it('uses the CLI fallback levels and forwards the selected level', async () => {
+  let body: Record<string, unknown> | undefined
+  const ctx = await fixture(async (req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: 'gpt-6-luna', capabilities: { reasoning: true } }] }))
+      return
+    }
+    body = JSON.parse(await new Promise<string>((resolve) => {
+      let text = ''
+      req.on('data', (chunk) => { text += String(chunk) })
+      req.on('end', () => { resolve(text) })
+    })) as Record<string, unknown>
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  const info = await ctx.llm.resolveModelInfo('qg', 'gpt-6-luna')
+  expect(info.reasoning).toMatchObject({ efforts: [{ id: 'off' }, { id: 'minimal' }, { id: 'low' }, { id: 'medium' }, { id: 'high' }], defaultEffort: 'minimal' })
+  await collect(ctx.llm.stream({ ...request, model: 'gpt-6-luna', reasoningEffort: brandString<ReasoningEffortId>('medium') }))
+  expect(body?.['reasoning_effort']).toBe('medium')
+})
+
 it('presents QG ultra and sends its pi-ai max equivalent', async () => {
   let body: Record<string, unknown> | undefined
   const ctx = await fixture(async (req, res) => {
