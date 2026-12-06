@@ -600,8 +600,10 @@ type ReasoningEffortId = Branded<'ReasoningEffortId'>
 interface LlmReasoningEffortInfo {
   /** Opaque stable value accepted by {@link GenerateOptions.reasoningEffort}. */
   id: ReasoningEffortId
-  /** Human-readable effort name for selectors and diagnostics. */
+  /** Human-readable fallback name for non-localized consumers. */
   name: string
+  /** Stable client-locale key for a provider-owned localized label. */
+  labelKey?: string
   /** Optional user-facing distinction from otherwise similar efforts. */
   description?: string
 }

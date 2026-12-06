@@ -32,6 +32,7 @@ export async function buildModelCatalog(
             efforts: resolved.reasoning.efforts.map(effort => ({
               id: effort.id,
               name: effort.name,
+              ...(effort.labelKey === undefined ? {} : { labelKey: effort.labelKey }),
               ...(effort.description === undefined ? {} : { description: effort.description }),
             })),
             ...(resolved.reasoning.defaultEffort === undefined

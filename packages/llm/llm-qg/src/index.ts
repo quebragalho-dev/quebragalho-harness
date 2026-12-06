@@ -154,14 +154,31 @@ function rewriteReasoningPayload(init: RequestInit | undefined, effort: string |
   return { ...init, body: JSON.stringify({ ...body, reasoning_effort: effort }) }
 }
 
+function effortLabelKey(effort: string): string | undefined {
+  switch (effort) {
+    case 'off': return 'effort.qg.auto'
+    case 'minimal': return 'effort.qg.minimal'
+    case 'low': return 'effort.qg.low'
+    case 'medium': return 'effort.qg.medium'
+    case 'high': return 'effort.qg.high'
+    case 'xhigh': return 'effort.qg.xhigh'
+    case 'max': return 'effort.qg.max'
+    case 'ultra': return 'effort.qg.ultra'
+    default: return undefined
+  }
+}
+
 function describe(entry: QgCatalogEntry): LlmResolvedModelInfo {
   const reasoning = entry.reasoningEfforts?.length === 0 || entry.reasoningEfforts === undefined ? undefined : {
     efforts: [
-      { id: brandString<ReasoningEffortId>('off'), name: 'Off' },
-      ...entry.reasoningEfforts.map(effort => ({
-        id: brandString<ReasoningEffortId>(effort),
-        name: effort.charAt(0).toUpperCase() + effort.slice(1),
-      })),
+      { id: brandString<ReasoningEffortId>('off'), name: 'off', labelKey: 'effort.qg.auto' },
+      ...entry.reasoningEfforts.map((effort) => {
+        const labelKey = effortLabelKey(effort)
+        return {
+          id: brandString<ReasoningEffortId>(effort), name: effort,
+          ...labelKey === undefined ? {} : { labelKey },
+        }
+      }),
     ],
     ...entry.defaultReasoningEffort === undefined ? {} : { defaultEffort: brandString<ReasoningEffortId>(entry.defaultReasoningEffort) },
   }
@@ -266,9 +283,11 @@ class QgAdapter extends LlmAdapter {
     } }]])
     const adapter = new PiAiAdapter({ profiles: () => profiles, resolveApiKey: () => this.resolveKey(), auth,
       resolveAttachments: () => this.ctx.get('attachments') })
-    const adapterRequest = request.reasoningEffort === 'ultra'
-      ? { ...request, reasoningEffort: brandString<ReasoningEffortId>('max') }
-      : request
+    const adapterRequest = request.reasoningEffort === undefined
+      ? { ...request, reasoningEffort: brandString<ReasoningEffortId>('off') }
+      : request.reasoningEffort === 'ultra'
+        ? { ...request, reasoningEffort: brandString<ReasoningEffortId>('max') }
+        : request
     for await (const chunk of adapter.stream(adapterRequest)) {
       if (failure) throw failure
       if (chunk.type === 'usage') {

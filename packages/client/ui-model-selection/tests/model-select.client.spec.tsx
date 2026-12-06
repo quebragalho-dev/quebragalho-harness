@@ -247,6 +247,59 @@ describe('ModelSelect reasoning effort', () => {
     })
   })
 
+  it('translates QG effort label keys in pt-BR and English', () => {
+    const qgReasoning = {
+      efforts: [
+        { id: 'off', name: 'off', labelKey: 'effort.qg.auto' },
+        { id: 'low', name: 'low', labelKey: 'effort.qg.low' },
+      ],
+      defaultEffort: 'off',
+    }
+    const base = state()
+    const directory = createSnapshotStore(state({
+      current: { provider: 'qg', model: 'qg-model' },
+      groups: [{ ...base.groups[0]!, id: 'qg', models: [{ ...base.groups[0]!.models[0]!, id: 'qg-model', reasoning: qgReasoning }] }],
+    }))
+    const labels = {
+      pt: { 'effort.qg.auto': 'Automático', 'effort.qg.low': 'Baixo' },
+      en: { 'effort.qg.auto': 'Auto', 'effort.qg.low': 'Low' },
+    }
+    const translate = (values: Record<string, string>): ComponentProps<typeof ModelSelect>['t'] => key => values[key] ?? key
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory}
+      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={translate(labels.pt)} />)
+    expect(screen.getByRole('button').textContent).toContain('Automático')
+    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByRole('menuitem', { name: /menu.effort/ }))
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toContain('Baixo')
+    cleanup()
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory}
+      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={translate(labels.en)} />)
+    expect(screen.getByRole('button').textContent).toContain('Auto')
+  })
+
+  it('falls back to effort.name for unknown keys and other providers', () => {
+    const base = state()
+    const unknown = createSnapshotStore(state({
+      current: { provider: 'qg', model: 'qg-model' },
+      groups: [{ ...base.groups[0]!, id: 'qg', models: [{ ...base.groups[0]!.models[0]!, id: 'qg-model', reasoning: {
+        efforts: [{ id: 'high', name: 'Fallback name', labelKey: 'effort.qg.unknown' }], defaultEffort: 'high',
+      } }] }],
+    }))
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={unknown}
+      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} />)
+    expect(screen.getByRole('button').textContent).toContain('Fallback name')
+    cleanup()
+    const otherBase = state()
+    const other = createSnapshotStore(state({
+      groups: [{ ...otherBase.groups[0]!, models: [{ ...otherBase.groups[0]!.models[0]!, reasoning: {
+        efforts: [{ id: 'off', name: 'Off' }], defaultEffort: 'off',
+      } }] }],
+    }))
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={other}
+      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} />)
+    expect(screen.getByRole('button').textContent).toContain('Off')
+  })
+
   it('offers provider default only when the adapter does not configure a model default', () => {
     const directory = createSnapshotStore(state({
       groups: [{

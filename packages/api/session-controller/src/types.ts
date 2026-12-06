@@ -90,6 +90,7 @@ export interface ModelSelection {
 export interface ModelReasoningEffort {
   readonly id: string
   readonly name: string
+  readonly labelKey?: string
   readonly description?: string
 }
 

@@ -850,6 +850,7 @@ export class LlmRuntime extends TypertRemoteService {
         || effort.id.length === 0
         || typeof effort.name !== 'string'
         || effort.name.length === 0
+        || (effort.labelKey !== undefined && (typeof effort.labelKey !== 'string' || effort.labelKey.length === 0))
         || (effort.description !== undefined && typeof effort.description !== 'string')
         || seen.has(effort.id)
       ) {
@@ -862,6 +863,7 @@ export class LlmRuntime extends TypertRemoteService {
       return {
         id: effort.id,
         name: effort.name,
+        ...(effort.labelKey === undefined ? {} : { labelKey: effort.labelKey }),
         ...effort.description === undefined ? {} : { description: effort.description },
       }
     })

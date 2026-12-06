@@ -67,6 +67,22 @@ interface EffortChoice {
   label: string
 }
 
+type ModelTranslate = PropsLocale<'model'>['t']
+
+function localizedEffortLabel(effort: ModelReasoningEffort, t: ModelTranslate): string {
+  switch (effort.labelKey) {
+    case 'effort.qg.auto': return t('effort.qg.auto')
+    case 'effort.qg.minimal': return t('effort.qg.minimal')
+    case 'effort.qg.low': return t('effort.qg.low')
+    case 'effort.qg.medium': return t('effort.qg.medium')
+    case 'effort.qg.high': return t('effort.qg.high')
+    case 'effort.qg.xhigh': return t('effort.qg.xhigh')
+    case 'effort.qg.max': return t('effort.qg.max')
+    case 'effort.qg.ultra': return t('effort.qg.ultra')
+    default: return effort.name
+  }
+}
+
 /**
  * Render the composer model seat.
  * @param props - owner share (locked) + injected face (shared directory
@@ -152,7 +168,10 @@ export function ModelSelect(
       ? state.retainedEffort
       : effectiveEffort === undefined
         ? t('effort.providerDefault')
-        : reasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
+        : (() => {
+          const selected = reasoning.efforts.find(level => level.id === effectiveEffort)
+          return selected === undefined ? effectiveEffort : localizedEffortLabel(selected, t)
+        })()
   const effortChoices = useMemo<readonly EffortChoice[]>(() => reasoning === undefined
     ? []
     : [
@@ -162,7 +181,7 @@ export function ModelSelect(
       ...reasoning.efforts.map((effort: ModelReasoningEffort) => ({
         key: `effort:${effort.id}`,
         effort: effort.id,
-        label: effort.name,
+        label: localizedEffortLabel(effort, t),
       })),
     ], [reasoning, t])
   const { pending } = state

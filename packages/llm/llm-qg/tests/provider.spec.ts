@@ -129,7 +129,9 @@ it('exposes QG reasoning efforts and forwards the selected wire value', async ()
   })
   await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
   const info = await ctx.llm.resolveModelInfo('qg', request.model)
-  expect(info.reasoning).toMatchObject({ efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }], defaultEffort: 'high' })
+  expect(info.reasoning).toMatchObject({ efforts: [
+    { id: 'off', labelKey: 'effort.qg.auto' }, { id: 'low', labelKey: 'effort.qg.low' }, { id: 'high', labelKey: 'effort.qg.high' },
+  ], defaultEffort: 'off' })
   await collect(ctx.llm.stream({ ...request, reasoningEffort: brandString<ReasoningEffortId>('high') }))
   expect(body?.['reasoning_effort']).toBe('high')
 })
@@ -151,7 +153,10 @@ it('uses the CLI fallback levels and forwards the selected level', async () => {
   })
   await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
   const info = await ctx.llm.resolveModelInfo('qg', 'gpt-6-luna')
-  expect(info.reasoning).toMatchObject({ efforts: [{ id: 'off' }, { id: 'minimal' }, { id: 'low' }, { id: 'medium' }, { id: 'high' }], defaultEffort: 'minimal' })
+  expect(info.reasoning).toMatchObject({ efforts: [
+    { id: 'off', labelKey: 'effort.qg.auto' }, { id: 'minimal', labelKey: 'effort.qg.minimal' },
+    { id: 'low', labelKey: 'effort.qg.low' }, { id: 'medium', labelKey: 'effort.qg.medium' }, { id: 'high', labelKey: 'effort.qg.high' },
+  ], defaultEffort: 'off' })
   await collect(ctx.llm.stream({ ...request, model: 'gpt-6-luna', reasoningEffort: brandString<ReasoningEffortId>('medium') }))
   expect(body?.['reasoning_effort']).toBe('medium')
 })
@@ -173,16 +178,18 @@ it('presents QG ultra and sends its pi-ai max equivalent', async () => {
   })
   await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
   const info = await ctx.llm.resolveModelInfo('qg', request.model)
-  expect(info.reasoning).toMatchObject({ efforts: [{ id: 'off' }, { id: 'max' }, { id: 'ultra' }], defaultEffort: 'ultra' })
+  expect(info.reasoning).toMatchObject({ efforts: [
+    { id: 'off', labelKey: 'effort.qg.auto' }, { id: 'max', labelKey: 'effort.qg.max' }, { id: 'ultra', labelKey: 'effort.qg.ultra' },
+  ], defaultEffort: 'off' })
   await collect(ctx.llm.stream({ ...request, reasoningEffort: brandString<ReasoningEffortId>('max') }))
   expect(body?.['reasoning_effort']).toBe('max')
   await collect(ctx.llm.stream({ ...request, reasoningEffort: brandString<ReasoningEffortId>('ultra') }))
   expect(body?.['reasoning_effort']).toBe('ultra')
 })
 
-it('streams reasoning without offering effort levels that the catalog did not disclose', async () => {
+it('keeps the selector absent when the catalog marks reasoning false', async () => {
   const ctx = await fixture((req, res) => {
-    if (req.url === '/v1/models') { res.end(JSON.stringify({ data: [{ id: request.model, capabilities: { reasoning: true } }] })); return }
+    if (req.url === '/v1/models') { res.end(JSON.stringify({ data: [{ id: request.model, capabilities: { reasoning: false } }] })); return }
     if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(404); res.end(); return }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     res.end('data: {"choices":[{"index":0,"delta":{"reasoning_content":"thinking","content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
@@ -193,6 +200,62 @@ it('streams reasoning without offering effort levels that the catalog did not di
   expect(chunks).toContainEqual(expect.objectContaining({ type: 'reasoning-delta', text: 'thinking' }))
   expect(chunks).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'hello' }))
   expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
+})
+
+it('offers capability fallback levels for Opus and Muse and sends the selected level', async () => {
+  const modelsBody = JSON.stringify({ data: [
+    { id: 'claude-opus-5.5', capabilities: { reasoning: true } },
+    { id: 'muse-spark-1.3-contributor', capabilities: { reasoning: true } },
+  ] })
+  const bodies: Record<string, unknown>[] = []
+  const ctx = await fixture(async (req, res) => {
+    if (req.url === '/v1/models') { res.end(modelsBody); return }
+    let text = ''
+    for await (const chunk of req) text += String(chunk)
+    bodies.push(JSON.parse(text) as Record<string, unknown>)
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  for (const model of ['claude-opus-5.5', 'muse-spark-1.3-contributor']) {
+    const info = await ctx.llm.resolveModelInfo('qg', model)
+    expect(info.reasoning).toMatchObject({
+      efforts: [{ id: 'off', name: 'off', labelKey: 'effort.qg.auto' }, { id: 'low', name: 'low', labelKey: 'effort.qg.low' },
+        { id: 'medium', name: 'medium', labelKey: 'effort.qg.medium' }, { id: 'high', name: 'high', labelKey: 'effort.qg.high' },
+        { id: 'xhigh', name: 'xhigh', labelKey: 'effort.qg.xhigh' }, { id: 'max', name: 'max', labelKey: 'effort.qg.max' }],
+      defaultEffort: 'off',
+    })
+    for (const effort of ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const) {
+      await collect(ctx.llm.stream({ ...request, model, reasoningEffort: brandString<ReasoningEffortId>(effort) }))
+    }
+  }
+  expect(bodies.map(body => body.reasoning_effort)).toEqual([
+    undefined, 'low', 'medium', 'high', 'xhigh', 'max',
+    undefined, 'low', 'medium', 'high', 'xhigh', 'max',
+  ])
+})
+
+it('keeps automatic mode off the wire across fallback paths', async () => {
+  const modelsBody = JSON.stringify({ data: [
+    { id: 'deepseek-v4-pro' },
+    { id: 'glm-5.2' },
+    { id: 'claude-opus-5.5', capabilities: { reasoning: true } },
+    { id: 'explicit', reasoning_efforts: ['low', 'high'], default_reasoning_level: 'high' },
+  ] })
+  const bodies: Record<string, unknown>[] = []
+  const ctx = await fixture(async (req, res) => {
+    if (req.url === '/v1/models') { res.end(modelsBody); return }
+    let text = ''
+    for await (const chunk of req) text += String(chunk)
+    bodies.push(JSON.parse(text) as Record<string, unknown>)
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  for (const model of ['deepseek-v4-pro', 'glm-5.2', 'claude-opus-5.5', 'explicit']) {
+    await collect(ctx.llm.stream({ ...request, model }))
+  }
+  expect(bodies.every(body => !Object.hasOwn(body, 'reasoning_effort'))).toBe(true)
 })
 
 it.each([[401, 'INVALID_CREDENTIAL'], [403, 'AUTH'], [429, 'RATE_LIMIT'], [503, 'SERVER']] as const)(

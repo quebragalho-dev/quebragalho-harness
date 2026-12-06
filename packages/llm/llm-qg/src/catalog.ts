@@ -10,6 +10,7 @@ const CLI_STATIC_REASONING_EFFORTS: Readonly<Record<string, readonly QgReasoning
   'glm-5.2': ['minimal', 'low', 'medium', 'high'],
   'gpt-6-luna': ['minimal', 'low', 'medium', 'high'],
 }
+const CAPABILITY_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly QgReasoningEffort[]
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -82,7 +83,7 @@ export interface QgCatalogEntry extends LlmDiscoveredModel {
   pricing_brl: ReturnType<typeof pricing>
   capabilities: { vision: boolean | null; tools: boolean | null; reasoning: boolean | null }
   reasoningEfforts?: readonly QgReasoningEffort[]
-  defaultReasoningEffort?: QgReasoningEffort
+  defaultReasoningEffort?: QgReasoningEffort | 'off'
 }
 
 /**
@@ -102,13 +103,12 @@ export function parseCatalog(body: unknown): readonly QgCatalogEntry[] {
       ...(array(row.reasoning_efforts) ? row.reasoning_efforts : []),
       ...(array(row.supported_reasoning_levels) ? row.supported_reasoning_levels : []),
     ])
-    const efforts = announcedEfforts.length > 0 ? announcedEfforts : cliFallbackReasoningEfforts(row.id)
-    const advertisedDefault = typeof row.default_reasoning_level === 'string'
-      ? row.default_reasoning_level.trim().toLowerCase() as QgReasoningEffort
-      : undefined
-    const defaultEffort = advertisedDefault !== undefined && efforts.includes(advertisedDefault)
-      ? advertisedDefault
-      : efforts[0]
+    const cliEfforts = announcedEfforts.length > 0 || caps.reasoning === false ? [] : cliFallbackReasoningEfforts(row.id)
+    const capabilityFallback = announcedEfforts.length === 0 && cliEfforts.length === 0 && caps.reasoning === true
+    const efforts = announcedEfforts.length > 0
+      ? announcedEfforts
+      : cliEfforts.length > 0 ? cliEfforts : capabilityFallback ? CAPABILITY_REASONING_EFFORTS : []
+    const defaultEffort = efforts.length > 0 ? 'off' : undefined
     return [{
       id: row.id, name: typeof row.display_name === 'string' && row.display_name ? row.display_name : row.id,
       pricing: pricing(row.pricing), pricing_brl: pricing(row.pricing_brl),
