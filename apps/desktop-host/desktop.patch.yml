@@ -32,6 +32,15 @@
   config:
     brand: qg
 
+# Desktop keeps the upstream Chat behavior configurable but uses the neutral thinking glyph.
+- id: ui-chat
+  config:
+    runningIndicator: think
+
+# The Trajectory inspector is upstream diagnostic surface and is not part of QG Desktop.
+- id: ui-trajectory
+  disabled: true
+
 - insert:
     - id: desktop-qg-device-login
       name: ./lib/qg-device-login.js

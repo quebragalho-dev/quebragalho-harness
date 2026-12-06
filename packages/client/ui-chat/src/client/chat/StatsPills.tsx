@@ -16,7 +16,7 @@ import type { ChatViewSlotProps, PerformanceUsageInjected } from '../contract/sl
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { formatTokensPerSecond } from './message-chrome.ts'
 import { assistantStepReading } from '../contract/turn-metrics.ts'
-import { formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
+import { formatBrl, formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
 import { useStatDialog } from './stat-dialog.ts'
 import css from './StatsPills.module.css'
 import dialogCss from './stat-dialog.module.css'
@@ -309,11 +309,13 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
   // Same aggregate as the Turn pill's totalTokens: every prompt-side billing bucket plus output.
   const total = billedInputTokens(usage) + usage.outputTokens
   const totalText = t('message.turnUsage.count', { count: formatTokens(total, t) })
+  const costText = usage.costBrl === undefined ? undefined : formatBrl(usage.costBrl)
+  const totalWithCost = costText === undefined ? totalText : `${totalText} · ${costText}`
   return (
     <DialogPill
       stat="usage"
       icon={icon}
-      {...reading(totalText, cacheHitText)}
+      {...reading(totalWithCost, cacheHitText)}
       title={t('stats.dialog.usageTitle')}
       titleValue={exactCount(total, t)}
     >
@@ -337,6 +339,12 @@ export const UsagePill = memo(function UsagePill({ useProjection, usePerformance
           <>
             <dt>{t('message.turnUsage.cacheWrite')}</dt>
             <dd>{exactCount(usage.cacheWriteTokens, t)}</dd>
+          </>
+        )}
+        {costText !== undefined && (
+          <>
+            <dt>{t('message.turnUsage.cost')}</dt>
+            <dd>{costText}</dd>
           </>
         )}
         <dt>{t('message.turnUsage.output')}</dt>

@@ -3,7 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import SessionStore from '@deepseek-ai/dsh-session'
-import type { Session, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionLogOffset, SessionSeq, type Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import type { ContextPressureProjection, TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
@@ -11,6 +11,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { RetryId } from '@deepseek-ai/dsh-llm-retry/types'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import type { CompactionId } from '@deepseek-ai/dsh-compaction/types'
+import type { ProjectionCheckpoint } from '@deepseek-ai/dsh-session-projection'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -112,6 +113,47 @@ describe('tokenUsage session projection', () => {
       retry: 1,
     })
     expect(projected(ctx, session)).toEqual(ZERO)
+  })
+
+  it('publishes an exact BRL session cost when every attempt reports it', async () => {
+    const { ctx, session } = await harness()
+    startStep(session, 1, 1)
+    finalUsage(session, { inputTokens: 10, outputTokens: 2, totalTokens: 12, costBrl: '0.125' }, 1, 1)
+    expect(projected(ctx, session)).toEqual({ uncachedInputTokens: 10, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0, costBrl: '0.125' })
+  })
+
+  it('keeps the session cost unavailable after any attempt omits it', async () => {
+    const { ctx, session } = await harness()
+    startStep(session, 1, 1)
+    finalUsage(session, { inputTokens: 10, outputTokens: 2, totalTokens: 12 }, 1, 1)
+    startStep(session, 2, 1)
+    finalUsage(session, { inputTokens: 8, outputTokens: 1, totalTokens: 9, costBrl: '0.05' }, 2, 1)
+    expect(projected(ctx, session)).toEqual({ uncachedInputTokens: 18, outputTokens: 3, cacheReadTokens: 0, cacheWriteTokens: 0 })
+  })
+
+  it('replays the full log when a v2 checkpoint lacks costKnown', async () => {
+    const { ctx, session } = await harness()
+    startStep(session, 1, 1)
+    finalUsage(session, { inputTokens: 10, outputTokens: 2, totalTokens: 12 }, 1, 1)
+    const prefixSeq = SessionSeq(session.seq - 1)
+    const staleCheckpoint: ProjectionCheckpoint = {
+      tokenUsage: {
+        ver: 2,
+        seq: prefixSeq,
+        val: {
+          totals: { uncachedInputTokens: 10, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 },
+          last: { turn: 1, step: 1, buckets: { uncachedInputTokens: 10, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 } },
+        },
+      },
+    }
+    startStep(session, 2, 1)
+    finalUsage(session, { inputTokens: 8, outputTokens: 1, totalTokens: 9, costBrl: '0.05' }, 2, 1)
+    const expected = projected(ctx, session)
+    const restored = ctx.sessionProjections.restore(
+      staleCheckpoint, session.snapshotEvents(), SessionLogOffset(0), session.header, session.inheritedEventCount,
+    )
+    expect(restored.snapshot.values.tokenUsage).toEqual(expected)
+    expect(restored.checkpoint.tokenUsage?.ver).toBe(3)
   })
 
   it('does not count a usage chunk and identical final usage twice', async () => {

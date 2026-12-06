@@ -24,7 +24,7 @@ The Desktop profile mounts `ctx.qgAccount`; the Web and CLI profiles do not. Its
 | Method | Result |
 | --- | --- |
 | `state()` | Local credential presence, including a file-storage warning when applicable. A stored key may no longer be accepted by QG. |
-| `balance()` | Available, paid and bonus balances as exact decimal strings or `null`. Round only for display. |
+| `balance()` | Available, paid and bonus balances as exact decimal strings or `null`. Round only for display; Desktop reads again after a completed Agent status and when its window regains focus. |
 | `usage(query)` | RFC 3339 window of at most 31 days and `user` or `key` scope. The total is input plus output, without adding cached input again. If either count is unknown, the total is `null`. |
 | `keyInfo()` | Key metadata only. `allowed_models: null` means all plan models; a numeric limit of `0` means unlimited. |
 | `signOut()` | Stops reads and device login, waits for any admitted login commit, then removes the local key. If removal fails, account use remains blocked until sign-out succeeds. `notice: 'key-still-valid'` tells the client to explain that the key must be deleted separately on the site. |

@@ -25,6 +25,7 @@
     { "path": "../../client/ui-message-feedback" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-renderer" },
+    { "path": "../../client/ui-settings-account" },
     { "path": "../../client/ui-slots" },
     { "path": "../../core/session" }
   ]

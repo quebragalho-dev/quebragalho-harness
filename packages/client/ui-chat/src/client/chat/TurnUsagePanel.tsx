@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { IconDatabaseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TurnTokenUsage } from '../contract/chat-nodes.ts'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
-import { formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
+import { formatBrl, formatCacheHitPercent, formatExactTokens, formatTokens } from './token-format.ts'
 import { useStatDialog } from './stat-dialog.ts'
 import css from './TurnUsagePanel.module.css'
 import dialogCss from './stat-dialog.module.css'
@@ -35,6 +35,8 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
     ? null
     : formatCacheHitPercent(usage.cacheReadTokens, usage.totalTokens - usage.outputTokens, 1)
   const total = formatCompactCount(usage.totalTokens, t)
+  const cost = usage.costBrl === undefined ? undefined : formatBrl(usage.costBrl)
+  const totalWithCost = cost === undefined ? total : `${total} · ${cost}`
   const routes = usage.routes?.map(route => `${route.provider}/${route.model}`).join(', ') ?? ''
 
   return (
@@ -47,7 +49,7 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
         onClick={() => { setOpen(!open) }}
       >
         <IconDatabaseOutlineRegular />
-        <span className={css.label}>{t('message.turnUsage.consumed', { total })}</span>
+        <span className={css.label}>{t('message.turnUsage.consumed', { total: totalWithCost })}</span>
       </button>
       {open && createPortal(
         <div
@@ -90,6 +92,12 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
               <>
                 <dt>{t('message.turnUsage.cacheWrite')}</dt>
                 <dd>{formatExactCount(usage.cacheWriteTokens, t)}</dd>
+              </>
+            )}
+            {cost !== undefined && (
+              <>
+                <dt>{t('message.turnUsage.cost')}</dt>
+                <dd>{cost}</dd>
               </>
             )}
             <dt>{t('message.turnUsage.output')}</dt>

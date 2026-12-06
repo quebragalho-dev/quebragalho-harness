@@ -7,12 +7,18 @@ import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts
 import { TurnUsagePanel } from '../src/client/chat/TurnUsagePanel.tsx'
 import type { TurnTokenUsage } from '../src/client/contract/chat-nodes.ts'
 import { en } from '../src/client/locale.ts'
+import { formatBrl } from '../src/client/chat/token-format.ts'
 
 const t = makeTranslate(en, commonEn)
 
 afterEach(cleanup)
 
 describe('TurnUsagePanel', () => {
+  it('marks a positive sub-cent cost instead of rounding it to zero', () => {
+    expect(formatBrl('0.0000235')).toBe('< R$ 0,01')
+    expect(formatBrl('0')).toBe('R$ 0,00')
+  })
+
   it('shows an icon-and-total pill and opens the usage dialog on click', () => {
     const usage: TurnTokenUsage = {
       uncachedInputTokens: 5_060,
@@ -22,11 +28,12 @@ describe('TurnUsagePanel', () => {
       reasoningTokens: 42,
       totalTokens: 15_800,
       routes: [{ provider: 'deepseek', model: 'deepseek-chat' }],
+      costBrl: '0.125',
     }
     const view = render(<TurnUsagePanel usage={usage} t={t} />)
 
     const trigger = view.getByRole('button')
-    expect(trigger.textContent).toBe('Usage 15.8K tok')
+    expect(trigger.textContent).toBe('Usage 15.8K tok · R$ 0,13')
     expect(trigger.querySelector('svg')).not.toBeNull()
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
@@ -47,6 +54,7 @@ describe('TurnUsagePanel', () => {
     expect(details.textContent).toContain('Cached input4,940 tok')
     expect(details.textContent).toContain('Cache write0 tok')
     expect(details.textContent).toContain('Output5,800 tok (42 tok reasoning)')
+    expect(details.textContent).toContain('CostR$ 0,13')
     expect(details.textContent).not.toContain('Total')
   })
 

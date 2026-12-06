@@ -154,6 +154,20 @@ it.each([en, zh].flatMap(copy => ([false, true, 'unknown'] as const).map(running
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+
+it('labels Desktop feedback as bug reporting and hides the DeepSeek sign-in menu item', async () => {
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const snapshot = () => operations.hooks.account.getSnapshot()
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations}
+    feedbackMode="bug-report" hideDeepSeekSignIn settingsOpen={false}
+    useAccount={selector => selector(snapshot())} wide
+    useTheme={selector => selector(themeOf('light'))}
+    openOnboarding={() => {}} openSettings={() => {}} t={key => en[key as AccountKey]} />)
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en.settings, en.reportBug])
+})
+
 it.each([en, zh])('updates the Settings menu keycaps and accessible combination from its owner', async (copy) => {
   const operations = mount({ status: 'signed-out', attempt: null }, copy)
   cleanup()

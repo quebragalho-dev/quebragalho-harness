@@ -171,6 +171,14 @@ describe('composer stats pills', () => {
     timing: { stepStartTime: 1_000, firstTokenTime: 1_800, completedTime: 4_800 },
   })
 
+  it('shows a complete BRL session cost beside the token total', () => {
+    const source = makeSource().source
+    const view = render(<UsagePill {...props(source, { tokenUsage: { ...USAGE, costBrl: '0.125' } })} />)
+    expect(view.getByRole('button').textContent).toContain('105 tok · R$ 0,13')
+    fireEvent.click(view.getByRole('button'))
+    expect(view.getByRole('dialog').textContent).toContain('CostR$ 0,13')
+  })
+
   it('compact keeps only speed and cache hit, with no interactive statistics', () => {
     const { source } = makeSource({ nodes: [timedStep()] })
     const view = render(<StatsPills {...props(source)} usePerformanceUsage={selector => selector('compact')} />)

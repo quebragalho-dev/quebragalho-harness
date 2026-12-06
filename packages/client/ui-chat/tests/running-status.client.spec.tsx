@@ -68,6 +68,13 @@ describe('RunningStatus', () => {
     expect(view.content()?.textContent).not.toContain('-')
   })
 
+  it('uses the neutral thinking artwork when the Desktop configuration selects it', () => {
+    const view = render(<RunningStatus startTime={1_000} paused={false} icon="think" t={t} />)
+    const icon = view.container.querySelector('[data-running-icon]')
+    expect(icon?.getAttribute('data-running-icon')).toBe('think')
+    expect(view.container.querySelector('svg')).not.toBeNull()
+  })
+
   it('freezes the duration while paused and resumes from the Turn start', () => {
     const view = statusHarness(1_000)
     expect(view.content()?.textContent).toBe('深度求索中，用时 4秒 ···')

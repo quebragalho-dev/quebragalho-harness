@@ -3,10 +3,13 @@ import type {} from '@deepseek-ai/dsh-settings'
 
 import type { Volatile, Context } from '@deepseek-ai/cordis'
 import type { ChatSettings, CollapseTiming, FoldedReplies, LinkOpening, PerformanceUsageMode } from './chat-settings.ts'
+import type { RunningIndicatorConfig } from './types.ts'
 import z from '@deepseek-ai/schemastery'
 import { TRANSCRIPT_VIEW_FIELD } from './chat-settings.ts'
 
 import { ChatSettingsFields } from './chat-settings.ts'
+
+export type { RunningIndicator } from './types.ts'
 
 export {
   CHAT_SETTINGS_NAMESPACE, DEFAULT_TRANSCRIPT_VIEW_MODE, LEGACY_TRANSCRIPT_VIEW_MODE,
@@ -15,7 +18,7 @@ export {
 } from './chat-settings.ts'
 
 /** Runtime preferences projected to the browser. */
-export interface Config {
+export interface Config extends RunningIndicatorConfig {
   /** Completed turn transcript presentation. */
   transcriptView: Volatile<ChatSettings['transcriptView']>
   /** When completed work details return to their historical presentation. */
@@ -35,6 +38,7 @@ export const Config = z.object({
   foldedReplies: ChatSettingsFields.foldedReplies.volatile(),
   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
+  runningIndicator: z.union(['whale', 'think']).default('whale').volatile(),
 })
 
 /** Host preferences are consumed through the configuration form projection.

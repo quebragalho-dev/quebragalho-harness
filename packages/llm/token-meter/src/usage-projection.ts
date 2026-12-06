@@ -10,6 +10,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { ContextPressureProjection, TokenUsageProjection } from './projection.ts'
 import { foldSurfaceProjection } from './surface-projection.ts'
+import { addDecimal, subtractDecimal } from './decimal.ts'
 
 const zeroBuckets = (): TokenUsageProjection => ({
   uncachedInputTokens: 0,
@@ -23,6 +24,7 @@ const bucketsFrom = (usage: TokenUsage): TokenUsageProjection => ({
   outputTokens: usage.outputTokens,
   cacheReadTokens: usage.cacheReadTokens ?? 0,
   cacheWriteTokens: usage.cacheWriteTokens ?? 0,
+  ...usage.costBrl === undefined ? {} : { costBrl: usage.costBrl },
 })
 
 const bucketsEqual = (left: TokenUsageProjection, right: TokenUsageProjection): boolean =>
@@ -30,6 +32,7 @@ const bucketsEqual = (left: TokenUsageProjection, right: TokenUsageProjection): 
   && left.outputTokens === right.outputTokens
   && left.cacheReadTokens === right.cacheReadTokens
   && left.cacheWriteTokens === right.cacheWriteTokens
+  && left.costBrl === right.costBrl
 
 const addReplacing = (
   totals: TokenUsageProjection,
@@ -40,6 +43,15 @@ const addReplacing = (
   outputTokens: totals.outputTokens - (previous?.outputTokens ?? 0) + next.outputTokens,
   cacheReadTokens: totals.cacheReadTokens - (previous?.cacheReadTokens ?? 0) + next.cacheReadTokens,
   cacheWriteTokens: totals.cacheWriteTokens - (previous?.cacheWriteTokens ?? 0) + next.cacheWriteTokens,
+  ...(() => {
+    const removed = previous?.costBrl === undefined
+      ? totals.costBrl
+      : subtractDecimal(totals.costBrl ?? '0', previous.costBrl)
+    const added = next.costBrl === undefined
+      ? removed
+      : addDecimal(removed ?? '0', next.costBrl)
+    return added === undefined ? {} : { costBrl: added }
+  })(),
 })
 
 const projectionSchema = z.object({
@@ -47,6 +59,7 @@ const projectionSchema = z.object({
   outputTokens: z.number().int().nonnegative(),
   cacheReadTokens: z.number().int().nonnegative(),
   cacheWriteTokens: z.number().int().nonnegative(),
+  costBrl: z.string().regex(/^\d+(?:\.\d+)?$/u).optional(),
 }).strict()
 
 /**
@@ -60,6 +73,7 @@ const tokenUsageStateSchema = z.object({
     step: z.number().int().nonnegative(),
     buckets: projectionSchema,
   }).nullable(),
+  costKnown: z.boolean().optional(),
 }).strict()
 
 type TokenUsageState = z.infer<typeof tokenUsageStateSchema>
@@ -110,7 +124,7 @@ export type ContextPressureState = z.infer<typeof contextPressureStateSchema>
  */
 export const tokenUsageProjectionDefinition = {
   key: 'tokenUsage',
-  stateVersion: 2,
+  stateVersion: 3,
   stateSchema: tokenUsageStateSchema,
   init: () => ({ totals: zeroBuckets(), last: null }),
   apply: (state, event) => {
@@ -135,12 +149,23 @@ export const tokenUsageProjectionDefinition = {
       : undefined
     if (previous !== undefined && bucketsEqual(previous, buckets)) return state
 
+    const costKnown = state.costKnown !== false && buckets.costBrl !== undefined
+    const totals = addReplacing(state.totals, previous, buckets)
     return {
-      totals: addReplacing(state.totals, previous, buckets),
+      totals: costKnown ? totals : { ...totals, costBrl: undefined },
       last: { turn, step, buckets },
+      costKnown,
     }
   },
-  wire: { viewSchema: projectionSchema, view: state => state.totals },
+  wire: {
+    viewSchema: projectionSchema,
+    view: state => state.costKnown === true ? state.totals : {
+      uncachedInputTokens: state.totals.uncachedInputTokens,
+      outputTokens: state.totals.outputTokens,
+      cacheReadTokens: state.totals.cacheReadTokens,
+      cacheWriteTokens: state.totals.cacheWriteTokens,
+    },
+  },
 } satisfies ProjectionDefinition<'tokenUsage', TokenUsageState>
 
 /**

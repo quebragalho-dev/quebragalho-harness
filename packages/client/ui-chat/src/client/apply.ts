@@ -3,6 +3,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { Context } from '@deepseek-ai/cordis'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
+import type { RunningIndicatorConfig } from '../types.ts'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -87,7 +89,7 @@ export const inject = [
  * Mount all Chat-owned contributions.
  * @param ctx - Client root context.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config?: SyncedConfig<RunningIndicatorConfig>): void {
   const quotaNotice = createSnapshotStore<QuotaNoticeState | null>(null)
   let quotaNoticeSeq = 0
   // Each hold is its own token, so a release can only drop the hold it was
@@ -227,6 +229,11 @@ export function apply(ctx: Context): void {
   }, TranscriptViewRow))
 
   const connectionState = (ctx.get('connection') as ConnectionHandle).state
+  const runningIndicator = config?.runningIndicator ?? {
+    get: () => 'whale' as const,
+    getSnapshot: () => 'whale' as const,
+    subscribe: () => () => {},
+  }
   const nodeSources = (binding: SessionBinding): Pick<ChatViewInjected, 'keyedHooks'> => {
     const chat = chatSource(binding)
     const conversation = ctx.uiConversation.binding(binding)
@@ -248,7 +255,7 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId): ChatFlowDataInjected => {
       const binding = ctx.sessions.binding(sessionId)
       if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
-      return { ...nodeSources(binding), hooks: { presentation, connectionState } }
+      return { ...nodeSources(binding), hooks: { presentation, connectionState, runningIndicator } }
     },
   }, ChatFlow))
 

@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-message-feedback/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings-account/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -45,6 +46,13 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => async () => { await copyController.dispose() }, 'session-log-download: browser Markdown copy lifecycle')
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'session-log-download: browser dictionaries')
   const feedbackAvailable = createSnapshotStore(false)
+  const bugReportAvailable = createSnapshotStore(false)
+  ctx.inject(['bugReportUi'], (scope: ClientContext) => {
+    scope.effect(() => {
+      bugReportAvailable.set(true)
+      return () => { bugReportAvailable.set(false) }
+    }, 'session-log-download: bug-report availability')
+  })
   ctx.inject(['feedbackUi'], (scope: ClientContext) => {
     scope.effect(() => {
       feedbackAvailable.set(true)
@@ -72,12 +80,19 @@ export function apply(ctx: ClientContext): void {
   }), 'session-log-download: Header exports')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'session-log-download.feedback', target: 'sessionHeader', order: 600,
-    observe: () => [feedbackAvailable, ctx.locale],
-    resolve: ({ sessionId }) => feedbackAvailable.getSnapshot() ? [{
-      id: 'feedback', label: t('menu.feedback'), icon: { key: 'session-log-download.feedback' }, separatorBefore: true,
-      // The feedback plugin can unload between menu preparation and selection.
-      run: () => { ctx.get('feedbackUi')?.openSession(sessionId) },
-    }] : [],
+    observe: () => [feedbackAvailable, bugReportAvailable, ctx.locale],
+    resolve: ({ sessionId }) => {
+      if (bugReportAvailable.getSnapshot()) return [{
+        id: 'feedback', label: t('menu.reportBug'), icon: { key: 'session-log-download.feedback' }, separatorBefore: true,
+        // The bug-report plugin can unload between menu preparation and selection.
+        run: () => { ctx.get('bugReportUi')?.open() },
+      }]
+      return feedbackAvailable.getSnapshot() ? [{
+        id: 'feedback', label: t('menu.feedback'), icon: { key: 'session-log-download.feedback' }, separatorBefore: true,
+        // The feedback plugin can unload between menu preparation and selection.
+        run: () => { ctx.get('feedbackUi')?.openSession(sessionId) },
+      }] : []
+    },
   }), 'session-log-download: Header feedback')
   ctx.on('command/executed', (sessionId, commandName, result) => {
     if (commandName === 'export' && result.kind === 'success') void controller.download(sessionId)

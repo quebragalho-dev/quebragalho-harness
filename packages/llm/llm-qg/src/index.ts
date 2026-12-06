@@ -3,11 +3,13 @@ import { hash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { attributionHeaders, LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, PreparedAdapterCall, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { PiAiAdapter, type PiAiAdapterOptions, type ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
+import type { GenerateOptions, LlmResolvedModelInfo, PreparedAdapterCall, ReasoningEffortId, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { PiAiAdapter, type PiAiAdapterOptions, type PiAiReasoningEfforts, type ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import { resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai/profiles'
 import { Config, plainOptions, type Options } from './config.ts'
 import { parseCatalog, type QgCatalogEntry } from './catalog.ts'
+import { qgCostBrl } from './pricing.ts'
 
 export { Config } from './config.ts'
 export type { Options } from './config.ts'
@@ -59,12 +61,35 @@ async function loadCatalog(options: Required<Options>, key: string, signal?: Abo
   }
 }
 
+function rewriteReasoningPayload(init: RequestInit | undefined, effort: string | undefined): RequestInit | undefined {
+  if (init === undefined || effort === undefined || effort === 'off' || typeof init.body !== 'string') return init
+  let body: unknown
+  try {
+    body = JSON.parse(init.body)
+  } catch (_error) {
+    return init
+  }
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return init
+  return { ...init, body: JSON.stringify({ ...body, reasoning_effort: effort }) }
+}
+
 function describe(entry: QgCatalogEntry): LlmResolvedModelInfo {
+  const reasoning = entry.reasoningEfforts?.length === 0 || entry.reasoningEfforts === undefined ? undefined : {
+    efforts: [
+      { id: brandString<ReasoningEffortId>('off'), name: 'Off' },
+      ...entry.reasoningEfforts.map(effort => ({
+        id: brandString<ReasoningEffortId>(effort),
+        name: effort.charAt(0).toUpperCase() + effort.slice(1),
+      })),
+    ],
+    ...entry.defaultReasoningEffort === undefined ? {} : { defaultEffort: brandString<ReasoningEffortId>(entry.defaultReasoningEffort) },
+  }
   return {
     provider: 'qg', id: entry.id, name: entry.name,
     ...entry.contextWindow === undefined ? {} : { context: { contextWindow: entry.contextWindow } },
     ...entry.maxTokens === undefined ? {} : { defaultMaxTokens: entry.maxTokens },
     ...entry.inputModalities === undefined ? {} : { inputModalities: entry.inputModalities },
+    ...reasoning === undefined ? {} : { reasoning },
   }
 }
 
@@ -113,6 +138,13 @@ class QgAdapter extends LlmAdapter {
   override async prepareCall(_provider: string, model: string, signal?: AbortSignal): Promise<PreparedAdapterCall> {
     const settings = plainOptions(this.config)
     const entry = await this.model(model, signal)
+    const reasoningEfforts: PiAiReasoningEfforts | undefined = entry.reasoningEfforts?.length === 0 || entry.reasoningEfforts === undefined
+      ? undefined
+      : { off: null, ...Object.fromEntries(entry.reasoningEfforts
+        .filter(effort => effort !== 'ultra')
+        .map(effort => [effort, effort])),
+      ...entry.reasoningEfforts.includes('ultra') && !entry.reasoningEfforts.includes('max') ? { max: 'ultra' } : {},
+      }
     const profile = resolveProfiles({ qg: {
       displayName: 'Quebra-Galho', api: 'openai-completions', baseURL: settings.baseURL,
       defaultContextWindow: settings.defaultContextWindow, defaultMaxTokens: settings.defaultMaxTokens,
@@ -120,11 +152,12 @@ class QgAdapter extends LlmAdapter {
         ...entry.contextWindow === undefined ? {} : { contextWindow: entry.contextWindow },
         ...entry.maxTokens === undefined ? {} : { maxTokens: entry.maxTokens },
         ...entry.inputModalities === undefined ? {} : { input: [...entry.inputModalities] },
+        ...reasoningEfforts === undefined ? {} : { reasoningEfforts },
       }],
     } }).get('qg')
     const provider = profile?.piProvider
     if (!profile || !provider) throw new LlmError('Could not configure the Quebra-Galho transport.', 'INVALID_CONFIG')
-    return { model: describe(entry), stream: request => this.dispatch(profile, provider, request) }
+    return { model: describe(entry), stream: request => this.dispatch(profile, provider, request, entry) }
   }
 
   override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -133,13 +166,15 @@ class QgAdapter extends LlmAdapter {
   }
 
   private async *dispatch(profile: ResolvedPiAiProviderProfile, provider: NonNullable<ResolvedPiAiProviderProfile['piProvider']>,
-    request: GenerateOptions): AsyncIterable<StreamChunk> {
+    request: GenerateOptions, entry: QgCatalogEntry): AsyncIterable<StreamChunk> {
     // pi-ai discards HTTP headers when converting SDK exceptions into finish events.
     let failure: LlmError | undefined
+    const wireReasoningEffort = request.reasoningEffort === undefined || request.reasoningEffort === 'off'
+      ? undefined : String(request.reasoningEffort)
     const profiles = new Map<string, ResolvedPiAiProviderProfile>([['qg', { ...profile, piProvider: {
       ...provider, streamSimple: (model, context, options) => provider.streamSimple(model, context, { ...options,
         fetch: async (url, init) => {
-          const response = await fetch(url, { ...init, redirect: 'error' })
+          const response = await fetch(url, { ...rewriteReasoningPayload(init, wireReasoningEffort), redirect: 'error' })
           if (!response.ok) {
             failure = httpError(response)
             await response.body?.cancel()
@@ -151,9 +186,17 @@ class QgAdapter extends LlmAdapter {
     } }]])
     const adapter = new PiAiAdapter({ profiles: () => profiles, resolveApiKey: () => this.resolveKey(), auth,
       resolveAttachments: () => this.ctx.get('attachments') })
-    for await (const chunk of adapter.stream(request)) {
+    const adapterRequest = request.reasoningEffort === 'ultra'
+      ? { ...request, reasoningEffort: brandString<ReasoningEffortId>('max') }
+      : request
+    for await (const chunk of adapter.stream(adapterRequest)) {
       if (failure) throw failure
-      yield chunk
+      if (chunk.type === 'usage') {
+        const costBrl = qgCostBrl(entry, chunk.usage)
+        yield { ...chunk, usage: { ...chunk.usage, ...costBrl === undefined ? {} : { costBrl } } }
+      } else {
+        yield chunk
+      }
     }
   }
 }

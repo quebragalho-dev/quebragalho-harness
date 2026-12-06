@@ -11,6 +11,8 @@ import css from './QgAccountFooter.module.css'
 export interface QgAccountFooterSnapshot {
   status: 'loading' | 'signed-out' | 'configured' | 'error'
   balance: QgRead<QgBalance> | undefined
+  /** Whether the account data is being refreshed without discarding the visible balance. */
+  refreshing?: boolean
   signOutBusy: boolean
   signOutError: boolean
   signOutNotice?: boolean

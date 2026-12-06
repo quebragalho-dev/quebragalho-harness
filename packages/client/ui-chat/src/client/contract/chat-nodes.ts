@@ -92,6 +92,8 @@ export interface TurnTokenUsage {
   readonly reasoningTokens?: number
   /** Present only when every billed attempt has provider/model attribution. */
   readonly routes?: readonly TurnTokenUsageRoute[]
+  /** Present only when every billed attempt reports an exact BRL cost. */
+  readonly costBrl?: string
 }
 
 /** Turn-local footer row that owns actions and optional feature contributions. */

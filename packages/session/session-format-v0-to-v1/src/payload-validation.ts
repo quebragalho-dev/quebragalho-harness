@@ -340,6 +340,12 @@ function finiteNumberValue(value: SessionFormatJsonValue | undefined, label: str
   return value
 }
 
+function decimalValue(value: SessionFormatJsonValue | undefined, label: string): void {
+  if (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/u.test(value)) {
+    throw new SessionFormatError(`${label} must be a nonnegative decimal string`)
+  }
+}
+
 function literalValue(
   value: SessionFormatJsonValue | undefined,
   allowed: readonly SessionFormatJsonValue[],
@@ -418,9 +424,12 @@ function tokenUsageValue(value: SessionFormatJsonValue | undefined, label: strin
     value,
     label,
     ['inputTokens', 'outputTokens'],
-    ['totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens'],
+    ['totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens', 'costBrl'],
   )
-  for (const key of Object.keys(usage)) countValue(usage[key], `${label} ${key}`)
+  for (const [key, entry] of Object.entries(usage)) {
+    if (key === 'costBrl') decimalValue(entry, `${label} ${key}`)
+    else countValue(entry, `${label} ${key}`)
+  }
 }
 
 function contentBlocksValue(value: SessionFormatJsonValue | undefined, label: string, version: number): void {

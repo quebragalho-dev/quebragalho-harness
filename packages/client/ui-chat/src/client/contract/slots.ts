@@ -25,6 +25,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { createChatStore } from '../stores.ts'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
+import type { RunningIndicator } from '../../types.ts'
 import type { FlowMotionRows } from '../chat/flow-motion.ts'
 import type { ToolCallId } from './store.ts'
 import type { ChatConversationViewNode, ChatNode, ChatNodeKind } from './chat-nodes.ts'
@@ -374,6 +375,8 @@ export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
   hooks: Pick<ChatViewInjected['hooks'], 'presentation'> & {
     /** Client connection lifecycle; the running clock pauses while it is not connected. */
     connectionState: ConnectionStateSource
+    /** Deployment-selected running status artwork. */
+    runningIndicator: ObservableSnapshot<RunningIndicator | undefined>
   }
 }
 

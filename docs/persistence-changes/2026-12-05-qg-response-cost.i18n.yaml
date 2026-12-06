@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-05-qg-response-cost.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-05-qg-response-cost.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-05-qg-response-cost:
+  en: 6c1e5b1c72c2e833
+  zh: 41cdb5fd8a957444
+/2026-12-05-qg-response-cost/summary:
+  en: de98af8c18123aff
+  zh: 33d59555b2c4d981
+/2026-12-05-qg-response-cost/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-05-qg-response-cost/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-05-qg-response-cost/compatibility:
+  en: 982cbb882b611738
+  zh: b79d4b935f26e8be
+/2026-12-05-qg-response-cost/verification:
+  en: 3b406498c56f78da
+  zh: 50c78bc1ea93eaba
+/2026-12-05-qg-response-cost/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

@@ -39,7 +39,7 @@ Desktop configures the initial selection through the `agent-default-model` row (
 
 Every request resolves `credentialKey('qg-account', 'default')` from `ctx.credentials` in the Host. The only credential header is `Authorization: Bearer`. Environment keys and pi-ai login records are not consulted. Missing credentials fail with `MISSING_CREDENTIAL` and tell the user to log in. QG 401, 403, 429, and 503 responses become structured `LlmError` values; 429 preserves `Retry-After` as a positive delay in milliseconds.
 
-The raw catalog keeps absent and `null` capacities and capabilities unknown. `capabilities.reasoning: true` indicates support, not selectable effort levels. Reasoning returned in the stream is retained. USD and BRL prices remain decimal strings; unknown response fields are ignored. The pi-ai transport receives explicit configured fallback capacities only where its request model requires a positive value; model-facing catalog metadata continues to omit unknown values.
+The raw catalog keeps absent and `null` capacities and capabilities unknown. QG reasoning levels from `reasoning_efforts` or `supported_reasoning_levels` become the same selector shown for upstream models, with `off` added as the no-effort choice; a bare `capabilities.reasoning: true` does not invent levels. QG's `ultra` level is shown as `Ultra`; pi-ai uses its internal `max` slot with the QG wire spelling `ultra`, so the request body keeps the literal QG level. A `default_reasoning_level` is used only when the model advertises that level. Reasoning returned in the stream is retained. USD and BRL prices remain decimal strings; `input_cached` is accepted as the legacy spelling of `cached_input`; unknown response fields are ignored. The pi-ai transport receives explicit configured fallback capacities only where its request model requires a positive value; model-facing catalog metadata continues to omit unknown values.
 
 ### Scope
 
@@ -47,7 +47,7 @@ This package does not own the device flow or the credential vault. The Host logi
 
 ## Understand the implementation
 
-Each prepared call binds the selected catalog row and reads the vault again at dispatch. Catalog failures propagate as structured errors; they never become an empty success. The in-memory cache coalesces concurrent reads and expires after the configured maximum age.
+Each prepared call binds the selected catalog row and reads the vault again at dispatch. Catalog failures propagate as structured errors; they never become an empty success. The in-memory cache coalesces concurrent reads and expires after the configured maximum age. Usage chunks carry an exact `costBrl` decimal calculated from that same row's `pricing_brl` rates, including cached input when the provider reports it.
 
 ## Further Exploration
 
@@ -72,6 +72,7 @@ Authentication headers do not change the serialized prompt prefix.
 ## Known Limitations and Deferred Work
 
 - Only the OpenAI-compatible protocol is supported. A successful catalog read is required before inference.
+- QG model listings that omit BRL rates leave response cost unavailable rather than estimating it.
 
 ### Dev Note
 

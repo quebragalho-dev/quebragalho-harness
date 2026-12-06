@@ -17,6 +17,8 @@ export interface TokenUsageProjection {
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
+  /** Exact BRL session cost when every observed billed attempt reported it. */
+  costBrl?: string | undefined
 }
 
 /**

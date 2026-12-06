@@ -2,6 +2,7 @@ import { lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm/assistant-stream'
 import type { AssistantMessage, TokenUsage } from '@deepseek-ai/dsh-llm/types'
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
+import { addDecimal } from './decimal.ts'
 
 /** One provider/model route that contributed a billed request attempt. */
 export interface TurnTokenUsageRoute {
@@ -24,6 +25,8 @@ export interface TurnTokenUsage {
   readonly reasoningTokens?: number
   /** Present only when every billed attempt has provider/model attribution. */
   readonly routes?: readonly TurnTokenUsageRoute[]
+  /** Present only when every billed attempt reports an exact BRL cost. */
+  readonly costBrl?: string
 }
 
 interface NormalizedAttempt {
@@ -33,6 +36,7 @@ interface NormalizedAttempt {
   readonly cacheReadTokens?: number
   readonly cacheWriteTokens?: number
   readonly reasoningTokens?: number
+  readonly costBrl?: string
   readonly route?: TurnTokenUsageRoute
 }
 
@@ -80,7 +84,7 @@ function streamUsage(stream: SessionEvent<'assistant/message'>['data']['stream']
 
 function normalizeUsage(usage: TokenUsage, route?: TurnTokenUsageRoute): NormalizedAttempt | undefined {
   const {
-    inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, totalTokens,
+    inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, costBrl, totalTokens,
   } = usage
   if (!isCount(inputTokens) || !isCount(outputTokens)) return undefined
   if (cacheReadTokens !== undefined && !isCount(cacheReadTokens)) return undefined
@@ -88,6 +92,7 @@ function normalizeUsage(usage: TokenUsage, route?: TurnTokenUsageRoute): Normali
   if (reasoningTokens !== undefined && (!isCount(reasoningTokens) || reasoningTokens > outputTokens)) {
     return undefined
   }
+  if (costBrl !== undefined && (typeof costBrl !== 'string' || !/^\d+(?:\.\d+)?$/u.test(costBrl))) return undefined
 
   const knownPrompt = safeSum([
     inputTokens,
@@ -119,6 +124,7 @@ function normalizeUsage(usage: TokenUsage, route?: TurnTokenUsageRoute): Normali
     ...cacheReadTokens === undefined ? {} : { cacheReadTokens },
     ...cacheWriteTokens === undefined ? {} : { cacheWriteTokens },
     ...reasoningTokens === undefined ? {} : { reasoningTokens },
+    ...costBrl === undefined ? {} : { costBrl },
     ...route === undefined ? {} : { route },
   }
 }
@@ -133,9 +139,13 @@ function aggregateAttempts(attempts: readonly NormalizedAttempt[]): TurnTokenUsa
   const cacheRead = attempts.map(attempt => attempt.cacheReadTokens)
   const cacheWrite = attempts.map(attempt => attempt.cacheWriteTokens)
   const reasoning = attempts.map(attempt => attempt.reasoningTokens)
+  const costs = attempts.map(attempt => attempt.costBrl)
   const cacheReadTokens = cacheRead.every(isCount) ? safeSum(cacheRead) : undefined
   const cacheWriteTokens = cacheWrite.every(isCount) ? safeSum(cacheWrite) : undefined
   const reasoningTokens = reasoning.every(isCount) ? safeSum(reasoning) : undefined
+  const costBrl = costs.every((value): value is string => value !== undefined)
+    ? costs.slice(1).reduce<string | undefined>((total, value) => total === undefined ? value : addDecimal(total, value), costs[0])
+    : undefined
   // A present cache bucket is bounded by exact prompt, and reasoning is bounded
   // by output. Safe required aggregates therefore imply safe optional sums.
 
@@ -154,6 +164,7 @@ function aggregateAttempts(attempts: readonly NormalizedAttempt[]): TurnTokenUsa
     ...cacheReadTokens === undefined ? {} : { cacheReadTokens },
     ...cacheWriteTokens === undefined ? {} : { cacheWriteTokens },
     ...reasoningTokens === undefined ? {} : { reasoningTokens },
+    ...costBrl === undefined ? {} : { costBrl },
     ...routes === undefined ? {} : { routes },
   }
 }

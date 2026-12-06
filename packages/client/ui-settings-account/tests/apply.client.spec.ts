@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** Account operations in the shipped client composition, in Desktop and in a plain browser. */
 import { afterEach, beforeEach, expect, onTestFinished, vi } from 'vitest'
+import { createElement } from 'react'
+import { render } from '@testing-library/react'
 import { ok } from '@deepseek-ai/dsh-remote-mock'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
@@ -21,6 +23,7 @@ import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
 import type { AccountPlatformHostInjected } from '../src/client/AccountPlatformHost.tsx'
 import { AccountQuotaNotice } from '../src/client/AccountQuotaNotice.tsx'
 import type { AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
+import type { BugReportDialogInjected } from '../src/client/BugReportDialog.tsx'
 
 const it = createClientTest({ roster: webApp })
 const withoutAccountAccess = createClientTest({ roster: webApp }, { access: action => action !== 'account/watch' })
@@ -42,6 +45,11 @@ function quotaNoticeEntry(c: TestClient) {
 /** The account feature's one shared native Platform page host. */
 function platformHostEntry(c: TestClient) {
   return c.ctx.slots.entries('shell.overlay').find(entry => entry.component === AccountPlatformHost)
+}
+/** The Desktop bug-report overlay injected by the real account composition. */
+function bugReportDialog(c: TestClient): BugReportDialogInjected {
+  const entry = c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'account.bug-report')!
+  return injectedOf(entry) as BugReportDialogInjected
 }
 /** One registered entry's injected share, read through the same object-narrowing the account operations use. */
 function injectedOf(entry: { inject?: (() => object) | undefined }): object {
@@ -103,6 +111,54 @@ it('registers the QG account settings only on Desktop and removes it on unload',
   expect(c.ctx.slots.entries('settings.section.icon').some(entry => entry.options.id === 'qg-account')).toBe(false)
 }, 60_000)
 
+it('refreshes the QG balance after a completed model status and when the window regains focus', async ({ start, mock }) => {
+  vi.stubGlobal('dshDesktop', {})
+  mock.remote.qgAccount.state.mockResolvedValue(ok({ status: 'configured', fileStorage: false }))
+  mock.remote.qgAccount.balance.mockResolvedValue(ok({ status: 'ready', value: { currency: 'BRL', available: '1.00', default: '1.00', bonus: '0' } }))
+  const c = await start()
+  await vi.waitFor(() => { expect(mock.remote.qgAccount.balance).toHaveBeenCalledOnce() })
+  mock.remote.qgAccount.balance.mockClear()
+  c.mock.streams.push('$events', { type: 'emit', event: 'api-session/status', args: ['session-1', false] })
+  await vi.waitFor(() => { expect(mock.remote.qgAccount.balance).toHaveBeenCalledOnce() })
+  mock.remote.qgAccount.balance.mockClear()
+  window.dispatchEvent(new Event('focus'))
+  await vi.waitFor(() => { expect(mock.remote.qgAccount.balance).toHaveBeenCalledOnce() })
+}, 60_000)
+
+it('keeps the last QG balance visible while a refresh is pending', async ({ start, mock }) => {
+  vi.stubGlobal('dshDesktop', {})
+  mock.remote.qgAccount.state.mockResolvedValue(ok({ status: 'configured', fileStorage: false }))
+  const first = ok({ status: 'ready' as const, value: { currency: 'BRL' as const, available: '1.00', default: '1.00', bonus: '0' } })
+  const pending = Promise.withResolvers<ReturnType<typeof ok<typeof first.value>>>()
+  mock.remote.qgAccount.balance.mockResolvedValueOnce(first).mockReturnValueOnce(pending.promise)
+  const c = await start()
+  await vi.waitFor(() => { expect(mock.remote.qgAccount.balance).toHaveBeenCalledOnce() })
+  const entry = c.ctx.slots.entries('sidebar.footer.action').find(value => value.options.id === 'qg-account-footer')!
+  const injected = entry.inject!() as { useAccount: <T>(selector: (value: { balance: unknown }) => T) => T; refresh: () => void }
+  const view = render(createElement(function Probe() {
+    const balance = injected.useAccount(value => value.balance)
+    return createElement('span', { 'data-testid': 'qg-balance-probe', 'data-qg-balance': balance === undefined ? 'none' : 'present' })
+  }))
+  await vi.waitFor(() => { expect(view.getByTestId('qg-balance-probe').getAttribute('data-qg-balance')).toBe('present') })
+  injected.refresh()
+  await vi.waitFor(() => { expect(mock.remote.qgAccount.balance).toHaveBeenCalledTimes(2) })
+  expect(view.getByTestId('qg-balance-probe').getAttribute('data-qg-balance')).toBe('present')
+  pending.resolve(ok({ status: 'ready', value: { currency: 'BRL', available: '0.90', default: '0.90', bonus: '0' } }))
+  view.unmount()
+}, 60_000)
+
+it('queues one QG refresh after an event arrives during an in-flight read', async ({ start, mock }) => {
+  vi.stubGlobal('dshDesktop', {})
+  mock.remote.qgAccount.state.mockResolvedValue(ok({ status: 'configured', fileStorage: false }))
+  const pending = Promise.withResolvers<ReturnType<typeof ok<{ status: 'ready'; value: { currency: 'BRL'; available: string; default: string; bonus: string } }>>>()
+  mock.remote.qgAccount.balance.mockReturnValueOnce(pending.promise).mockResolvedValue(ok({ status: 'ready', value: { currency: 'BRL', available: '0.90', default: '0.90', bonus: '0' } }))
+  const c = await start()
+  await vi.waitFor(() => { expect(mock.remote.qgAccount.balance).toHaveBeenCalledOnce() })
+  c.mock.streams.push('$events', { type: 'emit', event: 'api-session/status', args: ['session-1', false] })
+  pending.resolve(ok({ status: 'ready', value: { currency: 'BRL', available: '1.00', default: '1.00', bonus: '0' } }))
+  await vi.waitFor(() => { expect(mock.remote.qgAccount.balance).toHaveBeenCalledTimes(2) })
+}, 60_000)
+
 it('claims account balance notices from the frame-wide quota chain and declines generic quota', async ({ start }) => {
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
@@ -119,9 +175,11 @@ it('claims account balance notices from the frame-wide quota chain and declines 
 it('shares account actions across seats, publishes dialog ownership, and opens contextual support', async ({ start }) => {
   vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { contactFormUrl: 'https://example.test/form/?prefill_device_model=old&hide_device_model=1', contactSource: 'harness' })
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
-  vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const actions = operations(c)
+  expect(actions.feedbackMode).toBe('form')
+  expect(actions.hideDeepSeekSignIn).toBe(false)
+  expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'account.bug-report')).toBe(false)
   expect(c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()).toBe(actions)
   // The account UI reads the theme through the global `useTheme` standard prop, not an injected source.
   expect(actions.hooks).not.toHaveProperty('theme')
@@ -171,43 +229,51 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
 }, 60_000)
 
-it('prefills the native device description from the Desktop bridge on every click', async ({ start }) => {
+it('opens the Desktop bug-report dialog from contactUs and submits sanitized metadata to GitHub', async ({ start }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const deviceInfo = vi.fn(async () => 'platform=darwin; os=15.0; app_arch=arm64; cpu=Apple M3; memory_gib=16.0')
   vi.stubGlobal('dshDesktop', { deviceInfo })
   const c = await start()
   const actions = operations(c)
+  expect(actions.feedbackMode).toBe('bug-report')
+  expect(actions.hideDeepSeekSignIn).toBe(true)
+  const dialog = bugReportDialog(c)
+  expect(dialog.hooks.bugReport.getSnapshot()).toEqual({ open: false, seq: 0 })
   actions.contactUs()
+  expect(dialog.hooks.bugReport.getSnapshot()).toEqual({ open: true, seq: 1 })
+  expect(open).not.toHaveBeenCalled()
+  expect(deviceInfo).not.toHaveBeenCalled()
+  dialog.submit({ title: 'Composer does not send', description: 'Enter never submits the draft.' })
+  expect(dialog.hooks.bugReport.getSnapshot().open).toBe(false)
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
-  const first = new URL(String(open.mock.calls.at(-1)![0]))
-  expect(first.searchParams.get('prefill_device_info'))
-    .toBe('platform=darwin; os=15.0; app_arch=arm64; cpu=Apple M3; memory_gib=16.0; screen_resolution=3024x1964')
-  expect(first.searchParams.get('hide_device_info')).toBe('1')
-  deviceInfo.mockResolvedValue('platform=win32; os=10.0; app_arch=x64; memory_gib=32.0')
-  vi.stubGlobal('screen', { width: 1920, height: 1080 })
-  vi.stubGlobal('devicePixelRatio', 1)
-  actions.contactUs()
-  await vi.waitFor(() => { expect(open).toHaveBeenCalledTimes(2) })
-  expect(new URL(String(open.mock.calls.at(-1)![0])).searchParams.get('prefill_device_info'))
-    .toBe('platform=win32; os=10.0; app_arch=x64; memory_gib=32.0; screen_resolution=1920x1080')
-  expect(deviceInfo).toHaveBeenCalledTimes(2)
+  const url = new URL(String(open.mock.calls.at(-1)![0]))
+  expect(url.origin).toBe('https://github.com')
+  expect(url.pathname).toBe('/quebragalho-dev/quebragalho-harness/issues/new')
+  expect(url.searchParams.get('title')).toBe('Composer does not send')
+  const body = url.searchParams.get('body') ?? ''
+  expect(body).toContain('Enter never submits the draft.')
+  expect(body).toContain('App version: 0.0.0-test')
+  expect(body).toContain('Device: platform=darwin; os=15.0; app_arch=arm64; cpu=Apple M3; memory_gib=16.0')
+  expect(deviceInfo).toHaveBeenCalledOnce()
 }, 60_000)
 
-it('opens the questionnaire with screen resolution when the native read fails', async ({ start }) => {
+it('opens the Desktop issue draft without device metadata when the native read fails', async ({ start }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const deviceInfo = vi.fn(async (): Promise<string> => { throw new Error('platform ipc unavailable') })
   vi.stubGlobal('dshDesktop', { deviceInfo })
   const c = await start()
+  const dialog = bugReportDialog(c)
   operations(c).contactUs()
+  expect(dialog.hooks.bugReport.getSnapshot().open).toBe(true)
+  dialog.submit({ title: 'Composer does not send', description: 'Enter never submits the draft.' })
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
-  const url = new URL(String(open.mock.calls.at(-1)![0]))
-  expect(url.searchParams.get('prefill_device_info')).toBe('screen_resolution=3024x1964')
-  expect(url.searchParams.get('hide_device_info')).toBe('1')
-  expect(url.searchParams.has('prefill_app_locale')).toBe(false)
+  const body = new URL(String(open.mock.calls.at(-1)![0])).searchParams.get('body') ?? ''
+  expect(body).toContain('Device: unavailable')
+  expect(body).not.toContain('screen_resolution=')
   expect(deviceInfo).toHaveBeenCalledOnce()
 }, 60_000)
 
-it('reports the account sampled by the click when a native read outlasts a sign-out', async ({ start }) => {
+it('keeps account data out of a Desktop bug report when a native read outlasts a sign-out', async ({ start }) => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const device = Promise.withResolvers<string>()
   vi.stubGlobal('dshDesktop', { deviceInfo: vi.fn(() => device.promise) })
@@ -216,12 +282,19 @@ it('reports the account sampled by the click when a native read outlasts a sign-
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
+  const dialog = bugReportDialog(c)
   actions.contactUs()
+  dialog.submit({ title: 'Composer does not send', description: 'Enter never submits the draft.' })
   c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   device.resolve('platform=darwin; os=15.0; app_arch=arm64; memory_gib=16.0')
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
-  expect(new URL(String(open.mock.calls.at(-1)![0])).searchParams.get('prefill_uid')).toBe('account-user')
+  const url = new URL(String(open.mock.calls.at(-1)![0]))
+  const body = url.searchParams.get('body') ?? ''
+  expect(url.searchParams.has('prefill_uid')).toBe(false)
+  expect(body).not.toContain('account-user')
+  expect(body).not.toContain('/Users/')
+  expect(body).not.toContain('qg-sk-')
 }, 60_000)
 
 it('publishes one avatar load and retries it through the shared Settings refresh action', async ({ start }) => {

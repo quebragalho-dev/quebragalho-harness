@@ -40,7 +40,7 @@ Desktop 通过 `agent-default-model` 配置初始选择（`qg` / `muse-spark-1.3
 
 每次请求都在 Host 中从 `ctx.credentials` 解析 `credentialKey('qg-account', 'default')`。唯一的凭据头为 `Authorization: Bearer`。不会读取环境密钥或 pi-ai 登录记录。缺少凭据时返回 `MISSING_CREDENTIAL`。QG 的 401、403、429 和 503 响应会转换为结构化 `LlmError`；429 的 `Retry-After` 会转换为正数毫秒延迟。
 
-原始目录会把缺失和 `null` 容量及能力保留为未知。`capabilities.reasoning: true` 表示模型支持推理，不代表可选择推理强度。流中返回的推理内容会被保留。美元和巴西雷亚尔价格保留为十进制字符串；未知字段会被忽略。只有 pi-ai 请求模型需要正数时才使用显式配置的容量回退值；模型目录元数据不会把未知值改成零。
+原始目录会把缺失和 `null` 容量及能力保留为未知。`reasoning_efforts` 或 `supported_reasoning_levels` 中的 QG 推理等级会显示在与上游模型相同的选择器中，并添加 `off` 作为不使用推理的选项；单独的 `capabilities.reasoning: true` 不会凭空创建等级。QG 的 `ultra` 会显示为 `Ultra`；pi-ai 使用内部的 `max` 槽位并设置 QG 的线路拼写为 `ultra`，因此请求体保留 QG 的字面等级。只有模型实际公布的 `default_reasoning_level` 才会被采用。流中返回的推理内容会被保留。美元和巴西雷亚尔价格保留为十进制字符串；`input_cached` 会作为 `cached_input` 的旧拼写接受；未知字段会被忽略。只有 pi-ai 请求模型需要正数时才使用显式配置的容量回退值；模型目录元数据不会把未知值改成零。
 
 ### 范围
 
@@ -77,6 +77,7 @@ Desktop 通过 `agent-default-model` 配置初始选择（`qg` / `muse-spark-1.3
 ## 已知限制与后续工作
 
 - 只支持 OpenAI 兼容协议。推理前必须成功读取目录。
+- QG 模型目录缺少 BRL 价格时，不显示响应费用，也不进行估算。
 
 <a id="dev-note"></a>
 ### 开发备注

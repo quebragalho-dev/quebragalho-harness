@@ -1,0 +1,5 @@
+.form { display: flex; flex-direction: column; gap: 12px; padding: 0 24px 18px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.label { font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+.input, .textarea { box-sizing: border-box; width: 100%; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 8px 10px; background: var(--dsw-alias-bg-primary); color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 20px; }
+.textarea { min-height: 128px; resize: vertical; }

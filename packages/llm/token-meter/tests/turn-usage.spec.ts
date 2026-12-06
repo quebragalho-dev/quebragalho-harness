@@ -227,6 +227,20 @@ describe('deriveTurnTokenUsage', () => {
     })
   })
 
+  it('aggregates the exact QG cost across steps', () => {
+    const events = [
+      event(1, 'turn/start', { turn: 1 }),
+      event(2, 'step/start', { turn: 1, step: 1 }),
+      message(3, usage({ inputTokens: 10, outputTokens: 2, totalTokens: 12, cacheReadTokens: undefined, costBrl: '0.10' })),
+      event(4, 'step/end', { turn: 1, step: 1 }),
+      event(5, 'step/start', { turn: 1, step: 2 }),
+      message(6, usage({ inputTokens: 20, outputTokens: 3, totalTokens: 23, cacheReadTokens: undefined, costBrl: '0.025' }), 'qg', 'muse-spark-1.3-contributor', 2),
+      event(7, 'step/end', { turn: 1, step: 2 }),
+      event(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ]
+    expect(deriveTurnTokenUsage(events)).toMatchObject({ costBrl: '0.125' })
+  })
+
   it('fails closed when aggregation overflows a safe integer', () => {
     const half = Math.floor(Number.MAX_SAFE_INTEGER / 2) + 1
     const attempt = usage({ inputTokens: 0, outputTokens: 0, cacheReadTokens: undefined, totalTokens: half })

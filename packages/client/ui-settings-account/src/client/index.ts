@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { TranscriptViewMode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { Context } from '@deepseek-ai/cordis'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -38,11 +39,15 @@ import { DesktopOnboardingEntry, type DesktopOnboardingInjected } from './Deskto
 import { readOnboardingApiKeyPresence } from './onboarding-credentials.ts'
 import { refreshAfterReturn } from './account-refresh.ts'
 import { AccountAvatarLoader } from './account-avatar.ts'
+import { BugReportDialog, type BugReportDialogInjected, type BugReportDialogState } from './BugReportDialog.tsx'
+import { buildBugReportUrl, type BugReportDraft } from './bug-report-url.ts'
 export type { AccountSectionInjected, AccountSectionProps } from './AccountSection.tsx'
 export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
 export type { AccountKey } from './locales.ts'
 export type { AccountUi, AccountUiState, AccountNotificationsOwnerProps } from './account-ui.ts'
+export type { BugReportDialogInjected, BugReportDialogProps, BugReportDialogState } from './BugReportDialog.tsx'
+export type { BugReportDraft } from './bug-report-url.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -51,8 +56,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
+/** Cross-plugin entry to Desktop's browser-confirmed bug report draft. */
+export interface BugReportUi {
+  /** Open an empty bug-report draft. */
+  open(): void
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    /** Desktop bug-report dialog; absent in ordinary Web compositions. */
+    bugReportUi: BugReportUi
     /** Cross-plugin entry to the account sign-in dialog; present while this Peer may watch the account. */
     accountSignIn: {
       /** Show the sign-in dialog and start a browser attempt; call it from the user's click so the tab can preopen. */
@@ -78,6 +91,28 @@ export function apply(ctx: Context): void {
   // Desktop main opens the authorization page natively; a plain browser opens it in a tab it owns.
   const browser = new BrowserLogin(url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme))
   ctx.effect(() => () => { browser.dispose() }, 'account: pending browser window')
+  const bugReportState = createSnapshotStore<BugReportDialogState>({ open: false, seq: 0 })
+  const closeBugReport = (): void => {
+    const state = bugReportState.getSnapshot()
+    if (state.open) bugReportState.set({ ...state, open: false })
+  }
+  const openBugReport = (): void => {
+    const state = bugReportState.getSnapshot()
+    bugReportState.set({ open: true, seq: state.seq + 1 })
+  }
+  const submitBugReport = (draft: BugReportDraft): void => {
+    closeBugReport()
+    void (async () => {
+      let deviceInfo = ''
+      try {
+        deviceInfo = await (globalThis as typeof globalThis & { dshDesktop?: { deviceInfo?: () => Promise<string> } })
+          .dshDesktop?.deviceInfo?.() ?? ''
+      } catch (_error) {
+        // Native device metadata is optional; the issue still carries the draft and app version.
+      }
+      window.open(buildBugReportUrl({ ...draft, version: process.env.DSH_CLIENT_VERSION, deviceInfo }), '_blank', 'noopener,noreferrer')
+    })()
+  }
   const listeners = new Set<() => void>()
   const publish = (value: AccountSnapshot) => { snapshot = value; for (const listener of listeners) listener() }
   const avatar = new AccountAvatarLoader((value) => { publish({ ...snapshot, avatar: value }) })
@@ -206,6 +241,10 @@ export function apply(ctx: Context): void {
     ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
     refreshAccount,
     contactUs() {
+      if (desktop) {
+        openBugReport()
+        return
+      }
       // Sample the account, build and environment before awaiting native information, so
       // a profile the read outlasts cannot replace the UID this click reported.
       const profile = snapshot.details?.profile
@@ -234,6 +273,8 @@ export function apply(ctx: Context): void {
         openForm(deviceInfo)
       })()
     },
+    feedbackMode: desktop ? 'bug-report' as const : 'form' as const,
+    hideDeepSeekSignIn: desktop,
     showLogin(visible) { publish({ ...snapshot, loginVisible: visible }) },
     setOnboarding(active) { publish({ ...snapshot, onboarding: active }) },
     hooks: {
@@ -275,34 +316,53 @@ export function apply(ctx: Context): void {
     },
   }
   if (desktop) {
+    ctx.provide('bugReportUi', { open: openBugReport })
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'account.bug-report', locale: 'settings.account',
+      inject: (): BugReportDialogInjected => ({
+        hooks: { bugReport: bugReportState },
+        submit: submitBugReport,
+        close: closeBugReport,
+      }),
+    }, BugReportDialog))
     ctx.effect(() => ctx.locale.register('settings.qg-account', qgAccount), 'account: QG dictionaries')
     const qgListeners = new Set<() => void>()
     let qgSnapshot: QgAccountFooterSnapshot = {
-      status: 'loading', balance: undefined, signOutBusy: false, signOutError: false,
+      status: 'loading', balance: undefined, refreshing: true, signOutBusy: false, signOutError: false,
     }
     let qgRefresh: Promise<void> | undefined
+    let qgRefreshDirty = false
     const publishQG = (next: QgAccountFooterSnapshot): void => {
       qgSnapshot = next
       for (const listener of qgListeners) listener()
     }
     const refreshQG = (): Promise<void> => {
-      if (qgRefresh !== undefined) return qgRefresh
+      if (qgRefresh !== undefined) {
+        qgRefreshDirty = true
+        return qgRefresh
+      }
       qgRefresh = (async () => {
-        publishQG({ status: 'loading', balance: undefined, signOutBusy: false, signOutError: false })
+        publishQG({ ...qgSnapshot, status: qgSnapshot.status === 'configured' ? 'configured' : 'loading', refreshing: true })
         try {
           const state = await ctx.remote.qgAccount.state()
           if (!state.ok || state.value.status !== 'configured') {
             publishQG({ status: state.ok && state.value.status === 'signed-out' ? 'signed-out' : 'error',
-              balance: undefined, signOutBusy: false, signOutError: false })
+              balance: undefined, refreshing: false, signOutBusy: false, signOutError: false })
             return
           }
           const balance = await ctx.remote.qgAccount.balance()
           publishQG({ status: 'configured', balance: balance.ok ? balance.value : { status: 'failed', code: 'network' },
-            signOutBusy: false, signOutError: false })
+            refreshing: false, signOutBusy: false, signOutError: false })
         } catch (_error) {
-          publishQG({ status: 'error', balance: undefined, signOutBusy: false, signOutError: false })
+          publishQG({ status: 'error', balance: undefined, refreshing: false, signOutBusy: false, signOutError: false })
         }
-      })().finally(() => { qgRefresh = undefined })
+      })().finally(() => {
+        qgRefresh = undefined
+        if (qgRefreshDirty) {
+          qgRefreshDirty = false
+          void refreshQG()
+        }
+      })
       return qgRefresh
     }
     const signInQG = (): void => {
@@ -331,8 +391,17 @@ export function apply(ctx: Context): void {
       const bridge = (globalThis as typeof globalThis & {
         dshOnboarding?: { onWorkspaceEntered?: (listener: () => void) => () => void }
       }).dshOnboarding
-      const dispose = bridge?.onWorkspaceEntered?.(() => { void refreshQG() })
-      return () => { dispose?.() }
+      const disposeWorkspaceEntered = bridge?.onWorkspaceEntered?.(() => { void refreshQG() })
+      const disposeSessionStatus = ctx.remote.$on('api-session/status', (_sessionId, running) => {
+        if (!running) void refreshQG()
+      })
+      const onWindowFocus = (): void => { void refreshQG() }
+      window.addEventListener('focus', onWindowFocus)
+      return () => {
+        disposeWorkspaceEntered?.()
+        disposeSessionStatus()
+        window.removeEventListener('focus', onWindowFocus)
+      }
     }, 'account: QG footer lifetime')
     ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
       name: 'sidebar.footer.action', id: 'qg-account-footer', order: 20, locale: 'settings.qg-account',

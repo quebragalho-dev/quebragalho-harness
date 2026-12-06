@@ -17,4 +17,6 @@ it('overrides generic Web presentation defaults for the packaged Desktop surface
   const rows = patches.filter(isDesktopPatchEntry)
   expect(rows.find(row => row.id === 'ui-brand-official')?.config).toEqual({ brand: 'qg' })
   expect(rows.find(row => row.id === 'workspace-controller')?.config).toEqual({ defaultWorkspaceLocation: 'home' })
+  expect(rows.find(row => row.id === 'ui-chat')?.config).toMatchObject({ runningIndicator: 'think' })
+  expect(rows.find(row => row.id === 'ui-trajectory')).toMatchObject({ disabled: true })
 })

@@ -79,6 +79,23 @@ describe('session-log-download browser plugin', () => {
     expect(menu.source.getSnapshot()).toEqual([])
   })
 
+
+  it('prefers the Desktop bug-report surface over upstream session feedback', async () => {
+    const b = await bench()
+    const open = vi.fn()
+    const feedback = b.ctx.plugin((ctx) => { ctx.provide('feedbackUi', { openSession: vi.fn() }) })
+    const bugReport = b.ctx.plugin((ctx) => { ctx.provide('bugReportUi', { open }) })
+    await feedback.await()
+    await bugReport.await()
+    const menu = b.menu()
+    await vi.waitFor(() => { expect(menu.source.getSnapshot().map(row => row.label)).toContain('Report a bug') })
+    expect(menu.source.getSnapshot().map(row => row.label)).not.toContain('Feedback')
+    b.menu().select('session-log-download.feedback/feedback')
+    expect(open).toHaveBeenCalledOnce()
+    await bugReport.dispose()
+    await vi.waitFor(() => { expect(menu.source.getSnapshot().map(row => row.label)).toContain('Feedback') })
+  })
+
   it('provides one controller and root overlays without contributing a Header trigger', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })))
     const b = await bench()

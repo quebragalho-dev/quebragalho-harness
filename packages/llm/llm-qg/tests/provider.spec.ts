@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { createServer, type RequestListener } from 'node:http'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { once } from 'node:events'
 import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
-import LlmRuntime, { type StreamChunk } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { type ReasoningEffortId, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import * as Qg from '../src/index.ts'
@@ -20,10 +21,12 @@ async function collect(stream: AsyncIterable<StreamChunk>) {
   return chunks
 }
 
-async function fixture(handle: RequestListener) {
+type TestRequestHandler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+
+async function fixture(handle: TestRequestHandler) {
   vi.stubEnv('OPENAI_API_KEY', randomUUID())
   vi.stubEnv('QG_API_KEY', randomUUID())
-  const server = createServer(handle)
+  const server = createServer((req, res) => { void handle(req, res) })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   onTestFinished(async () => {
@@ -78,6 +81,81 @@ it('uses only the current vault Bearer for both endpoints and streams content be
   expect(chunks).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'hello' }))
   expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
   expect(received).toEqual([['/v1/models', true], ['/v1/models', true], ['/v1/chat/completions', true]])
+})
+
+it('maps the CLI legacy cached-input pricing spelling into BRL cost', async () => {
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: request.model, pricing_brl: { currency: 'BRL', input: '2', output: '4', input_cached: '0.5' } }] }))
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12,"prompt_tokens_details":{"cached_tokens":3}}}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  const chunks = await collect(ctx.llm.stream(request))
+  expect(chunks).toContainEqual({ type: 'usage', usage: { inputTokens: 7, outputTokens: 2, totalTokens: 12, cacheReadTokens: 3, costBrl: '0.0000235' } })
+})
+
+it('maps QG cache usage and exposes the catalog-priced BRL cost', async () => {
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: request.model, pricing_brl: { currency: 'BRL', input: '2', output: '4', cached_input: '0.5' } }] }))
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":null}]}\n\n'
+      + 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12,"prompt_tokens_details":{"cached_tokens":3}}}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  const chunks = await collect(ctx.llm.stream(request))
+  expect(chunks).toContainEqual({ type: 'usage', usage: { inputTokens: 7, outputTokens: 2, totalTokens: 12, cacheReadTokens: 3, costBrl: '0.0000235' } })
+})
+
+it('exposes QG reasoning efforts and forwards the selected wire value', async () => {
+  let body: Record<string, unknown> | undefined
+  const ctx = await fixture(async (req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: request.model, capabilities: { reasoning: true }, reasoning_efforts: ['low', 'high'], default_reasoning_level: 'high' }] }))
+      return
+    }
+    body = JSON.parse(await new Promise<string>((resolve) => {
+      let text = ''
+      req.on('data', (chunk) => { text += String(chunk) })
+      req.on('end', () => { resolve(text) })
+    })) as Record<string, unknown>
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  const info = await ctx.llm.resolveModelInfo('qg', request.model)
+  expect(info.reasoning).toMatchObject({ efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }], defaultEffort: 'high' })
+  await collect(ctx.llm.stream({ ...request, reasoningEffort: brandString<ReasoningEffortId>('high') }))
+  expect(body?.['reasoning_effort']).toBe('high')
+})
+
+it('presents QG ultra and sends its pi-ai max equivalent', async () => {
+  let body: Record<string, unknown> | undefined
+  const ctx = await fixture(async (req, res) => {
+    if (req.url === '/v1/models') {
+      res.end(JSON.stringify({ data: [{ id: request.model, capabilities: { reasoning: true }, reasoning_efforts: ['max', 'ultra'], default_reasoning_level: 'ultra' }] }))
+      return
+    }
+    body = JSON.parse(await new Promise<string>((resolve) => {
+      let text = ''
+      req.on('data', (chunk) => { text += String(chunk) })
+      req.on('end', () => { resolve(text) })
+    })) as Record<string, unknown>
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    res.end('data: {"choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  const info = await ctx.llm.resolveModelInfo('qg', request.model)
+  expect(info.reasoning).toMatchObject({ efforts: [{ id: 'off' }, { id: 'max' }, { id: 'ultra' }], defaultEffort: 'ultra' })
+  await collect(ctx.llm.stream({ ...request, reasoningEffort: brandString<ReasoningEffortId>('max') }))
+  expect(body?.['reasoning_effort']).toBe('max')
+  await collect(ctx.llm.stream({ ...request, reasoningEffort: brandString<ReasoningEffortId>('ultra') }))
+  expect(body?.['reasoning_effort']).toBe('ultra')
 })
 
 it('streams reasoning without offering effort levels that the catalog did not disclose', async () => {

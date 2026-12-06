@@ -193,6 +193,8 @@ export interface TokenUsage {
   cacheReadTokens?: number
   cacheWriteTokens?: number
   reasoningTokens?: number
+  /** Exact BRL response cost when the provider exposes a billing rate. */
+  costBrl?: string
 }
 
 /**

@@ -29,6 +29,25 @@ export function formatExactTokens(value: number, t: ChatViewSlotProps['t']): str
   return groups.join(t('number.groupSeparator'))
 }
 
+/**
+ * Format an exact nonnegative BRL decimal to display cents without floating point;
+ * positive amounts that round below one cent use the CLI-compatible less-than label.
+ * @param value - exact nonnegative decimal amount.
+ * @returns BRL amount rounded to display cents.
+ */
+export function formatBrl(value: string): string {
+  const [whole = '0', fraction = ''] = value.split('.')
+  const rounded = `${fraction}00`.slice(0, 3)
+  const cents = Number(rounded[2]) >= 5
+    ? String(Number(rounded.slice(0, 2)) + 1).padStart(2, '0')
+    : rounded.slice(0, 2)
+  if (BigInt(whole) === 0n && /[1-9]/u.test(fraction) && cents === '00') return '< R$ 0,01'
+  const carry = cents === '100' ? '1' : '0'
+  const shownCents = cents === '100' ? '00' : cents
+  const grouped = (BigInt(whole) + BigInt(carry)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return `R$ ${grouped},${shownCents}`
+}
+
 /** Round a cache-read ratio to exact percentage units, with positive ties rounded up. */
 function roundedPercentUnits(cacheReadTokens: number, denominator: number, decimalPlaces: 0 | 1): number {
   const unitsPerPercent = decimalPlaces === 0 ? 1 : 10
