@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-qg-account",
   "description": "Read QG account data and remove the locally stored Desktop credential",
-  "version": "0.2.3-alpha.3.qg.1",
+  "version": "0.2.3-alpha.3.qg.2",
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",
