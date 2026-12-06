@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-llm-qg",
   "description": "Quebra-Galho OpenAI-compatible provider and model catalog",
-  "version": "0.2.3-alpha.3.qg.3",
+  "version": "0.2.3-alpha.3.qg.4",
   "publishConfig": { "access": "public" },
   "repository": { "type": "git", "url": "git+https://github.com/deepseek-ai/deepseek-harness.git", "directory": "packages/llm/llm-qg" },
   "type": "module",
