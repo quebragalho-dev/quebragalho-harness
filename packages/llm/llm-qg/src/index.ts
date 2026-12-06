@@ -25,8 +25,90 @@ const auth: PiAiAdapterOptions['auth'] = {
   authContext: { env: () => Promise.resolve(undefined), fileExists: () => Promise.resolve(false) },
 }
 
-function httpError(response: Response): LlmError {
+function jsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+const MAX_ERROR_BODY_BYTES = 16 * 1024
+const MAX_PROVIDER_ERROR_MESSAGE_LENGTH = 500
+
+async function readErrorBody(response: Response): Promise<string> {
+  const reader = response.body?.getReader()
+  if (reader === undefined) return ''
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < MAX_ERROR_BODY_BYTES) {
+      const result = await reader.read()
+      if (result.done) break
+      const remaining = MAX_ERROR_BODY_BYTES - size
+      const chunk = result.value.byteLength > remaining ? result.value.subarray(0, remaining) : result.value
+      chunks.push(chunk)
+      size += chunk.byteLength
+      if (size === MAX_ERROR_BODY_BYTES) await reader.cancel()
+    }
+  } catch (_error) {
+    // Preserve the bytes already read when a failed body or cancellation cannot be read further.
+  } finally {
+    reader.releaseLock()
+  }
+  const body = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(body)
+}
+
+function normalizeProviderErrorMessage(message: string): string {
+  return message.normalize('NFKC')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\p{Z}/gu, ' ')
+}
+
+function hasCredentialMarker(message: string): boolean {
+  const lower = message.toLowerCase()
+  const compact = lower.replace(/\s/gu, '')
+  return ['qg-sk', 'authorization', 'bearer'].some(marker => lower.includes(marker) || compact.includes(marker))
+}
+
+function isLongToken(value: string): boolean {
+  return value.length >= 32 && /[A-Za-z]/u.test(value) && /\d/u.test(value)
+    || /^\d{16,}$/u.test(value)
+}
+
+function redactLongTokens(message: string): string {
+  const redact = (value: string): string => isLongToken(value.replace(/\s/gu, '')) ? '[redacted]' : value
+  return message
+    .replace(/\b[\w-]{32,}\b/gu, redact)
+    .replace(/\b(?:[\w-]{8,}\s+){1,4}[\w-]{8,}\b/gu, redact)
+}
+
+function sanitizeProviderErrorMessage(message: string): string | undefined {
+  const normalized = normalizeProviderErrorMessage(message)
+  if (hasCredentialMarker(normalized)) return undefined
+  return redactLongTokens(normalized).slice(0, MAX_PROVIDER_ERROR_MESSAGE_LENGTH)
+}
+
+function providerErrorMessage(body: string): string | undefined {
+  let value: unknown
+  try {
+    value = JSON.parse(body)
+  } catch (_error) {
+    return undefined
+  }
+  const envelope = jsonObject(value) ? value : undefined
+  const nested = envelope === undefined ? undefined : jsonObject(envelope.error) ? envelope.error : undefined
+  const message = typeof nested?.message === 'string' && nested.message.trim() !== ''
+    ? nested.message
+    : typeof envelope?.message === 'string' && envelope.message.trim() !== '' ? envelope.message : undefined
+  return message === undefined ? undefined : sanitizeProviderErrorMessage(message)
+}
+
+async function httpError(response: Response): Promise<LlmError> {
   const { status } = response
+  const message = providerErrorMessage(await readErrorBody(response))
   const after = response.headers.get('retry-after')
   const ms = after === null ? NaN : /^\d+$/u.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now()
   const facts = { status, ...Number.isFinite(ms) && ms > 0 ? { providerRetryAfterMs: ms } : {} }
@@ -35,8 +117,8 @@ function httpError(response: Response): LlmError {
     case 403: return new LlmError('Your Quebra-Galho account cannot access this resource.', 'AUTH', facts)
     case 429: return new LlmError('Quebra-Galho rate limit reached. Wait before trying again.', 'RATE_LIMIT', facts)
     default: return status >= 500
-      ? new LlmError('Quebra-Galho is temporarily unavailable. Try again later.', 'SERVER', facts)
-      : new LlmError('Quebra-Galho rejected the request.', 'INVALID_REQUEST', facts)
+      ? new LlmError(message ?? 'Quebra-Galho is temporarily unavailable. Try again later.', 'SERVER', facts)
+      : new LlmError(message ?? 'Quebra-Galho rejected the request.', 'INVALID_REQUEST', facts)
   }
 }
 
@@ -48,8 +130,7 @@ async function loadCatalog(options: Required<Options>, key: string, signal?: Abo
       headers: { ...attributionHeaders(), Accept: 'application/json', Authorization: `Bearer ${key}` },
     })
     if (!response.ok) {
-      await response.body?.cancel()
-      throw httpError(response)
+      throw await httpError(response)
     }
     return parseCatalog(await response.json())
   } catch (error) {
@@ -176,8 +257,7 @@ class QgAdapter extends LlmAdapter {
         fetch: async (url, init) => {
           const response = await fetch(url, { ...rewriteReasoningPayload(init, wireReasoningEffort), redirect: 'error' })
           if (!response.ok) {
-            failure = httpError(response)
-            await response.body?.cancel()
+            failure = await httpError(response)
             return new Response(null, { status: response.status })
           }
           return response

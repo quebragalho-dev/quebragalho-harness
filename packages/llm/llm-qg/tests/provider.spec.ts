@@ -210,6 +210,139 @@ it.each([[401, 'INVALID_CREDENTIAL'], [403, 'AUTH'], [429, 'RATE_LIMIT'], [503, 
   },
 )
 
+it('preserves a structured provider error message from inference', async () => {
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') { res.end(models); return }
+    res.writeHead(400, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: { message: 'reasoning_effort is not supported', code: 'invalid_request' } }))
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  expect((await collect(ctx.llm.stream(request))).at(-1)).toMatchObject({
+    type: 'finish', reason: { kind: 'error', failure: { code: 'INVALID_REQUEST', status: 400, message: 'reasoning_effort is not supported' } },
+  })
+})
+
+it('discards a 5xx message containing credential markers', async () => {
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') { res.end(models); return }
+    res.writeHead(503, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: {
+      message: 'upstream qg-sk-abc123 Authorization: Bearer secret-value Bearer another-secret 12345678901234567890123456789012',
+    } }))
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  expect((await collect(ctx.llm.stream(request))).at(-1)).toMatchObject({
+    type: 'finish', reason: { kind: 'error', failure: {
+      code: 'SERVER', status: 503,
+      message: 'Quebra-Galho is temporarily unavailable. Try again later.',
+    } },
+  })
+})
+
+it('redacts credentials split by controls and authorization variants', async () => {
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') { res.end(models); return }
+    res.writeHead(503, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: {
+      message: 'QG-SK-\u0000abc123 long Abcdefghijklmnop\u0001qrstuvwxyz123456 authorization:Bearer secret Authorization:bearer another',
+    } }))
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  expect((await collect(ctx.llm.stream(request))).at(-1)).toMatchObject({
+    type: 'finish', reason: { kind: 'error', failure: {
+      message: 'Quebra-Galho is temporarily unavailable. Try again later.',
+    } },
+  })
+})
+
+it('accepts a JSON error body exactly at the read limit', async () => {
+  const prefix = '{"error":{"message":"'
+  const suffix = '"}}'
+  const message = 'e'.repeat(16 * 1024 - prefix.length - suffix.length)
+  const body = `${prefix}${message}${suffix}`
+  expect(new TextEncoder().encode(body)).toHaveLength(16 * 1024)
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') { res.end(models); return }
+    res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(body)
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  const finish = (await collect(ctx.llm.stream(request))).at(-1)
+  expect(finish).toMatchObject({ type: 'finish', reason: { kind: 'error', failure: { code: 'SERVER', status: 503 } } })
+  if (finish?.type !== 'finish' || finish.reason.kind !== 'error') throw new Error('expected provider failure')
+  expect(finish.reason.failure.message).toBe(message.slice(0, 500))
+})
+
+it('redacts markers and long tokens after Unicode normalization', async () => {
+  const separators = ['\u200B', '\u200C', '\u200D', '\u00A0', '\u2003', '\u202F', '\u3000']
+  for (const separator of separators) {
+    const ctx = await fixture((req, res) => {
+      if (req.url === '/v1/models') { res.end(models); return }
+      const message = `QG-${separator}SK-abc123 token Abcdefghijklmnop${separator}qrstuvwxyz1234567890123456`
+      res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: { message } }))
+    })
+    await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+    expect((await collect(ctx.llm.stream(request))).at(-1)).toMatchObject({
+      type: 'finish', reason: { kind: 'error', failure: { message: 'Quebra-Galho is temporarily unavailable. Try again later.' } },
+    })
+  }
+})
+
+it('redacts long tokens split by Unicode separators', async () => {
+  const separators = ['\u200B', '\u200C', '\u200D', '\u00A0', '\u2003', '\u202F', '\u3000']
+  for (const separator of separators) {
+    const ctx = await fixture((req, res) => {
+      if (req.url === '/v1/models') { res.end(models); return }
+      const message = `token Abcdefghijklmnop${separator}qrstuvwxyz1234567890123456`
+      res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: { message } }))
+    })
+    await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+    expect((await collect(ctx.llm.stream(request))).at(-1)).toMatchObject({
+      type: 'finish', reason: { kind: 'error', failure: { message: 'token [redacted]' } },
+    })
+  }
+})
+
+it('uses a generic message for non-JSON and JSON errors without a message', async () => {
+  for (const body of ['not json', JSON.stringify({ error: { code: 'upstream_error' } })]) {
+    const ctx = await fixture((req, res) => {
+      if (req.url === '/v1/models') { res.end(models); return }
+      res.writeHead(503, { 'Content-Type': 'application/json' }); res.end(body)
+    })
+    await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+    expect((await collect(ctx.llm.stream(request))).at(-1)).toMatchObject({
+      type: 'finish', reason: { kind: 'error', failure: { code: 'SERVER', status: 503, message: 'Quebra-Galho is temporarily unavailable. Try again later.' } },
+    })
+  }
+})
+
+it('caps provider messages at 500 characters and ignores bodies beyond the read limit', async () => {
+  for (const message of ['a'.repeat(500), 'b'.repeat(501), 'c'.repeat(16 * 1024)]) {
+    const ctx = await fixture((req, res) => {
+      if (req.url === '/v1/models') { res.end(models); return }
+      res.writeHead(503, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: { message } }))
+    })
+    await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+    const finish = (await collect(ctx.llm.stream(request))).at(-1)
+    expect(finish).toMatchObject({ type: 'finish', reason: { kind: 'error', failure: { code: 'SERVER', status: 503 } } })
+    if (finish?.type !== 'finish' || finish.reason.kind !== 'error') throw new Error('expected provider failure')
+    expect(finish.reason.failure.message).toBe(message.length >= 16 * 1024
+      ? 'Quebra-Galho is temporarily unavailable. Try again later.' : message.slice(0, 500))
+  }
+})
+
+it('keeps RATE_LIMIT and retry timing for a structured 429 body', async () => {
+  const ctx = await fixture((req, res) => {
+    if (req.url === '/v1/models') { res.end(models); return }
+    res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '7' })
+    res.end(JSON.stringify({ error: { message: 'try later', code: 'rate_limited' } }))
+  })
+  await ctx.credentials.modifyRecord(record, () => Promise.resolve({ kind: 'api-key', key: randomUUID() }))
+  expect((await collect(ctx.llm.stream(request))).at(-1)).toMatchObject({
+    type: 'finish', reason: { kind: 'error', failure: { code: 'RATE_LIMIT', status: 429, providerRetryAfterMs: 7000 } },
+  })
+})
+
 it('refreshes the catalog at 30 seconds', async () => {
   let hits = 0
   const ctx = await fixture((_req, res) => { res.end(JSON.stringify({ data: [{ id: String(++hits) }] })) })
