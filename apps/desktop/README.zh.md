@@ -323,9 +323,9 @@ Electron 主进程在启动时读取一次 `app.getPath('userData')/desktop/sett
 }
 ```
 
-启动时将有效的无版本设置迁移至 `"version": "1"`，移除旧版解锁字段，并将旧版 Nightly 重置为 Stable。不覆盖无效文件，保留未知字段。更新保留该文件；Windows 卸载按[卸载规则](#windows-uninstall-rules)移除。
+启动时将有效的无版本设置迁移至 `"version": "1"`，并保留其中的更新字段：旧版 Nightly 选择不会被降级，因为未解锁的文档现在解析为包内渠道，而不再是某个固定渠道。不覆盖无效文件，保留未知字段。更新保留该文件；Windows 卸载按[卸载规则](#windows-uninstall-rules)移除。
 
-在写入 `"version": "1"` 且 `updates.channelUnlocked: true` 之前，除非存在需恢复的配置错误，否则**更新渠道**保持隐藏，且运行时有效更新渠道固定为 `stable`（`x-client-channel-source: default`），不受包内 `dshDesktopUpdateChannel` 或未解锁字段影响。在桌面版**设置 → 通用设置**中连续点击五次**当前版本**会打开风险确认弹窗；确认后主进程通过 IPC 写入 `"version": "1"`、`updates.channel: "nightly"` 与 `updates.channelUnlocked: true`（不依赖 Host 设置服务），立即切换至 `nightly`（`x-client-channel-source: explicit`），并持续显示**更新渠道**（**正式版**对应 `stable`，**开发版**对应 `nightly`），切回 `stable` 后仍保持可见。发布者独立于版本后缀和包内渠道标记为各目标渠道选择版本；正式版渠道也可以提供 alpha 或 RC 版本。外部编辑和删除仅在下次启动读取，不运行文件监听器；UI 写入保留最新有效文件中的其他字段，外部编辑器不得与 UI 保存并发写入。
+在写入 `"version": "1"` 且 `updates.channelUnlocked: true` 之前，除非存在需恢复的配置错误，否则**更新渠道**保持隐藏，且运行时有效更新渠道为该应用打包时所定的渠道——打包时由 `DSH_DESKTOP_UPDATE_CHANNEL` 封入 `app-update.yml` 的 `channel`——仅在没有包内配置时（如开发模式）回退为 `stable`（`x-client-channel-source: default`）。未解锁的文件字段不会覆盖它。在桌面版**设置 → 通用设置**中连续点击五次**当前版本**会打开风险确认弹窗；确认后主进程通过 IPC 写入 `"version": "1"`、`updates.channel: "nightly"` 与 `updates.channelUnlocked: true`（不依赖 Host 设置服务），立即切换至 `nightly`（`x-client-channel-source: explicit`），并持续显示**更新渠道**（**正式版**对应 `stable`，**开发版**对应 `nightly`），切回 `stable` 后仍保持可见。发布者独立于版本后缀和包内渠道标记为各目标渠道选择版本；正式版渠道也可以提供 alpha 或 RC 版本。外部编辑和删除仅在下次启动读取，不运行文件监听器；UI 写入保留最新有效文件中的其他字段，外部编辑器不得与 UI 保存并发写入。
 
 UI 切换期间，选择器显示待应用选项和加载指示；失败时恢复实际运行渠道，并显示简短 toast。普通保存失败不会阻止使用当前渠道及旧更新目标。启动配置无效或无法撤销旧更新安装资格会暂停更新操作；主应用仍可使用。启动配置错误会显示持续十秒、可查看详情的非阻塞提示。更新入口独立于下载进度保留暂停原因；打开后可查看恢复指引、配置路径并在系统文件管理器中定位文件。修正文件后，可在错误详情中选择**重新读取配置**或重启；显式重读只应用更新配置，不改写文件。重读按钮至少显示半秒加载指示，期间不接受重复点击；文件仍无效时继续暂停更新。在设置中选择有效渠道也可恢复无效渠道；JSON 损坏须先修复文件。切换成功时先收尾检查、下载并撤销安装资格，再检查新渠道；两个渠道版本号相同也遵循该规则。切换不降级，也不自动安装。安装准备期间拒绝 UI 切换；调用 `quitAndInstall()` 交接后，编辑文件不能取消本次安装。
 

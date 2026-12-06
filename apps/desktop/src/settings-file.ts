@@ -69,10 +69,9 @@ function hasInvalidField(fields: DesktopSettingsFields): boolean {
 }
 
 function migrateLegacyDocument(document: DesktopSettingsDocument): DesktopSettingsDocument {
-  if (document.updates === undefined) return { ...document, version: DESKTOP_SETTINGS_VERSION }
-  const { channelUnlocked: _legacyUnlocked, ...updates } = document.updates
-  const migratedUpdates = updates.channel === 'nightly' ? { ...updates, channel: 'stable' as const } : updates
-  return { ...document, version: DESKTOP_SETTINGS_VERSION, updates: migratedUpdates }
+  // Legacy update preferences keep their meaning: a nightly user of a nightly-packaged App must not be
+  // downgraded, and un-unlocked documents resolve to the packaged channel either way.
+  return { ...document, version: DESKTOP_SETTINGS_VERSION }
 }
 
 /**
@@ -128,8 +127,8 @@ export class DesktopSettingsFile {
 
   /**
    * Explicit startup initialization: creates version 1 defaults when missing and migrates valid
-   * unversioned documents to version 1 by resetting legacy nightly preferences to stable.
-   * Invalid documents or files with invalid fields are never rewritten.
+   * unversioned documents to version 1, preserving valid legacy fields such as an explicit nightly
+   * channel. Invalid documents or files with invalid fields are never rewritten.
    * @returns Current file state after creation or migration, or a structured failure.
    */
   async initialize(): Promise<DesktopSettingsRead> {

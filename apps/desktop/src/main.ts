@@ -4,6 +4,7 @@ import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import { DesktopUpdateSettings } from './update-settings.ts'
+import { readPackagedUpdateChannel } from './update-packaged-channel.ts'
 import { DesktopSettingsFile, isDesktopUpdateChannel } from './settings-file.ts'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, writeFile } from 'node:fs/promises'
@@ -635,7 +636,7 @@ async function main(): Promise<void> {
 
   const userData = app.getPath('userData')
   await new DesktopSettingsFile(userData).initialize()
-  const channelSettings = new DesktopUpdateSettings(userData)
+  const channelSettings = new DesktopUpdateSettings(userData, await readPackagedUpdateChannel(process.resourcesPath))
   const initialChannel = await channelSettings.load()
   channelState = {
     channel: initialChannel.kind === 'ready' ? initialChannel.channel : null,

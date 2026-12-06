@@ -5,38 +5,38 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { DesktopUpdateSettings } from '../src/update-settings.ts'
 import { DesktopSettingsFile, DesktopSettingsFileError } from '../src/settings-file.ts'
 
-async function fixture() {
+async function fixture(defaultChannel: 'nightly' | 'stable' = 'stable') {
   const root = await mkdtemp(join(tmpdir(), 'desktop-channel-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   await mkdir(join(root, 'desktop'))
-  return new DesktopUpdateSettings(root)
+  return new DesktopUpdateSettings(root, defaultChannel)
 }
 
-it('forces stable with config version 0 for missing settings without recreating the document', async () => {
-  const settings = await fixture()
-  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0' })
+it('uses the packaged channel with config version 0 for missing settings without recreating the document', async () => {
+  const settings = await fixture('nightly')
+  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'nightly', unlocked: false, configVersion: '0' })
   await expect(readFile(settings.path)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
-it('locks effective channel to stable until unlocked and keeps unlocked true when switching back to stable', async () => {
-  const settings = await fixture()
+it('locks effective channel to the packaged default until unlocked and keeps explicit user choices', async () => {
+  const settings = await fixture('nightly')
   await writeFile(settings.path, JSON.stringify({
     updates: { channel: 'nightly', channelUnlocked: true },
     other: 4,
   }))
-  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0' })
+  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'nightly', unlocked: false, configVersion: '0' })
   await writeFile(settings.path, JSON.stringify({
     version: '1',
     updates: { channel: 'nightly' },
     other: 4,
   }))
-  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '1' })
+  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'nightly', unlocked: false, configVersion: '1' })
   await writeFile(settings.path, JSON.stringify({
     version: '1',
     updates: { channel: 'nightly', channelUnlocked: false },
     other: 4,
   }))
-  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'stable', unlocked: false, configVersion: '1' })
+  expect(await settings.load()).toEqual({ kind: 'ready', channel: 'nightly', unlocked: false, configVersion: '1' })
 
   await settings.save('nightly')
   expect(JSON.parse(await readFile(settings.path, 'utf8'))).toEqual({

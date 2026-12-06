@@ -118,6 +118,9 @@ export function createElectronBuilderConfig(
     appId,
     protocols: [{ name: productName, schemes: ['qg-code'] }],
     extraMetadata: {
+      // electron-builder derives updaterCacheDirName from the packaged manifest name; the workspace
+      // package name would collide with upstream DeepSeek Harness update caches on the same machine.
+      name: desktopArtifactPrefix,
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env),
       ...buildVersion === productVersion ? {} : { version: buildVersion },

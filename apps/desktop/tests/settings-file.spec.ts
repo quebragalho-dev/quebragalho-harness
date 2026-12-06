@@ -50,7 +50,7 @@ it.each([
   expect(await readFile(file.path, 'utf8')).toBe(raw)
 })
 
-it('migrates valid unversioned documents to version 1 and resets legacy nightly preferences to stable once', async () => {
+it('migrates valid unversioned documents to version 1 without downgrading an explicit legacy nightly choice', async () => {
   const { file } = await fixture(JSON.stringify({
     other: [1],
     updates: { channel: 'nightly', channelUnlocked: true, future: { x: 2 } },
@@ -60,14 +60,14 @@ it('migrates valid unversioned documents to version 1 and resets legacy nightly 
     kind: 'ready',
     document: { version: '1' },
     fields: {
-      channel: { kind: 'valid', value: 'stable' },
-      channelUnlocked: { kind: 'absent' },
+      channel: { kind: 'valid', value: 'nightly' },
+      channelUnlocked: { kind: 'valid', value: true },
     },
   })
   expect(JSON.parse(await readFile(file.path, 'utf8'))).toEqual({
     version: '1',
     other: [1],
-    updates: { channel: 'stable', future: { x: 2 } },
+    updates: { channel: 'nightly', channelUnlocked: true, future: { x: 2 } },
   })
   await file.saveUpdates({ channel: 'nightly', channelUnlocked: true })
   const unlockedRaw = await readFile(file.path, 'utf8')

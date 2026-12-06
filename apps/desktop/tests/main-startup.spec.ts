@@ -58,6 +58,7 @@ const harness = await vi.hoisted(async () => {
   const handlers = new Map<string, InvokeHandler>()
   let pluginsEnabled = false
   let prepareUpdate: (() => Promise<boolean>) | undefined
+  let updateConstructorChannel: 'nightly' | 'stable' | undefined
   let publishUpdate: ((state: DesktopUpdateState) => DesktopUpdateState) | undefined
   let feedStateOnSwitch: {
     readonly configVersion: string
@@ -244,6 +245,8 @@ const harness = await vi.hoisted(async () => {
     set updateState(value: DesktopUpdateState) { updateState = value },
     get prepareUpdate() { return prepareUpdate! },
     set prepareUpdate(value: () => Promise<boolean>) { prepareUpdate = value },
+    get updateConstructorChannel() { return updateConstructorChannel },
+    set updateConstructorChannel(value: 'nightly' | 'stable' | undefined) { updateConstructorChannel = value },
     get publishUpdate() { return publishUpdate! },
     set publishUpdate(value: (state: DesktopUpdateState) => DesktopUpdateState) { publishUpdate = value },
     get feedStateOnSwitch() { return feedStateOnSwitch },
@@ -283,6 +286,7 @@ const harness = await vi.hoisted(async () => {
       pluginsEnabled = false
       closeWindowsOnQuit = false
       prepareUpdate = undefined
+      updateConstructorChannel = undefined
       publishUpdate = undefined
       feedStateOnSwitch = undefined
       updateState = { phase: 'idle' }
@@ -386,6 +390,7 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
     }) {
     this.selectedChannel = channel
     this.feedState = feedState
+    harness.updateConstructorChannel = channel
     harness.prepareUpdate = beforeRestart
     harness.publishUpdate = publish
   }
@@ -519,7 +524,7 @@ describe('desktop main startup', () => {
     })
   })
 
-  it('locks un-unlocked startup to stable, migrates legacy nightly, and persists unlocked UI switches', async () => {
+  it('locks un-unlocked startup to the packaged default, migrates legacy nightly without downgrading it, and persists unlocked UI switches', async () => {
     const directory = join(harness.app.getPath('userData'), 'desktop')
     mkdirSync(directory, { recursive: true })
     const path = join(directory, 'settings.json')
@@ -527,7 +532,7 @@ describe('desktop main startup', () => {
     await readyForUpdate()
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
       version: '1',
-      updates: { channel: 'stable' },
+      updates: { channel: 'nightly' },
     })
     expect(await invoke(DESKTOP_IPC.updatesChannelGet, 'app')).toEqual({
       channel: 'stable', unlocked: false, changing: false,
@@ -556,6 +561,42 @@ describe('desktop main startup', () => {
     )
     await expect(invoke(DESKTOP_IPC.updatesChannelSet, 'app', 'alpha')).rejects.toThrow('unsupported channel')
     expect(await invoke(DESKTOP_IPC.updatesChannelGet, 'app')).toMatchObject({ channel: 'stable', unlocked: true })
+  })
+
+  it('starts un-unlocked installations on the packaged update channel', async () => {
+    const resources = mkdtempSync(join(tmpdir(), 'dsh-main-resources-'))
+    onTestFinished(() => { rmSync(resources, { recursive: true, force: true }) })
+    writeFileSync(join(resources, 'app-update.yml'), 'provider: generic\nurl: https://updates.example.com/\nchannel: nightly\nupdaterCacheDirName: qg-code-updater\n')
+    vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: resources })
+    await readyForUpdate()
+    expect(await invoke(DESKTOP_IPC.updatesChannelGet, 'app')).toEqual({
+      channel: 'nightly', unlocked: false, changing: false,
+    })
+    expect(harness.updateConstructorChannel).toBe('nightly')
+  })
+
+  it('keeps an explicit stable user choice on a nightly-packaged installation', async () => {
+    const resources = mkdtempSync(join(tmpdir(), 'dsh-main-resources-'))
+    onTestFinished(() => { rmSync(resources, { recursive: true, force: true }) })
+    writeFileSync(join(resources, 'app-update.yml'), 'provider: generic\nurl: https://updates.example.com/\nchannel: nightly\nupdaterCacheDirName: qg-code-updater\n')
+    vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: resources })
+    const directory = join(harness.app.getPath('userData'), 'desktop')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'settings.json'), JSON.stringify({ version: '1', updates: { channel: 'stable', channelUnlocked: true } }))
+    await readyForUpdate()
+    expect(await invoke(DESKTOP_IPC.updatesChannelGet, 'app')).toMatchObject({ channel: 'stable', unlocked: true })
+    expect(harness.updateConstructorChannel).toBe('stable')
+  })
+
+  it('starts a legacy un-unlocked installation on the packaged nightly channel without pinning a channel', async () => {
+    const resources = mkdtempSync(join(tmpdir(), 'dsh-main-resources-'))
+    onTestFinished(() => { rmSync(resources, { recursive: true, force: true }) })
+    writeFileSync(join(resources, 'app-update.yml'), 'provider: generic\nurl: https://updates.example.com/\nchannel: nightly\nupdaterCacheDirName: qg-code-updater\n')
+    vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: resources })
+    await readyForUpdate()
+    expect(await invoke(DESKTOP_IPC.updatesChannelGet, 'app')).toMatchObject({ channel: 'nightly', unlocked: false })
+    const initialized = JSON.parse(readFileSync(join(harness.app.getPath('userData'), 'desktop', 'settings.json'), 'utf8')) as { updates?: Record<string, unknown> }
+    expect(initialized.updates ?? {}).not.toHaveProperty('channel')
   })
 
   it('reports a corrupt document without replacing it or pretending a UI save succeeded', async () => {
