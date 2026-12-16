@@ -1,0 +1,149 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Configuração do CodeRabbit para o quebragalho-harness (QG Code, fork do DeepSeek Harness).
+# Referência: https://docs.coderabbit.ai/reference/configuration
+
+language: pt-BR
+tone_instructions: >-
+  Escreva sempre em português do Brasil, de forma direta e cordial. Aponte o problema, o
+  impacto e a correção sugerida. Comunidade aberta: explique o porquê para quem está
+  chegando agora.
+
+reviews:
+  # "chill" mantém o foco em bugs e riscos reais e evita comentários de estilo.
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  # Coloca o resumo no comentário do CodeRabbit em vez de editar a descrição do PR,
+  # que segue o template próprio do repositório.
+  high_level_summary_in_walkthrough: true
+  review_status: true
+  collapse_walkthrough: true
+  changed_files_summary: true
+  sequence_diagrams: true
+  estimate_code_review_effort: true
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+  suggested_labels: true
+  auto_apply_labels: false
+  suggested_reviewers: true
+  poem: false
+  in_progress_fortune: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    # No plano open source o limite de reviews por hora é baixo: não gasta com bots e releases.
+    ignore_usernames:
+      - dependabot[bot]
+      - renovate[bot]
+    ignore_title_keywords:
+      - WIP
+      - "[skip review]"
+      - release(dsh)
+
+  path_filters:
+    - "!vendor/**"
+    - "!snapshots/**"
+    - "!patches/**"
+    - "!pnpm-lock.yaml"
+    - "!**/*.zh.md"
+    - "!**/*.i18n.yaml"
+    - "!**/__snapshots__/**"
+
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Este repositório é o QG Code, um fork do DeepSeek Harness. As diferenças em relação ao upstream ficam documentadas em QG-CHANGES.md.
+        - Se o PR muda um comportamento perceptível que difere do upstream (marca, login, provedor QG, telemetria, proteção de arquivos, Desktop), confira se QG-CHANGES.md foi atualizado.
+        - Nada pode enviar dados para a DeepSeek nem reativar telemetria (ver seção "Sem telemetria" do QG-CHANGES.md).
+        - APIs públicas são pré-estáveis: toda mudança de API precisa atualizar todos os consumidores no mesmo PR (ver AGENTS.md).
+    - path: "packages/**"
+      instructions: |
+        Leia docs/architecture.md antes de julgar mudanças de dependência entre pacotes.
+        Verifique se o pacote respeita a responsabilidade descrita no AGENTS.md (ex.: `fs` só acesso a arquivos, `shell` só execução)
+        e se não cria dependência circular ou atalho entre camadas.
+    - path: "packages/{session,storage,session-query}/**"
+      instructions: |
+        Dados de sessão persistidos. Gerações já publicadas nunca podem ser movidas, sobrescritas ou apagadas;
+        mudanças de formato exigem sucessor versionado e o reconhecimento descrito em docs/cookbook/reviewing-persistence-type-changes.md.
+        SQLite usa `SCHEMA_VERSION` monotônico.
+    - path: "packages/{sandbox,fs,shell,subprocess,credentials,account,guard,ssh}/**"
+      instructions: |
+        Código crítico para segurança. Procure escapes de caminho (symlinks, `..`, TOCTOU), escrita em caminhos sensíveis sem aprovação,
+        execução de comandos sem passar pelo guard, credenciais em logs ou erros, e falhas que liberam acesso em vez de negar (deve falhar fechado).
+        Compare com a seção "Proteção de arquivos sensíveis" do QG-CHANGES.md.
+    - path: "apps/{desktop,desktop-host}/**"
+      instructions: |
+        App Electron. Verifique isolamento de contexto, CSP, IPC exposto ao renderer, validação da prova HMAC por janela
+        e se nenhuma superfície nova aceita conteúdo remoto sem sandbox.
+    - path: "**/*.{test,spec}.{ts,tsx,mts,mjs}"
+      instructions: |
+        Verifique se os testes provam o comportamento novo (e falhariam sem a mudança).
+        Evite timers reais, dependência de ordem entre testes, rede real e estado global sem limpeza.
+    - path: "python/**"
+      instructions: |
+        SDK Python. Atenção a mudanças incompatíveis na API pública e paridade com o SDK JSON-RPC em packages/sdk.
+    - path: ".github/workflows/**"
+      instructions: |
+        Verifique `permissions` mínimas, actions de terceiros fixadas por SHA, injeção de expressões `${{ }}` em `run:`
+        (principalmente dados de PR/issue), uso de `pull_request_target` e segredos expostos a forks.
+        Atenção redobrada às rotinas de aprovação em .github/review-ownership.
+    - path: "docs/**"
+      instructions: |
+        Siga docs/AGENTS.md. Verifique se o texto bate com o comportamento do código e se mudanças incompatíveis
+        foram registradas no upgrade guide. Não sugira mudanças puramente de estilo.
+
+  pre_merge_checks:
+    title:
+      mode: warning
+      requirements: >-
+        Seguir Conventional Commits: `tipo(escopo): descrição`, com tipo em feat, fix, docs, chore, refactor, test, perf,
+        build, ci ou release.
+    description:
+      mode: warning
+    # Docstrings não são exigidas neste projeto.
+    docstrings:
+      mode: "off"
+
+  tools:
+    oxc:
+      enabled: true
+    # O projeto usa oxlint; evitar duplicidade com outros linters de JS/TS.
+    eslint:
+      enabled: false
+    biome:
+      enabled: false
+    gitleaks:
+      enabled: true
+    shellcheck:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    ruff:
+      enabled: true
+    # LanguageTool gera muitos falsos positivos em texto misto pt-BR/inglês/chinês.
+    languagetool:
+      enabled: false
+
+chat:
+  auto_reply: true
+  art: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - AGENTS.md
+      - CLAUDE.md
+      - QG-CHANGES.md
+      - SAFETY.md
+      - docs/AGENTS.md
+      - docs/architecture.md
+      - docs/core-guidelines/*.md
+      - docs/defensive-patterns/*.md
+  learnings:
+    scope: auto
